@@ -53,7 +53,7 @@ These were agreed on 14 Dec 2026:
 - One master disconnect, a single star ground point, and automotive-grade power supplies with surge protection.
 - The ignition signal is cleaned up through an optocoupler and a Schmitt trigger before it reaches the ESP32.
 - 0-5 V senders go through a voltage divider so the ESP32 sees about 0-2.9 V, which also lets us spot a sender stuck at its limit.
-- Thermocouples use ungrounded Type-K probes with a MAX31855 or MAX31856 chip.
+- Thermocouples use ungrounded Type-K probes, each with its own MAX31855K converter chip, on a shared SPI bus. The SD card gets a separate bus so it can never hold up a temperature reading.
 - The CAN bus is terminated at both ends.
 
 For the full detail see `docs/architecture.md` in the repository.

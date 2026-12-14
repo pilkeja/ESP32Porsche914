@@ -1,0 +1,31 @@
+{
+  "name": "MAX31855K thermocouple (P914 model)",
+  "author": "P914 telemetry project",
+  "pins": ["GND", "VCC", "SCK", "CS", "SO"],
+  "controls": [
+    {
+      "id": "temperature",
+      "label": "Probe temperature (C)",
+      "type": "range",
+      "min": -50,
+      "max": 1300,
+      "step": 1
+    },
+    {
+      "id": "coldJunction",
+      "label": "Chip temperature (C)",
+      "type": "range",
+      "min": -50,
+      "max": 130,
+      "step": 1
+    },
+    {
+      "id": "fault",
+      "label": "Fault: 0 none, 1 open, 2 short GND, 3 short VCC, 4 no answer",
+      "type": "range",
+      "min": 0,
+      "max": 4,
+      "step": 1
+    }
+  ]
+}

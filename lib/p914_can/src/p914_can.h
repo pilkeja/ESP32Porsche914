@@ -18,7 +18,7 @@ namespace p914 {
 // ---------------------------------------------------------------------------
 // 2: 0x1F0 board check record (index 0xFE)
 // 3: 0x1F0 sensor setup record (index 0xFD): installed, fault and stale channels
-constexpr uint8_t kProtocolVersion = 3;
+constexpr uint8_t kProtocolVersion = 4;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -410,6 +410,38 @@ struct SensorSetup {
 };
 
 // ---------------------------------------------------------------------------
+// 0x1F0 index = sensor channel (0x06 CHT1, 0x07 CHT2, 0x08 EGT1): thermocouple
+// record, one channel per frame in the rotation.
+// [u8 index][u8 fault_flags][i16 cold_junction_c_x10]
+// [u8 chip_faults][u8 rsv 0][u16 bad_reads]
+// fault_flags: the channel's fault bits (fault::k*), 0 = OK.
+// chip_faults: bit 0 probe open, bit 1 probe shorted to GND, bit 2 probe
+// shorted to VCC, bit 3 no response on SPI, bit 4 cold junction out of range.
+// bad_reads: bad reads since boot, including ones debounced away
+// (saturates at 0xFFFF): a rising count with no fault points at EMI.
+// ---------------------------------------------------------------------------
+namespace thermo_fault {
+constexpr uint8_t kOpen = 1u << 0;
+constexpr uint8_t kShortGnd = 1u << 1;
+constexpr uint8_t kShortVcc = 1u << 2;
+constexpr uint8_t kNoResponse = 1u << 3;
+constexpr uint8_t kColdJunction = 1u << 4;
+}  // namespace thermo_fault
+
+constexpr bool isThermoDiagIndex(uint8_t index) {
+  return index == sensor_channel::kCht1 || index == sensor_channel::kCht2 ||
+         index == sensor_channel::kEgt1;
+}
+
+struct ThermoDiag {
+  uint8_t channel = sensor_channel::kCht1;  // sensor_channel::kCht1 / kCht2 / kEgt1
+  uint8_t fault_flags = fault::kNone;
+  int16_t cold_junction_c_x10 = kNaI16;
+  uint8_t chip_faults = 0;
+  uint16_t bad_reads = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x700 + node heartbeat, 1 Hz (no sequence byte)
 // [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node_specific]
 // reset_reason is the sender's own reset cause code (ESP-IDF esp_reset_reason_t
@@ -461,6 +493,9 @@ void packBoardCheck(const BoardCheck& in, CanFrame& out);
 bool decodeBoardCheck(const CanFrame& in, BoardCheck& out);  // false unless index 0xFE
 void packSensorSetup(const SensorSetup& in, CanFrame& out);
 bool decodeSensorSetup(const CanFrame& in, SensorSetup& out);  // false unless index 0xFD
+// False unless the index is a thermocouple channel (isThermoDiagIndex).
+void packThermoDiag(const ThermoDiag& in, CanFrame& out);
+bool decodeThermoDiag(const CanFrame& in, ThermoDiag& out);
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <ctype.h>
+#include <math.h>
 #include <esp_task_wdt.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -13,12 +14,17 @@
 #include "config.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
+#include "sensors/thermocouple_sensor.h"
 
 namespace console {
 namespace {
 
 AnalogSensor* const* g_sensors = nullptr;
 size_t g_count = 0;
+ThermocoupleSensor* const* g_thermo = nullptr;
+size_t g_thermo_count = 0;
+
+constexpr const char* kNames = "rpm supply tps map oil fuel afr batt cht1 cht2 egt1";
 
 // One write per line (CR LF) so lines from other tasks cannot interleave.
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -42,11 +48,61 @@ AnalogSensor* findAnalog(const char* name) {
   return nullptr;
 }
 
+ThermocoupleSensor* findThermo(const char* name) {
+  for (size_t i = 0; i < g_thermo_count; ++i) {
+    if (strcmp(g_thermo[i]->def().name, name) == 0) return g_thermo[i];
+  }
+  return nullptr;
+}
+
 // p914::sensor_channel bit for a name, or -1.
 int channelOf(const char* name) {
   if (strcmp(name, "rpm") == 0) return p914::sensor_channel::kRpm;
   const AnalogSensor* s = findAnalog(name);
-  return s != nullptr ? s->def().can_channel : -1;
+  if (s != nullptr) return s->def().can_channel;
+  const ThermocoupleSensor* t = findThermo(name);
+  return t != nullptr ? t->def().can_channel : -1;
+}
+
+// Chip fault code as words, e.g. "open", "short-gnd".
+const char* chipFaultName(uint8_t chip) {
+  if (chip & thermo::chip_fault::kOpen) return "open";
+  if (chip & thermo::chip_fault::kShortGnd) return "short-gnd";
+  if (chip & thermo::chip_fault::kShortVcc) return "short-vcc";
+  if (chip & thermo::chip_fault::kNoResponse) return "no-response";
+  if (chip & thermo::chip_fault::kColdJunction) return "cj-range";
+  return "none";
+}
+
+void printThermo(const ThermocoupleSensor& t) {
+  const ThermocoupleSensor::Snapshot snap = t.snapshot();
+  const thermo::Calibration cal = settings::thermoCalibration(t.channel());
+  if (!settings::installed(t.def().can_channel)) {
+    say("  %-6s off  CS GPIO%-2u", t.def().name, t.def().cs_pin);
+    return;
+  }
+  if (!snap.installed) {
+    say("  %-6s ON   CS GPIO%-2u (no reading yet)", t.def().name, t.def().cs_pin);
+    return;
+  }
+  char value[16];
+  if (isfinite(snap.value)) {
+    snprintf(value, sizeof(value), "%7.1f C", static_cast<double>(snap.value));
+  } else {
+    snprintf(value, sizeof(value), "%9s", "--");
+  }
+  char cj[16];
+  if (isfinite(snap.cj_c)) {
+    snprintf(cj, sizeof(cj), "%5.1f C", static_cast<double>(snap.cj_c));
+  } else {
+    snprintf(cj, sizeof(cj), "%7s", "--");
+  }
+  say("  %-6s ON   CS GPIO%-2u raw 0x%08lX  value %s  chip %s  %-5s faults=0x%02X chip=%s "
+      "bad_reads=%u  cal %+.2f x%.3f",
+      t.def().name, t.def().cs_pin, static_cast<unsigned long>(snap.raw), value, cj,
+      p914::stateName(snap.state), snap.faults, chipFaultName(snap.chip_faults),
+      static_cast<unsigned>(snap.bad_reads), static_cast<double>(cal.offset),
+      static_cast<double>(cal.scale));
 }
 
 void printHelp() {
@@ -55,7 +111,7 @@ void printHelp() {
   say("  install <name|all> on|off    switch a sensor channel on or off (saved)");
   say("  cal <name> <offset> <scale>  value = curve x scale + offset (saved)");
   say("  cal <name> reset             offset 0, scale 1");
-  say("Names: rpm supply tps map oil fuel afr batt");
+  say("Names: %s", kNames);
 }
 
 void printSensors() {
@@ -81,6 +137,7 @@ void printSensors() {
         p914::stateName(snap.state), snap.faults, static_cast<double>(cal.offset),
         static_cast<double>(cal.scale));
   }
+  for (size_t i = 0; i < g_thermo_count; ++i) printThermo(*g_thermo[i]);
 }
 
 void doInstall(const char* name, const char* onoff) {
@@ -95,12 +152,15 @@ void doInstall(const char* name, const char* onoff) {
     for (size_t i = 0; i < g_count; ++i) {
       ok = settings::setInstalled(g_sensors[i]->def().can_channel, on) && ok;
     }
+    for (size_t i = 0; i < g_thermo_count; ++i) {
+      ok = settings::setInstalled(g_thermo[i]->def().can_channel, on) && ok;
+    }
     say("all: %s%s", on ? "installed" : "not installed", ok ? " (saved)" : " - NVS write FAILED");
     return;
   }
   const int ch = channelOf(name);
   if (ch < 0) {
-    say("Unknown sensor '%s'. Names: rpm supply tps map oil fuel afr batt", name);
+    say("Unknown sensor '%s'. Names: %s", name, kNames);
     return;
   }
   const bool ok = settings::setInstalled(static_cast<uint8_t>(ch), on);
@@ -117,10 +177,35 @@ bool parseFloat(const char* s, float& out) {
   return end != s && *end == '\0';
 }
 
+void doThermoCal(ThermocoupleSensor& t, const char* a, const char* b) {
+  const char* name = t.def().name;
+  thermo::Calibration cal;
+  if (a != nullptr && strcmp(a, "reset") == 0) {
+    // defaults: offset 0, scale 1
+  } else if (!parseFloat(a, cal.offset) || !parseFloat(b, cal.scale)) {
+    say("Usage: cal %s <offset C> <scale>   e.g. cal %s -3 1.0", name, name);
+    return;
+  }
+  if (!thermo::calibrationValid(cal)) {
+    say("%s: rejected. Scale must be %.1f-%.1f and |offset| at most %.0f C", name,
+        static_cast<double>(thermo::kCalScaleMin), static_cast<double>(thermo::kCalScaleMax),
+        static_cast<double>(thermo::kCalOffsetMaxC));
+    return;
+  }
+  const bool ok = settings::setThermoCalibration(t.channel(), cal);
+  say("%s: offset %+.2f C, scale %.4f%s", name, static_cast<double>(cal.offset),
+      static_cast<double>(cal.scale), ok ? " (saved)" : " - NVS write FAILED");
+}
+
 void doCal(const char* name, const char* a, const char* b) {
+  ThermocoupleSensor* t = name != nullptr ? findThermo(name) : nullptr;
+  if (t != nullptr) {
+    doThermoCal(*t, a, b);
+    return;
+  }
   AnalogSensor* s = name != nullptr ? findAnalog(name) : nullptr;
   if (s == nullptr) {
-    say("Usage: cal <supply|tps|map|oil|fuel|afr|batt> <offset> <scale> | reset");
+    say("Usage: cal <supply|tps|map|oil|fuel|afr|batt|cht1|cht2|egt1> <offset> <scale> | reset");
     return;
   }
   analog::Calibration cal;
@@ -166,9 +251,12 @@ void execute(char* line) {
 
 }  // namespace
 
-void begin(AnalogSensor* const* sensors, size_t count) {
-  g_sensors = sensors;
-  g_count = count;
+void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
+           size_t thermo_count) {
+  g_sensors = analog;
+  g_count = analog_count;
+  g_thermo = thermo;
+  g_thermo_count = thermo_count;
 }
 
 void task(void*) {

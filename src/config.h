@@ -10,6 +10,7 @@
 
 #include <analog_math.h>
 #include <p914_can.h>
+#include <thermo_math.h>
 
 namespace cfg {
 
@@ -63,6 +64,7 @@ constexpr uint32_t kNodeHealthIntervalMs = 1000;  // NodeHealthSensor sample rat
 constexpr uint32_t kFrameEngineFastPeriodMs = 20;  // 0x100, 50 Hz
 constexpr uint32_t kFrameRpmDetailPeriodMs = 100;  // 0x101, 10 Hz
 constexpr uint32_t kFrameFluidsPeriodMs = 50;      // 0x102, 20 Hz
+constexpr uint32_t kFrameTempsPeriodMs = 200;      // 0x103, 5 Hz
 constexpr uint32_t kFrameSlowPeriodMs = 500;       // 0x104, 2 Hz
 constexpr uint32_t kFrameNodeDiagPeriodMs = 1000;  // 0x1F0, 1 Hz
 constexpr uint32_t kHeartbeatIntervalMs = 1000;    // 0x700 + node, 1 Hz
@@ -283,14 +285,41 @@ constexpr analog::ChannelConfig kSensorSupplySender = {
     kSensorSupplyMinMv, kSensorSupplyMaxMv, 0.0f, 6000.0f, 0.3f, false};
 
 // ---------------------------------------------------------------------------
+// Thermocouples (src/sensors/thermocouple_sensor.*, maths in lib/p914_thermo)
+// ---------------------------------------------------------------------------
+// Ungrounded Type-K probes, each on a MAX31855K (SPI, read-only, 0.25 C).
+// The chip converts continuously and a read aborts the conversion running at
+// the time, so read no faster than its 100 ms conversion: 5 Hz, which also
+// feeds the 5 Hz 0x103 frame.
+constexpr uint32_t kThermoIntervalMs = 200;
+constexpr uint32_t kThermoSpiHz = 1000000;  // MAX31855 allows up to 5 MHz
+// Wait at most this long for the SPI bus (another user holding it). On a
+// timeout the read counts as "no response".
+constexpr uint32_t kSpiLockTimeoutMs = 5;
+
+// {valid min, valid max (deg C, after calibration), EMA alpha, bad reads in
+//  a row before a fault}. Three bad reads at 5 Hz = 0.6 s, short of the
+// signal's 1 s max age, so a single ignition spike never shows on the dash.
+// Cylinder head: an air-cooled Type 4 runs about 150-230 C; over 350 C is not
+// a believable head temperature.
+constexpr thermo::ChannelConfig kChtSensor = {-40.0f, 350.0f, 0.5f, 3};
+// Exhaust gas: up to about 900 C at full load; over 1100 C is not believable.
+constexpr thermo::ChannelConfig kEgtSensor = {-40.0f, 1100.0f, 0.3f, 3};
+
+static_assert(kThermoIntervalMs >= 100, "MAX31855 needs 100 ms per conversion");
+static_assert(kThermoIntervalMs <= kFrameTempsPeriodMs, "Thermocouples sampled slower than 0x103");
+static_assert(kThermoIntervalMs * 3 < kSignalMaxAgeSlowMs,
+              "The fault debounce must finish before the signal goes stale");
+
+// ---------------------------------------------------------------------------
 // Installed sensors (NVS settings, src/settings.*)
 // ---------------------------------------------------------------------------
 // A fresh board has only RPM installed; switch the others on as they are
 // fitted (console `install` now, the dash Sensors screen later).
 constexpr uint16_t kDefaultInstalledMask = p914::sensor_channel::mask(p914::sensor_channel::kRpm);
 // Bump when the settings blob layout changes: older blobs are then ignored
-// and the defaults load.
-constexpr uint8_t kSettingsVersion = 1;
+// and the defaults load (src/settings.cpp migrates version 1).
+constexpr uint8_t kSettingsVersion = 2;  // 2: thermocouple calibration added
 
 // ---------------------------------------------------------------------------
 // Serial console commands (src/console.*)

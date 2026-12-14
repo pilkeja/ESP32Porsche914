@@ -2,6 +2,9 @@
 
 #include "config.h"
 #include "settings.h"
+#include "thermo_channels.h"
+
+#include <thermo_math.h>
 
 namespace frame_table {
 namespace {
@@ -64,6 +67,27 @@ void packFluids(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFram
   p914::packFluids(f, out);
 }
 
+int16_t i16Of(const SignalReading& r, float scale) {
+  return hasValue(r) ? p914::encodeI16(r.value, scale) : p914::kNaI16;
+}
+
+// Thermocouple faults carry no temperature (NaN), so they go out as 0x7FFF
+// with the fault status.
+void packTemps(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading cht1 = s.get(SignalId::kCht1, now_us);
+  const SignalReading cht2 = s.get(SignalId::kCht2, now_us);
+  const SignalReading egt1 = s.get(SignalId::kEgt1, now_us);
+  p914::Temps f;
+  f.cht1_c = i16Of(cht1, 1.0f);
+  f.cht2_c = i16Of(cht2, 1.0f);
+  f.egt1_c = i16Of(egt1, 1.0f);
+  f.cht1_state = cht1.state;
+  f.cht2_state = cht2.state;
+  f.egt1_state = egt1.state;
+  f.seq = seq;
+  p914::packTemps(f, out);
+}
+
 void packSlow(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
   const SignalReading batt = s.get(SignalId::kBatteryMv, now_us);
   const SignalReading fuel = s.get(SignalId::kFuelLevel, now_us);
@@ -71,7 +95,7 @@ void packSlow(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame&
   p914::Slow f;
   f.batt_mv = u16Of(batt, 1.0f);
   f.fuel_lvl_x10 = u16Of(fuel, 10.0f);
-  f.oil_temp_c_x10 = hasValue(oil_temp) ? p914::encodeI16(oil_temp.value, 10.0f) : p914::kNaI16;
+  f.oil_temp_c_x10 = i16Of(oil_temp, 10.0f);
   f.batt_state = batt.state;
   f.fuel_state = fuel.state;
   f.oil_temp_state = oil_temp.state;
@@ -121,14 +145,39 @@ void packBoardCheck(const SignalStore& s, int64_t now_us, p914::CanFrame& out) {
   p914::packBoardCheck(b, out);
 }
 
-// 0x1F0 rotates over three records, one per frame: node health (index 0xFF),
-// board check (0xFE) and sensor setup (0xFD), so each repeats every 3 s.
-// `count` is the frame's send counter (it wraps at 256, which only repeats
-// one record once).
+// One thermocouple channel's diagnostics record (0x1F0, index = channel).
+void packThermoDiag(const SignalStore& s, int64_t now_us, size_t which, p914::CanFrame& out) {
+  const ThermoChannelDef& def = kThermoChannels[which % kThermoChannelCount];
+  p914::ThermoDiag d;
+  d.channel = def.can_channel;
+  const SignalReading temp = s.get(def.signal, now_us);
+  if (temp.state == SignalState::kFault) {
+    // Fault bits from the chip fault code; a fault with no chip fault is a
+    // temperature outside the channel's plausible range.
+    d.fault_flags = thermo::faultFlags(u8Of(s.get(def.chip_faults, now_us), 0));
+    if (d.fault_flags == p914::fault::kNone) d.fault_flags = p914::fault::kOutOfRange;
+  } else if (temp.state == SignalState::kStale && settings::installed(def.can_channel)) {
+    d.fault_flags = p914::fault::kStale;
+  }
+  d.cold_junction_c_x10 = i16Of(s.get(def.cold_junction, now_us), 10.0f);
+  d.chip_faults = u8Of(s.get(def.chip_faults, now_us), 0);
+  const SignalReading bad = s.get(def.bad_reads, now_us);
+  d.bad_reads = hasValue(bad) && bad.value >= 0.0f && bad.value <= 65535.0f
+                    ? static_cast<uint16_t>(bad.value)
+                    : 0;
+  p914::packThermoDiag(d, out);
+}
+
+// 0x1F0 rotates over four slots, one record per frame: node health (index
+// 0xFF), board check (0xFE), sensor setup (0xFD) and one thermocouple record
+// (index 6, 7, 8 in turn). So each of the first three repeats every 4 s and
+// each thermocouple record every 12 s. `count` is the frame's send counter
+// (it wraps at 256, which only shifts the thermocouple turn once).
 void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::CanFrame& out) {
-  switch (count % 3u) {
+  switch (count % 4u) {
     case 1: packBoardCheck(s, now_us, out); return;
     case 2: packSensorSetup(s, now_us, out); return;
+    case 3: packThermoDiag(s, now_us, count / 4u, out); return;
     default: break;
   }
   p914::NodeHealth h;
@@ -160,6 +209,7 @@ constexpr FrameDef kFrames[] = {
     {p914::kIdEngineFast, cfg::kFrameEngineFastPeriodMs, &packEngineFast, "engine_fast", false},
     {p914::kIdRpmDetail, cfg::kFrameRpmDetailPeriodMs, &packRpmDetail, "rpm_detail", false},
     {p914::kIdFluids, cfg::kFrameFluidsPeriodMs, &packFluids, "fluids", false},
+    {p914::kIdTemps, cfg::kFrameTempsPeriodMs, &packTemps, "temps", false},
     {p914::kIdSlow, cfg::kFrameSlowPeriodMs, &packSlow, "slow", false},
     {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},
     {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat", true},

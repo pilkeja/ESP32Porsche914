@@ -14,8 +14,8 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | 5 V sensor supply | A | Analog | (used to correct the others) | M3 | Built (PR for M3), test in Wokwi |
 | Fuel level | A | ADS1115 on I2C | 0x104 | M5 | Later |
 | Oil temperature | A | ADS1115 on I2C | 0x104 | M5 | Later |
-| Cylinder head temp 1 and 2 | A | Type-K thermocouple | 0x103 | M6 | Later |
-| Exhaust gas temp | A | Type-K thermocouple | 0x103 | M6 | Later |
+| Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
+| Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
 | Suspension travel (x4) | D | Linear sensors | 0x200 | M9 | Future |
 | Knock | D | TPIC8101 | TBD | M9 | Future |
@@ -46,6 +46,24 @@ One shared driver reads every 0-5 V sender; each channel just has its own scalin
 
 The wideband controller holds its output at 0 V while it heats up its probe, so for the first minute after start-up a 0 V AFR shows as "not ready" rather than a fault.
 
+## How the thermocouples work
+
+Cylinder head and exhaust temperatures are far too hot for a normal sensor, so each one uses a **Type-K thermocouple**: two different metal wires joined at the tip that make a tiny voltage when heated. A small converter chip, the **MAX31855K**, sits at the other end of each probe, measures that voltage, corrects for its own temperature, and hands Node A a ready-made reading. All three chips share one bus (SPI), and each has its own "select" wire so Node A talks to one at a time.
+
+Why this chip: it only needs to be read, never set up, and it tells us exactly what is wrong when a probe fails.
+
+Five times a second, Node A reads each chip and checks the answer:
+
+- **Probe open** (wire off or broken): fault, open circuit.
+- **Probe shorted to ground or to the supply** (chafed wire touching the engine or a live wire): fault, short circuit.
+- **No answer from the chip** (chip missing, loose wire): fault, communication error.
+- **Chip itself too hot** (over 125 C, its own correction stops being trustworthy): fault.
+- **A temperature that makes no sense** (over 350 C for a cylinder head, over 1100 C for exhaust): fault, but the number is still sent so you can see it.
+
+A broken probe is never shown as a temperature: the dash just sees "fault". The ignition is electrically noisy, so one odd reading is ignored; only three bad readings in a row (about half a second) count as a fault. Node A also counts every odd reading, so if that count keeps climbing while everything looks fine, the probe wires are picking up ignition noise and need better routing or shielding.
+
+Use **ungrounded** probes: a probe whose tip touches the metal body can't tell a short from a normal reading.
+
 ## Installed sensors
 
 Sensors go into the car one at a time, so each one has an **installed** switch. A sensor that isn't installed is sent as "not fitted": the dash hides it and nothing counts it as a fault. Once it's switched on, a broken wire or dead sender shows up as a fault. A fresh board has only RPM switched on. The switches are saved on Node A, so they survive a restart.
@@ -54,7 +72,7 @@ Switching the battery or 5 V supply sensor on also adds them to the start-up boa
 
 ## Calibration
 
-If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A says 40), you can fix it without reflashing: each analog channel has an **offset** (added) and a **scale** (multiplied), saved on Node A. Small fixes only: the scale must stay between 0.5 and 2, and the offset within a quarter of the sensor's range.
+If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A says 40), you can fix it without reflashing: each analog channel has an **offset** (added) and a **scale** (multiplied), saved on Node A. Small fixes only: the scale must stay between 0.5 and 2, and the offset within a quarter of the sensor's range. The thermocouples have the same two settings, with tighter limits: scale 0.8 to 1.2 and offset up to 50 C.
 
 ## Serial console commands
 
@@ -63,13 +81,14 @@ Until the dash's Sensors screen exists, you set these up by typing into the seri
 | Command | What it does |
 |---|---|
 | `help` | Lists the commands |
-| `sensors` | Shows every channel: on/off, pin voltage, value, status and calibration |
-| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt; or `all`) |
+| `sensors` | Shows every channel: on/off, pin voltage or chip reading, value, status and calibration |
+| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1; or `all`) |
 | `install oil off` | Switches it off again |
 | `cal oil 2 1.0` | Adds 2 psi to oil pressure, scale unchanged |
 | `cal oil reset` | Back to no correction |
+| `cal egt1 -5 1.0` | Takes 5 C off the exhaust temperature |
 
-The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders).
+The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders) and [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples).
 
 ## What the statuses mean
 

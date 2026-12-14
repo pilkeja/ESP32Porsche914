@@ -66,6 +66,20 @@ constexpr uint8_t kBatterySense = 9;
 constexpr uint8_t kSensorSupplySense = 10;
 
 // ---------------------------------------------------------------------------
+// Thermocouple SPI bus (SPI2 / FSPI), one MAX31855K per Type-K probe. The
+// MAX31855 only sends, so MOSI is not used by it; it stays reserved for this
+// bus (a MAX31856 or another SPI part would need it). The SD card gets its own
+// bus on GPIO 39-42 (docs/architecture.md), so slow SD writes never delay a
+// temperature read.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kThermoMosi = 11;
+constexpr uint8_t kThermoSck = 12;
+constexpr uint8_t kThermoMiso = 13;
+constexpr uint8_t kCsCht1 = 14;
+constexpr uint8_t kCsCht2 = 15;
+constexpr uint8_t kCsEgt1 = 16;
+
+// ---------------------------------------------------------------------------
 // Bring-up self-test pin lists (bare board, nothing fitted but USB and the
 // GPIO4-GPIO5 CAN jumper). CAN TX/RX are left out: the CAN loopback check
 // tests them, and the jumper would look like a short.
@@ -149,5 +163,22 @@ static_assert(listIsUsable(kBringUpGpioPins, sizeof(kBringUpGpioPins)),
 static_assert(listIsUsable(kBringUpAdcPins, sizeof(kBringUpAdcPins)),
               "Bring-up ADC list has a reserved, LED, CAN or duplicate pin");
 static_assert(allAdc1(kBringUpAdcPins, sizeof(kBringUpAdcPins)), "Bring-up ADC pins must be ADC1");
+
+// Thermocouple bus: usable pins, no clash with analog, RPM or each other,
+// and every one tested by bring-up.
+constexpr uint8_t kThermoPins[] = {kThermoMosi, kThermoSck, kThermoMiso, kCsCht1, kCsCht2, kCsEgt1};
+static_assert(listIsUsable(kThermoPins, sizeof(kThermoPins)),
+              "Thermocouple pins: reserved, LED, CAN or duplicate pin");
+static_assert(!contains(kThermoPins, sizeof(kThermoPins), kRpmIn), "Thermocouple pin clashes with RPM");
+constexpr bool noneIn(const uint8_t* list, size_t n, const uint8_t* in, size_t in_n) {
+  for (size_t i = 0; i < n; ++i) {
+    if (contains(in, in_n, list[i])) return false;
+  }
+  return true;
+}
+static_assert(noneIn(kThermoPins, sizeof(kThermoPins), kAnalogPins, sizeof(kAnalogPins)),
+              "Thermocouple pin clashes with an analog input");
+static_assert(allIn(kThermoPins, sizeof(kThermoPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every thermocouple pin must be in kBringUpGpioPins");
 
 }  // namespace pins

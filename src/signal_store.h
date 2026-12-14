@@ -37,6 +37,16 @@ enum class SignalId : uint8_t {
   kOilTemp,    // deg C
   // Internal (not on CAN): ratiometric correction for the analog senders
   kSensorSupplyMv,  // millivolts
+  // Thermocouple diagnostics (0x1F0 thermocouple records), per channel
+  kCht1ColdJunction,  // deg C, the MAX31855's own temperature
+  kCht2ColdJunction,
+  kEgt1ColdJunction,
+  kCht1ChipFaults,  // p914::thermo_fault bits
+  kCht2ChipFaults,
+  kEgt1ChipFaults,
+  kCht1BadReads,  // bad reads since boot, debounced ones included
+  kCht2BadReads,
+  kEgt1BadReads,
   // Node health (heartbeat and 0x1F0 index 0xFF)
   kUptimeS,       // seconds since boot
   kNodeState,     // p914::NodeState

@@ -272,6 +272,27 @@ bool decodeSensorSetup(const CanFrame& in, SensorSetup& out) {
   return true;
 }
 
+void packThermoDiag(const ThermoDiag& in, CanFrame& out) {
+  Diag d;
+  d.index = in.channel;
+  d.fault_flags = in.fault_flags;
+  d.raw = static_cast<uint16_t>(in.cold_junction_c_x10);
+  // detail bytes: [u8 chip_faults][u8 rsv = 0][u16 bad_reads]
+  d.detail = static_cast<uint32_t>(in.chip_faults) | (static_cast<uint32_t>(in.bad_reads) << 16);
+  packDiag(d, out);
+}
+
+bool decodeThermoDiag(const CanFrame& in, ThermoDiag& out) {
+  Diag d;
+  if (!decodeDiag(in, d) || !isThermoDiagIndex(d.index)) return false;
+  out.channel = d.index;
+  out.fault_flags = d.fault_flags;
+  out.cold_junction_c_x10 = static_cast<int16_t>(d.raw);
+  out.chip_faults = static_cast<uint8_t>(d.detail & 0xFFu);
+  out.bad_reads = static_cast<uint16_t>((d.detail >> 16) & 0xFFFFu);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // 0x700 + node
 // ---------------------------------------------------------------------------

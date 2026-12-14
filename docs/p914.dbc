@@ -1,4 +1,4 @@
-VERSION "P914 protocol 3"
+VERSION "P914 protocol 4"
 
 
 NS_ :
@@ -72,6 +72,18 @@ BO_ 496 NodeADiag: 8 NodeA
  SG_ InstalledMask m253 : 16|16@1+ (1,0) [0|65535] "" NodeB,NodeC
  SG_ FaultChannelMask m253 : 32|16@1+ (1,0) [0|65535] "" NodeB,NodeC
  SG_ StaleChannelMask m253 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ Cht1Faults m6 : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Cht1ColdJunctionC m6 : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ Cht1ChipFaults m6 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Cht1BadReads m6 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ Cht2Faults m7 : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Cht2ColdJunctionC m7 : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ Cht2ChipFaults m7 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Cht2BadReads m7 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ Egt1Faults m8 : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Egt1ColdJunctionC m8 : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ Egt1ChipFaults m8 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Egt1BadReads m8 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
 
 BO_ 769 GpsStatus: 8 NodeC
  SG_ SpeedKph : 0|16@1+ (0.1,0) [0|6553.4] "km/h" NodeA,NodeB
@@ -112,7 +124,7 @@ CM_ BO_ 260 "Slow values, 2 Hz. Missing values are 0xFFFF / 0x7FFF with state 3 
 CM_ SG_ 260 BattMv "Battery voltage. 0xFFFF = not available.";
 CM_ SG_ 260 FuelLevelPct "Fuel level. 0xFFFF = not available.";
 CM_ SG_ 260 OilTempC "Oil temperature. 0x7FFF = not available.";
-CM_ BO_ 259 "Temperatures, 5 Hz. Missing values are 0x7FFF with state 3 (not fitted).";
+CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 0x7FFF with state 3 (not fitted); a probe fault is 0x7FFF with state 2 (fault), details in 0x1F0 index 6-8.";
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
 CM_ SG_ 259 Egt1C "Exhaust gas temperature 1. 0x7FFF = not available.";
@@ -120,7 +132,19 @@ CM_ BO_ 769 "GPS status and immobilizer state from Node C, 5 Hz. No status byte:
 CM_ SG_ 769 FixType "0 no fix, 2 2D, 3 3D, 255 not available.";
 CM_ SG_ 769 ImmobilizerMode "Immobilizer mode. The whole byte 0xFF (mode 7 with link bit) = not available.";
 CM_ SG_ 769 CellLinkUp "1 = cellular link up, so remote commands can reach Node C.";
-CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check, 0xFD = sensor setup (in turn).";
+CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check, 0xFD = sensor setup, then one thermocouple record (6 CHT1, 7 CHT2, 8 EGT1 in turn).";
+CM_ SG_ 496 Cht1Faults "CHT1 fault bits (same as FaultFlags). 0 = OK.";
+CM_ SG_ 496 Cht1ColdJunctionC "CHT1 MAX31855 chip temperature. Raw 0x7FFF = not available.";
+CM_ SG_ 496 Cht1ChipFaults "CHT1 chip faults: 0 probe open, 1 short to GND, 2 short to VCC, 3 no SPI answer, 4 chip temperature out of range.";
+CM_ SG_ 496 Cht1BadReads "CHT1 bad reads since boot, debounced glitches included. Saturates at 65535.";
+CM_ SG_ 496 Cht2Faults "CHT2 fault bits (same as FaultFlags). 0 = OK.";
+CM_ SG_ 496 Cht2ColdJunctionC "CHT2 MAX31855 chip temperature. Raw 0x7FFF = not available.";
+CM_ SG_ 496 Cht2ChipFaults "CHT2 chip faults, same bits as Cht1ChipFaults.";
+CM_ SG_ 496 Cht2BadReads "CHT2 bad reads since boot, debounced glitches included. Saturates at 65535.";
+CM_ SG_ 496 Egt1Faults "EGT1 fault bits (same as FaultFlags). 0 = OK.";
+CM_ SG_ 496 Egt1ColdJunctionC "EGT1 MAX31855 chip temperature. Raw 0x7FFF = not available.";
+CM_ SG_ 496 Egt1ChipFaults "EGT1 chip faults, same bits as Cht1ChipFaults.";
+CM_ SG_ 496 Egt1BadReads "EGT1 bad reads since boot, debounced glitches included. Saturates at 65535.";
 CM_ SG_ 496 InstalledMask "Sensor channels installed on Node A, one bit each: 0 RPM, 1 TPS, 2 MAP, 3 oil pressure, 4 fuel pressure, 5 AFR, 6 CHT1, 7 CHT2, 8 EGT1, 9 battery, 10 fuel level, 11 oil temp, 12 5 V sensor supply.";
 CM_ SG_ 496 FaultChannelMask "Installed channels whose state is fault (same bits as InstalledMask).";
 CM_ SG_ 496 StaleChannelMask "Installed channels with no fresh reading (same bits as InstalledMask).";
@@ -160,7 +184,7 @@ VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 7 "NA"
 VAL_ 260 BattState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 FuelLevelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 OilTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
-VAL_ 496 Index 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
+VAL_ 496 Index 6 "ThermoCht1" 7 "ThermoCht2" 8 "ThermoEgt1" 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
 VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;
 VAL_ 1793 NodeState 0 "Booting" 1 "Running" 2 "Degraded" 3 "Fault" ;

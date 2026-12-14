@@ -37,6 +37,25 @@ class Line {
           static_cast<unsigned>(raw % div), p914::stateName(st));
     }
   }
+  // Signed value: integer for div 1, one decimal for div 10. Without a
+  // state (thermocouple record) only the value is printed.
+  void addI16(const char* label, int16_t raw, int16_t div, p914::SignalState st) {
+    if (raw == p914::kNaI16) {
+      add(" %s=--(%s)", label, p914::stateName(st));
+    } else if (div <= 1) {
+      add(" %s=%d(%s)", label, static_cast<int>(raw), p914::stateName(st));
+    } else {
+      add(" %s=%.1f(%s)", label, static_cast<double>(raw) / static_cast<double>(div),
+          p914::stateName(st));
+    }
+  }
+  void addI16(const char* label, int16_t raw, int16_t div) {
+    if (raw == p914::kNaI16) {
+      add(" %s=--", label);
+    } else {
+      add(" %s=%.1f", label, static_cast<double>(raw) / static_cast<double>(div));
+    }
+  }
   // Ends the line with CR LF (plain LF makes some terminals stair-step).
   void emit() {
     add("\r\n");
@@ -82,7 +101,9 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::EngineFast ef;
   p914::RpmDetail rd;
   p914::Fluids fl;
+  p914::Temps tp;
   p914::Slow sl;
+  p914::ThermoDiag td;
   p914::SensorSetup ss;
   p914::NodeHealth nh;
   p914::BoardCheck bc;
@@ -121,16 +142,17 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.addU16("fuel_psi", fl.fuel_psi_x10, 10, fl.fuel_state);
     line.addU16("afr", fl.afr_x100, 100, fl.afr_state);
     line.add(" seq=%u", fl.seq);
+  } else if (p914::decodeTemps(f, tp)) {
+    line.add(" TEMPS");
+    line.addI16("cht1_c", tp.cht1_c, 1, tp.cht1_state);
+    line.addI16("cht2_c", tp.cht2_c, 1, tp.cht2_state);
+    line.addI16("egt1_c", tp.egt1_c, 1, tp.egt1_state);
+    line.add(" seq=%u", tp.seq);
   } else if (p914::decodeSlow(f, sl)) {
     line.add(" SLOW");
     line.addU16("batt_mv", sl.batt_mv, 1, sl.batt_state);
     line.addU16("fuel_lvl%", sl.fuel_lvl_x10, 10, sl.fuel_state);
-    if (sl.oil_temp_c_x10 == p914::kNaI16) {
-      line.add(" oil_temp_c=--(%s)", p914::stateName(sl.oil_temp_state));
-    } else {
-      line.add(" oil_temp_c=%.1f(%s)", static_cast<double>(sl.oil_temp_c_x10) / 10.0,
-               p914::stateName(sl.oil_temp_state));
-    }
+    line.addI16("oil_temp_c", sl.oil_temp_c_x10, 10, sl.oil_temp_state);
     line.add(" seq=%u", sl.seq);
   } else if (p914::decodeSensorSetup(f, ss)) {
     line.add(" SENSOR_SETUP installed=0x%04X fault=0x%04X stale=0x%04X",
@@ -144,6 +166,12 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.add(" BOARD_CHECK %s fail=0x%04X warn=0x%04X reset_streak=%u bringup=v%u",
              selftest::verdictName(bc.verdict), static_cast<unsigned>(bc.fail_mask),
              static_cast<unsigned>(bc.warn_mask), bc.reset_streak, bc.bringup_version);
+  } else if (p914::decodeThermoDiag(f, td)) {
+    const char* names[] = {"CHT1", "CHT2", "EGT1"};
+    line.add(" THERMO_DIAG %s faults=0x%02X chip=0x%02X bad_reads=%u",
+             names[td.channel - p914::sensor_channel::kCht1], td.fault_flags, td.chip_faults,
+             static_cast<unsigned>(td.bad_reads));
+    line.addI16("cj_c", td.cold_junction_c_x10, 10);
   } else if (p914::decodeDiag(f, dg)) {
     line.add(" DIAG index=%u faults=0x%02X raw=%u detail=0x%08lX", dg.index, dg.fault_flags,
              static_cast<unsigned>(dg.raw), static_cast<unsigned long>(dg.detail));
