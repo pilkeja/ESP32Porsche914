@@ -9,7 +9,7 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build esp32-s3-devkitc-1** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
 | **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
 | **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
-| **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, dash logic) | Catches logic mistakes without any hardware |
+| **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |
 | **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
 
 The checks run on every PR, every time new commits are pushed to it, and on every merge into `main`. A full run takes a few minutes; the first run after a toolchain change takes longer because GitHub has to download the ESP32 tools again.

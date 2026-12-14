@@ -7,7 +7,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M1 Foundation and RPM** | CAN driver with error recovery, architecture and CAN map, shared message library, SignalStore and frame table, heartbeat, RPM sensor | Done |
 | **M2 Board self-test** | A bring-up program flashed first on every new board, plus a quick check at every boot. A board that fails never runs live. | Done (PR 5, PR 6) |
 | **M3 Analog sensors** | Oil and fuel pressure, MAP, throttle, air/fuel ratio, battery and 5 V supply, with an installed switch and calibration per sensor | Done (PR 10) |
-| **M4 SD card logging** | Full-bus black box on Node A, one file per drive | Planned |
+| **M4 SD card logging** | Full-bus black box on Node A, one file per drive ([[SD Card Logging\|SD-Card-Logging]]) | In progress (SD logger PR) |
 | **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | In progress: oil temperature and fuel level PR |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done (PR 12) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light and security logic done and tested on the PC; screens wait for the board ([[Dash Display|Dash-Display]]) |

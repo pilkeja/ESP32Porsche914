@@ -42,12 +42,14 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 At start-up, a short banner like:
 
 ```
-=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level / CAN Loopback ===
+=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
 Protocol version 4, node 1
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
 Sensors: 13/13 initialized
+SD logger: started, looking for a card (SPI3 SCK=GPIO39 MOSI=GPIO40 MISO=GPIO41 CS=GPIO42)
+[LOG] writing /P914/LOG00001.LOG (... KiB free)
 ```
 
 Then, once a second, one summary line per message received, for example:
@@ -91,7 +93,26 @@ Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below
 4. Oil: 38.5 ohms reads 100 C, 291.5 ohms reads 40 C, 11.4 ohms reads 150 C. Fuel: 10 ohms is empty (0 %), 180 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
 5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
 
-## 10. Try Node C (security and GPS board)
+## 10. Try the SD card logger
+
+The diagram has a pretend microSD card below the pretend ADS1115 chip. Node A records every CAN message on it ([[SD Card Logging|SD-Card-Logging]]). You need Wokwi for VS Code 4.0.0 or newer (Extensions icon > Wokwi Simulator shows the version).
+
+1. Start the simulator. Within a second of the banner you should see `[LOG] writing /P914/LOG00001.LOG` (a higher number if the card already has logs from earlier runs).
+2. Every 5 seconds a line like this appears; `frames` and `bytes` keep climbing and `dropped` stays at 0:
+   ```
+   [LOG] state=logging (ok) file=LOG00001.LOG frames=2104 dropped=0 bytes=95120 free=65000KiB write_err=0 deleted=0
+   ```
+3. Type `log` and press Enter for the same information laid out in full.
+4. In the `[RX] 0x1F0` node health line, `logger=1` means logging (before this change it showed 255, "not fitted").
+5. Let it run for about 20 seconds, then **stop the simulator** (the square stop button on the simulator tab, or F1 > Wokwi: Stop Simulator). Wokwi copies the card into the project.
+6. In VS Code's file list on the left, open `wokwi/sdcard/P914/`. You'll find `LOG00001.LOG` and `LOG00001.TXT`. Click the `.LOG` file: one line per message, like `(0000000003.120000) can0 100#B80B... T` followed by the same message as `R` (on the bench Node A hears itself). Click the `.TXT` file to see which boot it came from.
+7. Start the simulator again: a new file, `LOG00002.LOG`, begins. Each run is a new "drive".
+
+The last second or so before you pressed stop may be missing from the file: that's the crash-safety design (the card is made safe once a second), and the same thing a sudden power cut would do in the car. To start with an empty card, delete the `wokwi/sdcard/P914` folder. Git ignores it, so the logs never end up in a commit.
+
+Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real power cuts get checked on the real board after its self-test. The file naming, cleanup and retry rules are covered by the PC unit tests.
+
+## 11. Try Node C (security and GPS board)
 
 Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
 

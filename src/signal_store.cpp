@@ -45,6 +45,7 @@ constexpr SignalInfo kSignalInfo[] = {
     {SignalId::kBootCount, "boot_count", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kFreeHeapKib, "free_heap_kib", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kFreePsramKib, "free_psram_kib", cfg::kSignalMaxAgeHealthMs},
+    {SignalId::kLoggerState, "logger_state", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kBoardVerdict, "board_verdict", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kBoardFailMask, "board_fail_mask", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kBoardWarnMask, "board_warn_mask", cfg::kSignalMaxAgeHealthMs},
