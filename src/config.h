@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <analog_math.h>
 #include <p914_can.h>
 
 namespace cfg {
@@ -61,6 +62,8 @@ constexpr uint32_t kNodeHealthIntervalMs = 1000;  // NodeHealthSensor sample rat
 // ---------------------------------------------------------------------------
 constexpr uint32_t kFrameEngineFastPeriodMs = 20;  // 0x100, 50 Hz
 constexpr uint32_t kFrameRpmDetailPeriodMs = 100;  // 0x101, 10 Hz
+constexpr uint32_t kFrameFluidsPeriodMs = 50;      // 0x102, 20 Hz
+constexpr uint32_t kFrameSlowPeriodMs = 500;       // 0x104, 2 Hz
 constexpr uint32_t kFrameNodeDiagPeriodMs = 1000;  // 0x1F0, 1 Hz
 constexpr uint32_t kHeartbeatIntervalMs = 1000;    // 0x700 + node, 1 Hz
 
@@ -73,6 +76,7 @@ constexpr uint32_t kSignalMaxAgeMediumMs = 250;     // pressures, afr
 constexpr uint32_t kSignalMaxAgeSlowMs = 1000;      // thermocouples
 constexpr uint32_t kSignalMaxAgeVerySlowMs = 2500;  // battery, fuel level, oil temp
 constexpr uint32_t kSignalMaxAgeHealthMs = 3000;    // node health (1 Hz)
+constexpr uint32_t kSignalMaxAgeSupplyMs = 250;     // 5 V sensor supply (internal)
 
 // ---------------------------------------------------------------------------
 // Console rate limiting for received frames
@@ -101,6 +105,7 @@ constexpr const char* kNvsKeyResetStreak = "rst_streak";    // u8, abnormal rese
 constexpr const char* kNvsKeyBrownouts = "brownouts";       // u32, brownout resets ever
 constexpr const char* kNvsKeyBringUpVer = "bringup_ver";    // u8, 0 = never passed
 constexpr const char* kNvsKeyProbe = "st_probe";            // bring-up NVS write test
+constexpr const char* kNvsKeySettings = "settings";         // blob: installed flags + calibration
 
 // ---------------------------------------------------------------------------
 // RPM sensor (src/sensors/rpm_sensor.*, math in lib/p914_rpm)
@@ -177,9 +182,11 @@ constexpr uint32_t kCanBusListenMs = 1500;
 // no clean power-on between them blocks live operation; fewer is a warning.
 constexpr uint8_t kResetStreakFail = 3;
 
-// Supply monitors on pins::kBatterySense / kSensorSupplySense. Not fitted
-// yet: the battery sensor change sets this true and confirms the ratios.
-constexpr bool kSupplyMonitorFitted = false;
+// Supply monitors on pins::kBatterySense / kSensorSupplySense: the boot check
+// tests each one only while its sensor channel is installed (NVS settings).
+// A battery outside its range only warns (a weak battery or a cranking dip is
+// not a board defect); a 5 V sensor supply outside its range fails, because
+// every ratiometric sender reads wrong.
 constexpr float kBatteryDividerRatio = 6.0f;       // battery V = pin V x ratio
 constexpr float kSensorSupplyDividerRatio = 21.0f / 11.0f;  // 10k / 11k divider
 constexpr float kBatteryMinMv = 10500.0f;          // a weak battery at key-on
@@ -206,6 +213,92 @@ constexpr bool kSimulator = true;
 #else
 constexpr bool kSimulator = false;
 #endif
+
+// ---------------------------------------------------------------------------
+// Analog 0-5 V senders (src/sensors/analog_sensor.*, maths in lib/p914_analog)
+// ---------------------------------------------------------------------------
+// Every 0-5 V sender reaches its ADC1 pin through a 10k/11k divider (0-5.5 V
+// -> 0-2.9 V, inside the S3's 0-3.1 V range at 11 dB attenuation), so a
+// sender stuck at its 5 V rail is still visible. Curves below are typical
+// defaults: check each against the sender's data sheet, then trim small
+// errors with the console `cal` command (stored in NVS, no reflash).
+constexpr float kSenderDividerRatio = kSensorSupplyDividerRatio;
+
+// ADC readings averaged per sample.
+constexpr uint32_t kAnalogOversample = 4;
+
+// Sample rates: TPS and MAP feed the 50 Hz 0x100 frame, the pressures and AFR
+// the 20 Hz 0x102 frame, the battery the 2 Hz 0x104 frame. The 5 V supply is
+// read as often as the ratiometric senders that use it.
+constexpr uint32_t kAnalogFastIntervalMs = 20;
+constexpr uint32_t kAnalogMediumIntervalMs = 50;
+constexpr uint32_t kAnalogSlowIntervalMs = 200;
+
+// The wideband controller holds its output at 0 V while it heats the probe.
+// Until this long after boot a 0 V AFR reads "not ready" instead of a fault.
+constexpr uint32_t kAfrWarmupMs = 60000;
+
+// {divider, {mV lo, mV hi, value lo, value hi}, ratiometric, open below mV,
+//  short above mV, valid min, valid max, clamp min, clamp max, EMA alpha,
+//  low is warm-up}
+
+// Oil pressure: 0.5-4.5 V = 0-100 psi ratiometric sender.
+constexpr analog::ChannelConfig kOilPressureSender = {
+    kSenderDividerRatio, {500.0f, 4500.0f, 0.0f, 100.0f}, true, 250.0f, 4800.0f,
+    -5.0f, 110.0f, 0.0f, 100.0f, 0.3f, false};
+
+// Fuel pressure: carburettors run 2.5-2.8 psi, so a low-range 0.5-4.5 V =
+// 0-15 psi ratiometric sender.
+constexpr analog::ChannelConfig kFuelPressureSender = {
+    kSenderDividerRatio, {500.0f, 4500.0f, 0.0f, 15.0f}, true, 250.0f, 4800.0f,
+    -1.0f, 16.5f, 0.0f, 15.0f, 0.3f, false};
+
+// MAP: 1-bar ratiometric sender, 0.5-4.5 V = 10-105 kPa absolute.
+constexpr analog::ChannelConfig kMapSender = {
+    kSenderDividerRatio, {500.0f, 4500.0f, 10.0f, 105.0f}, true, 250.0f, 4800.0f,
+    5.0f, 110.0f, 10.0f, 105.0f, 0.5f, false};
+
+// TPS: potentiometer on the 5 V supply, 0.5 V closed = 0 %, 4.5 V wide open
+// = 100 %. Trim the end points with `cal` once it is on the linkage.
+constexpr analog::ChannelConfig kTpsSender = {
+    kSenderDividerRatio, {500.0f, 4500.0f, 0.0f, 100.0f}, true, 200.0f, 4800.0f,
+    -5.0f, 105.0f, 0.0f, 100.0f, 0.5f, false};
+
+// Wideband AFR: controller analog output 0-5 V = 10-20 AFR (gasoline), with
+// its own reference, so not ratiometric. Below 50 mV = open or warming up.
+constexpr analog::ChannelConfig kAfrSender = {
+    kSenderDividerRatio, {0.0f, 5000.0f, 10.0f, 20.0f}, false, 50.0f, 5200.0f,
+    9.5f, 20.5f, 10.0f, 20.0f, 0.3f, true};
+
+// Battery voltage in mV through its own divider (pin x 6). Under 0.9 V means
+// the divider or its wire is open; over 18 V is beyond the ADC range.
+constexpr analog::ChannelConfig kBatterySender = {
+    kBatteryDividerRatio, {0.0f, 1000.0f, 0.0f, 1000.0f}, false, 900.0f, 18000.0f,
+    0.0f, 18000.0f, 0.0f, 18000.0f, 0.2f, false};
+
+// 5 V sensor supply in mV (10k/11k divider). Outside 4.75-5.25 V it is a
+// fault, and the ratiometric senders fall back to a nominal 5.000 V.
+constexpr analog::ChannelConfig kSensorSupplySender = {
+    kSensorSupplyDividerRatio, {0.0f, 1000.0f, 0.0f, 1000.0f}, false, 1000.0f, 6000.0f,
+    kSensorSupplyMinMv, kSensorSupplyMaxMv, 0.0f, 6000.0f, 0.3f, false};
+
+// ---------------------------------------------------------------------------
+// Installed sensors (NVS settings, src/settings.*)
+// ---------------------------------------------------------------------------
+// A fresh board has only RPM installed; switch the others on as they are
+// fitted (console `install` now, the dash Sensors screen later).
+constexpr uint16_t kDefaultInstalledMask = p914::sensor_channel::mask(p914::sensor_channel::kRpm);
+// Bump when the settings blob layout changes: older blobs are then ignored
+// and the defaults load.
+constexpr uint8_t kSettingsVersion = 1;
+
+// ---------------------------------------------------------------------------
+// Serial console commands (src/console.*)
+// ---------------------------------------------------------------------------
+constexpr uint32_t kConsolePeriodMs = 50;
+constexpr uint32_t kConsoleTaskStack = 4096;
+constexpr uint32_t kConsoleTaskPrio = 1;
+constexpr size_t kConsoleInputMax = 64;
 
 // ---------------------------------------------------------------------------
 // Sensor registry

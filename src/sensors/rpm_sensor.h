@@ -4,7 +4,8 @@
 // A GPIO interrupt timestamps each rising edge (glitch rejection in the ISR);
 // sample() drains the edges under the spinlock, and lib/p914_rpm turns them
 // into rpm. Writes kRpm, kRpmRaw, kRpmPeriodUs, kRpmBits and kRpmGlitches;
-// the frame table packs them into 0x100 and 0x101.
+// the frame table packs them into 0x100 and 0x101. While RPM is switched off
+// in the installed-sensor settings they all read "not fitted".
 #pragma once
 
 #include <Arduino.h>

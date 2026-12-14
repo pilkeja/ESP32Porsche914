@@ -35,6 +35,8 @@ enum class SignalId : uint8_t {
   kBatteryMv,  // millivolts
   kFuelLevel,  // % full
   kOilTemp,    // deg C
+  // Internal (not on CAN): ratiometric correction for the analog senders
+  kSensorSupplyMv,  // millivolts
   // Node health (heartbeat and 0x1F0 index 0xFF)
   kUptimeS,       // seconds since boot
   kNodeState,     // p914::NodeState

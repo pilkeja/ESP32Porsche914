@@ -1,4 +1,4 @@
-VERSION "P914 protocol 2"
+VERSION "P914 protocol 3"
 
 
 NS_ :
@@ -31,6 +31,15 @@ BO_ 257 RpmDetail: 8 NodeA
  SG_ Glitches : 40|8@1+ (1,0) [0|254] "" NodeB
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB
 
+BO_ 258 Fluids: 8 NodeA
+ SG_ OilPsi : 0|16@1+ (0.1,0) [0|6553.4] "psi" NodeB,NodeC
+ SG_ FuelPsi : 16|16@1+ (0.1,0) [0|6553.4] "psi" NodeB,NodeC
+ SG_ Afr : 32|16@1+ (0.01,0) [0|655.34] "" NodeB,NodeC
+ SG_ OilState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ FuelState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ AfrState : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
 BO_ 259 Temps: 8 NodeA
  SG_ Cht1C : 0|16@1- (1,0) [-32768|32766] "degC" NodeB,NodeC
  SG_ Cht2C : 16|16@1- (1,0) [-32768|32766] "degC" NodeB,NodeC
@@ -38,6 +47,15 @@ BO_ 259 Temps: 8 NodeA
  SG_ Cht1State : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Cht2State : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Egt1State : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 260 Slow: 8 NodeA
+ SG_ BattMv : 0|16@1+ (1,0) [0|65534] "mV" NodeB,NodeC
+ SG_ FuelLevelPct : 16|16@1+ (0.1,0) [0|6553.4] "%" NodeB,NodeC
+ SG_ OilTempC : 32|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ BattState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ FuelLevelState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ OilTempState : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
 BO_ 496 NodeADiag: 8 NodeA
@@ -51,6 +69,9 @@ BO_ 496 NodeADiag: 8 NodeA
  SG_ BoardWarnMask m254 : 32|16@1+ (1,0) [0|65535] "" NodeB,NodeC
  SG_ ResetStreak m254 : 48|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ BringUpVersion m254 : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ InstalledMask m253 : 16|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ FaultChannelMask m253 : 32|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ StaleChannelMask m253 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
 
 BO_ 769 GpsStatus: 8 NodeC
  SG_ SpeedKph : 0|16@1+ (0.1,0) [0|6553.4] "km/h" NodeA,NodeB
@@ -69,7 +90,7 @@ BO_ 1793 HeartbeatNodeA: 8 NodeA
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
 
-CM_ "P914 CAN map, protocol version 2. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+CM_ "P914 CAN map, protocol version 3. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / GPS, LILYGO T-SIM7000G";
@@ -83,6 +104,14 @@ CM_ BO_ 257 "RPM detail, 10 Hz.";
 CM_ SG_ 257 RpmRaw "Unfiltered engine speed. 0xFFFF = not available.";
 CM_ SG_ 257 PeriodUs "Time between ignition pulses. Raw 0xFFFF = not available (also while the engine is stopped).";
 CM_ SG_ 257 Glitches "Edges rejected as glitches over the last 100 ms (one 0x101 period). 255 = not available.";
+CM_ BO_ 258 "Fluids, 20 Hz. Missing values are 0xFFFF with state 3 (not fitted).";
+CM_ SG_ 258 OilPsi "Oil pressure. 0xFFFF = not available.";
+CM_ SG_ 258 FuelPsi "Fuel pressure (carburettors, 0-15 psi sender). 0xFFFF = not available.";
+CM_ SG_ 258 Afr "Wideband air-fuel ratio. 0xFFFF = not available (also while the controller warms up).";
+CM_ BO_ 260 "Slow values, 2 Hz. Missing values are 0xFFFF / 0x7FFF with state 3 (not fitted).";
+CM_ SG_ 260 BattMv "Battery voltage. 0xFFFF = not available.";
+CM_ SG_ 260 FuelLevelPct "Fuel level. 0xFFFF = not available.";
+CM_ SG_ 260 OilTempC "Oil temperature. 0x7FFF = not available.";
 CM_ BO_ 259 "Temperatures, 5 Hz. Missing values are 0x7FFF with state 3 (not fitted).";
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
@@ -91,7 +120,10 @@ CM_ BO_ 769 "GPS status and immobilizer state from Node C, 5 Hz. No status byte:
 CM_ SG_ 769 FixType "0 no fix, 2 2D, 3 3D, 255 not available.";
 CM_ SG_ 769 ImmobilizerMode "Immobilizer mode. The whole byte 0xFF (mode 7 with link bit) = not available.";
 CM_ SG_ 769 CellLinkUp "1 = cellular link up, so remote commands can reach Node C.";
-CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check (alternating).";
+CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check, 0xFD = sensor setup (in turn).";
+CM_ SG_ 496 InstalledMask "Sensor channels installed on Node A, one bit each: 0 RPM, 1 TPS, 2 MAP, 3 oil pressure, 4 fuel pressure, 5 AFR, 6 CHT1, 7 CHT2, 8 EGT1, 9 battery, 10 fuel level, 11 oil temp, 12 5 V sensor supply.";
+CM_ SG_ 496 FaultChannelMask "Installed channels whose state is fault (same bits as InstalledMask).";
+CM_ SG_ 496 StaleChannelMask "Installed channels with no fresh reading (same bits as InstalledMask).";
 CM_ SG_ 496 FaultFlags "Fault bits: 0 stale, 1 out of range, 2 open circuit, 3 short circuit, 4 not initialized, 5 comm error. 0 = OK.";
 CM_ SG_ 496 FreeHeapKib "Free internal heap. 0xFFFF = not available.";
 CM_ SG_ 496 FreePsramKib "Free PSRAM. 0xFFFF = not available.";
@@ -108,7 +140,9 @@ BA_DEF_ BO_ "GenMsgCycleTime" INT 0 10000;
 BA_DEF_DEF_ "GenMsgCycleTime" 0;
 BA_ "GenMsgCycleTime" BO_ 256 20;
 BA_ "GenMsgCycleTime" BO_ 257 100;
+BA_ "GenMsgCycleTime" BO_ 258 50;
 BA_ "GenMsgCycleTime" BO_ 259 200;
+BA_ "GenMsgCycleTime" BO_ 260 500;
 BA_ "GenMsgCycleTime" BO_ 496 1000;
 BA_ "GenMsgCycleTime" BO_ 769 200;
 BA_ "GenMsgCycleTime" BO_ 1793 1000;
@@ -116,11 +150,17 @@ BA_ "GenMsgCycleTime" BO_ 1793 1000;
 VAL_ 256 RpmState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 256 TpsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 256 MapState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 258 OilState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 258 FuelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 258 AfrState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht2State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Egt1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 7 "NA" ;
-VAL_ 496 Index 254 "BoardCheck" 255 "NodeHealth" ;
+VAL_ 260 BattState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 260 FuelLevelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 260 OilTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 496 Index 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
 VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;
 VAL_ 1793 NodeState 0 "Booting" 1 "Running" 2 "Degraded" 3 "Fault" ;

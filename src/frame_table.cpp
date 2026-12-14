@@ -1,6 +1,7 @@
 #include "frame_table.h"
 
 #include "config.h"
+#include "settings.h"
 
 namespace frame_table {
 namespace {
@@ -48,6 +49,62 @@ void packRpmDetail(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanF
   p914::packRpmDetail(f, out);
 }
 
+void packFluids(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading oil = s.get(SignalId::kOilPressure, now_us);
+  const SignalReading fuel = s.get(SignalId::kFuelPressure, now_us);
+  const SignalReading afr = s.get(SignalId::kAfr, now_us);
+  p914::Fluids f;
+  f.oil_psi_x10 = u16Of(oil, 10.0f);
+  f.fuel_psi_x10 = u16Of(fuel, 10.0f);
+  f.afr_x100 = u16Of(afr, 100.0f);
+  f.oil_state = oil.state;
+  f.fuel_state = fuel.state;
+  f.afr_state = afr.state;
+  f.seq = seq;
+  p914::packFluids(f, out);
+}
+
+void packSlow(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading batt = s.get(SignalId::kBatteryMv, now_us);
+  const SignalReading fuel = s.get(SignalId::kFuelLevel, now_us);
+  const SignalReading oil_temp = s.get(SignalId::kOilTemp, now_us);
+  p914::Slow f;
+  f.batt_mv = u16Of(batt, 1.0f);
+  f.fuel_lvl_x10 = u16Of(fuel, 10.0f);
+  f.oil_temp_c_x10 = hasValue(oil_temp) ? p914::encodeI16(oil_temp.value, 10.0f) : p914::kNaI16;
+  f.batt_state = batt.state;
+  f.fuel_state = fuel.state;
+  f.oil_temp_state = oil_temp.state;
+  f.seq = seq;
+  p914::packSlow(f, out);
+}
+
+// The signal behind each p914::sensor_channel bit.
+constexpr SignalId kChannelSignal[p914::sensor_channel::kCount] = {
+    SignalId::kRpm,       SignalId::kTps,         SignalId::kMap,       SignalId::kOilPressure,
+    SignalId::kFuelPressure, SignalId::kAfr,      SignalId::kCht1,      SignalId::kCht2,
+    SignalId::kEgt1,      SignalId::kBatteryMv,   SignalId::kFuelLevel, SignalId::kOilTemp,
+    SignalId::kSensorSupplyMv,
+};
+static_assert(sizeof(kChannelSignal) / sizeof(kChannelSignal[0]) == p914::sensor_channel::kCount,
+              "kChannelSignal needs one signal per sensor channel");
+
+void packSensorSetup(const SignalStore& s, int64_t now_us, p914::CanFrame& out) {
+  p914::SensorSetup f;
+  f.installed_mask = settings::installedMask();
+  for (uint8_t ch = 0; ch < p914::sensor_channel::kCount; ++ch) {
+    const uint16_t bit = p914::sensor_channel::mask(ch);
+    if ((f.installed_mask & bit) == 0) continue;
+    const SignalState st = s.get(kChannelSignal[ch], now_us).state;
+    if (st == SignalState::kFault) f.fault_mask = static_cast<uint16_t>(f.fault_mask | bit);
+    // Installed but nothing fresh: silent, not ready, or no driver yet.
+    if (st == SignalState::kStale || st == SignalState::kNotFitted) {
+      f.stale_mask = static_cast<uint16_t>(f.stale_mask | bit);
+    }
+  }
+  p914::packSensorSetup(f, out);
+}
+
 uint16_t maskOf(const SignalReading& r) {
   if (!hasValue(r) || !(r.value >= 0.0f) || r.value > 65535.0f) return 0;
   return static_cast<uint16_t>(r.value);
@@ -64,13 +121,15 @@ void packBoardCheck(const SignalStore& s, int64_t now_us, p914::CanFrame& out) {
   p914::packBoardCheck(b, out);
 }
 
-// 0x1F0 alternates the node-health record (index 0xFF, even counts) and the
-// board check record (index 0xFE, odd counts); it will rotate over sensors
-// too once they report diagnostics. `count` is the frame's send counter.
+// 0x1F0 rotates over three records, one per frame: node health (index 0xFF),
+// board check (0xFE) and sensor setup (0xFD), so each repeats every 3 s.
+// `count` is the frame's send counter (it wraps at 256, which only repeats
+// one record once).
 void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::CanFrame& out) {
-  if (count & 1u) {
-    packBoardCheck(s, now_us, out);
-    return;
+  switch (count % 3u) {
+    case 1: packBoardCheck(s, now_us, out); return;
+    case 2: packSensorSetup(s, now_us, out); return;
+    default: break;
   }
   p914::NodeHealth h;
   h.fault_flags = u8Of(s.get(SignalId::kNodeFaults, now_us), p914::fault::kNone);
@@ -100,6 +159,8 @@ void packHeartbeat(const SignalStore& s, int64_t now_us, uint8_t, p914::CanFrame
 constexpr FrameDef kFrames[] = {
     {p914::kIdEngineFast, cfg::kFrameEngineFastPeriodMs, &packEngineFast, "engine_fast", false},
     {p914::kIdRpmDetail, cfg::kFrameRpmDetailPeriodMs, &packRpmDetail, "rpm_detail", false},
+    {p914::kIdFluids, cfg::kFrameFluidsPeriodMs, &packFluids, "fluids", false},
+    {p914::kIdSlow, cfg::kFrameSlowPeriodMs, &packSlow, "slow", false},
     {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},
     {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat", true},
 };

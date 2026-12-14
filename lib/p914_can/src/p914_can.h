@@ -16,7 +16,9 @@ namespace p914 {
 // ---------------------------------------------------------------------------
 // Protocol version (carried in every heartbeat)
 // ---------------------------------------------------------------------------
-constexpr uint8_t kProtocolVersion = 2;  // 2: 0x1F0 board check record (index 0xFE)
+// 2: 0x1F0 board check record (index 0xFE)
+// 3: 0x1F0 sensor setup record (index 0xFD): installed, fault and stale channels
+constexpr uint8_t kProtocolVersion = 3;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -294,9 +296,35 @@ struct GpsStatus {
 };
 
 // ---------------------------------------------------------------------------
+// Sensor channels: one bit each in the installed, fault and stale masks of
+// the 0x1F0 sensor setup record (index 0xFD). A channel that is not
+// installed is sent as not fitted and never counts as a fault.
+// ---------------------------------------------------------------------------
+namespace sensor_channel {
+constexpr uint8_t kRpm = 0;
+constexpr uint8_t kTps = 1;
+constexpr uint8_t kMap = 2;
+constexpr uint8_t kOilPressure = 3;
+constexpr uint8_t kFuelPressure = 4;
+constexpr uint8_t kAfr = 5;
+constexpr uint8_t kCht1 = 6;
+constexpr uint8_t kCht2 = 7;
+constexpr uint8_t kEgt1 = 8;
+constexpr uint8_t kBattery = 9;
+constexpr uint8_t kFuelLevel = 10;
+constexpr uint8_t kOilTemp = 11;
+constexpr uint8_t kSensorSupply = 12;  // 5 V sensor supply monitor (not on the bus itself)
+constexpr uint8_t kCount = 13;
+
+constexpr uint16_t mask(uint8_t channel) {
+  return channel < kCount ? static_cast<uint16_t>(1u << channel) : 0;
+}
+}  // namespace sensor_channel
+
+// ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
-// Index 0xFE = board check (below), index 0xFF = node health: raw = free internal heap KiB,
+// Index 0xFD = sensor setup and 0xFE = board check (below); index 0xFF = node health: raw = free internal heap KiB,
 // detail = [u16 free_psram_kib][u8 logger_state][u8 rsv].
 // ---------------------------------------------------------------------------
 constexpr uint8_t kDiagIndexNodeHealth = 0xFF;
@@ -366,6 +394,22 @@ struct BoardCheck {
 };
 
 // ---------------------------------------------------------------------------
+// 0x1F0 index 0xFD: sensor setup, sent in rotation with node health and the
+// board check. [u8 index 0xFD][u8 rsv 0][u16 installed_mask]
+// [u16 fault_mask][u16 stale_mask]
+// One bit per sensor_channel. fault_mask: installed channels whose state is
+// fault; stale_mask: installed channels with no fresh reading (silent or
+// still warming up).
+// ---------------------------------------------------------------------------
+constexpr uint8_t kDiagIndexSensorSetup = 0xFD;
+
+struct SensorSetup {
+  uint16_t installed_mask = 0;
+  uint16_t fault_mask = 0;
+  uint16_t stale_mask = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x700 + node heartbeat, 1 Hz (no sequence byte)
 // [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node_specific]
 // reset_reason is the sender's own reset cause code (ESP-IDF esp_reset_reason_t
@@ -415,6 +459,8 @@ void packNodeHealth(const NodeHealth& in, CanFrame& out);
 bool decodeNodeHealth(const CanFrame& in, NodeHealth& out);  // false unless index 0xFF
 void packBoardCheck(const BoardCheck& in, CanFrame& out);
 bool decodeBoardCheck(const CanFrame& in, BoardCheck& out);  // false unless index 0xFE
+void packSensorSetup(const SensorSetup& in, CanFrame& out);
+bool decodeSensorSetup(const CanFrame& in, SensorSetup& out);  // false unless index 0xFD
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

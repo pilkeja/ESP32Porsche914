@@ -253,6 +253,25 @@ bool decodeBoardCheck(const CanFrame& in, BoardCheck& out) {
   return true;
 }
 
+void packSensorSetup(const SensorSetup& in, CanFrame& out) {
+  Diag d;
+  d.index = kDiagIndexSensorSetup;
+  d.fault_flags = 0;  // reserved
+  d.raw = in.installed_mask;
+  // detail bytes: [u16 fault_mask][u16 stale_mask]
+  d.detail = static_cast<uint32_t>(in.fault_mask) | (static_cast<uint32_t>(in.stale_mask) << 16);
+  packDiag(d, out);
+}
+
+bool decodeSensorSetup(const CanFrame& in, SensorSetup& out) {
+  Diag d;
+  if (!decodeDiag(in, d) || d.index != kDiagIndexSensorSetup) return false;
+  out.installed_mask = d.raw;
+  out.fault_mask = static_cast<uint16_t>(d.detail & 0xFFFFu);
+  out.stale_mask = static_cast<uint16_t>((d.detail >> 16) & 0xFFFFu);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // 0x700 + node
 // ---------------------------------------------------------------------------

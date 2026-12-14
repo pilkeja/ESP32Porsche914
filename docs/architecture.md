@@ -65,6 +65,7 @@ The sensor registry, SignalStore and frame scheduler all run in the one sensor t
 | can_health | 4 | 50 ms | Bus-off recovery with backoff and cap, counters |
 | sensors | 3 | 10 ms | Registry sample, then frame scheduler |
 | logger | 1 | 100 ms or on queue fill | SD writes, flush every 1-2 s, file rotation |
+| console | 1 | 50 ms | Serial commands: installed sensors, calibration (writes NVS) |
 
 Every task subscribes to the task watchdog and feeds it once per loop. Producers never block on the logger: if its queue is full they drop the frame and count it.
 
@@ -90,16 +91,39 @@ Every task subscribes to the task watchdog and feeds it once per loop. Producers
 
 Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33-37 (Octal PSRAM), 43/44 (UART0 console). This plan uses every free S3 pin, so further inputs go on I2C or SPI expanders.
 
+### Analog senders
+
+Every 0-5 V sender uses the same `AnalogSensor` class (`src/sensors/analog_sensor.*`); the channels are rows in `src/analog_channels.cpp` and the sender curves are `cfg::k*Sender` in `config.h`. The maths is pure code in `lib/p914_analog`.
+
+| Channel | GPIO | Default sender | Ratiometric | Rate | Frame |
+|---|---|---|---|---|---|
+| 5 V sensor supply | 10 | 10k/11k divider, 4.75-5.25 V | no | 20 Hz | none (internal) |
+| TPS | 8 | 0.5-4.5 V = 0-100 % | yes | 50 Hz | 0x100 |
+| MAP | 7 | 0.5-4.5 V = 10-105 kPa (1 bar) | yes | 50 Hz | 0x100 |
+| Oil pressure | 1 | 0.5-4.5 V = 0-100 psi | yes | 20 Hz | 0x102 |
+| Fuel pressure | 2 | 0.5-4.5 V = 0-15 psi (carburettors, 2.5-2.8 psi) | yes | 20 Hz | 0x102 |
+| Wideband AFR | 6 | controller output 0-5 V = 10-20 AFR | no | 20 Hz | 0x102 |
+| Battery | 9 | divider x6 | no | 5 Hz | 0x104 |
+
+Each sample averages 4 ADC readings (11 dB attenuation, calibrated mV), takes off the divider, corrects ratiometric senders with the measured 5 V supply (nominal 5.000 V when that channel is not installed or faulty), applies the sender curve and the NVS calibration (value x scale + offset; scale 0.5-2, offset at most a quarter of the span), then checks:
+
+- below the sender's floor: fault, open circuit (the wideband AFR reads not ready instead for the first 60 s after boot, while its controller holds 0 V);
+- at the 5 V rail: fault, short circuit;
+- calibrated value outside its plausible range: fault, out of range (value still sent);
+- otherwise OK, clamped to the sender range and smoothed (EMA).
+
+A fault resets the filter, so a recovered sender reads its true value at once.
+
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes. Settings include an installed flag per sensor channel: a channel that is not installed is sent as not fitted and never counts as a fault (set from the dash Sensors screen, see [node_b_ui.md](node_b_ui.md)).
+- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog channel. A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -123,13 +147,13 @@ Required by CLAUDE.md before any real board is used. Two parts share the checks 
 | adc | yes | | no, real board only | ADC1 inputs that do not read their own pull-down and pull-up |
 | can_loopback | yes | yes | yes (jumper) | Controller, GPIO 4/5 and, when fitted, the transceiver: frames sent in self-test mode must echo back intact |
 | can_bus | yes | | warns (no other node) | Our frame not acknowledged although other nodes are heard (broken TX path) |
-| supply_batt, supply_5v | when fitted | when fitted | no | Battery outside 10.5-16 V, 5 V rail outside 4.75-5.25 V, open divider. `cfg::kSupplyMonitorFitted` is false until the battery sensor change |
+| supply_batt, supply_5v | when installed | when installed | no | Run only while the battery or 5 V supply channel is installed (NVS settings). Battery outside 10.5-16 V warns (a weak battery or a cranking dip is not a board defect); 5 V rail outside 4.75-5.25 V or an open divider fails |
 | reset_history | yes | yes | yes | 3 crash, watchdog or brownout resets in a row block live mode; 1-2 warn. The brownout detector stays on and NVS counts every brownout |
 | bringup_record | written | live mode | bench: skipped | In live mode (`kCanSelfTestLoopback` false) the board must have a bring-up pass |
 
 A failed boot check blocks live operation: no sensors start, only the heartbeat (`node_state` 3) and 0x1F0 are sent, with the board check record (index 0xFE) saying which checks failed, and the console repeats the reason every 5 s. If the CAN loopback failed the node stays off the bus. A warning sets `node_state` 2 (degraded) and the node runs.
 
-Not covered yet: the supply checks need the battery and 5 V dividers (battery sensor change); real-bus timing and EMI can only be judged in the car, through the CAN error counters, the reset history and the brownout count.
+Not covered yet: real-bus timing and EMI can only be judged in the car, through the CAN error counters, the reset history and the brownout count.
 
 ## Implementation status
 
@@ -138,6 +162,7 @@ Not covered yet: the supply checks need the battery and 5 V dividers (battery se
 | esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
 | `lib/p914_can`, SignalStore, sensor registry (v1 interface), frame table, common heartbeat, 0x1F0 node health, task watchdog, boot counter, native tests, `docs/p914.dbc` | Done (foundation change, Prompt 2a) |
 | RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
-| Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks wait for the battery sensor |
-| SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |
+| Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks run once the battery / 5 V channels are installed |
+| Analog senders: one `AnalogSensor` class for oil and fuel pressure, MAP, TPS, wideband AFR, battery and the 5 V supply; maths in `lib/p914_analog` with native tests; NVS settings (installed flags, calibration); serial console; 0x102, 0x104 and the 0x1F0 sensor setup record (protocol 3); one Wokwi slider per channel | Done (analog sensors change) |
+| SD logger, ADS1115, thermocouples, CAN "set sensor installed" command (with Node B) | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; `lib/p914_dash` logic can start on native, display code after the board self-test |

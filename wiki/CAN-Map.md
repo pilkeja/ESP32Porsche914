@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **1** (version 2 arrives with the board self-test).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **3** (2 added the board check record, 3 the sensor setup record).
 
 ## Ground rules
 
@@ -28,12 +28,12 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | ID | From | How often | What's in it | Status |
 |---|---|---|---|---|
 | 0x050 | C | 1 per second | Date and time from GPS | Planned |
-| 0x100 | A | 50 per second | RPM, throttle position, manifold pressure | RPM live |
+| 0x100 | A | 50 per second | RPM, throttle position, manifold pressure | Live (M3 adds throttle and MAP) |
 | 0x101 | A | 10 per second | RPM detail: raw RPM, ignition pulse timing, glitch count | Live |
-| 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Planned (M3) |
+| 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Planned (M6) |
-| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Planned (M3/M5) |
-| 0x1F0 | A | 1 per second | Diagnostics, one sensor at a time, plus node health | Live (health only) |
+| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Battery live (M3); fuel level and oil temp in M5 |
+| 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, and which sensors are installed, faulty or silent | Live |
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
 | 0x300 | C | 10 per second | GPS latitude and longitude | Planned (M8) |
 | 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state | Planned (M8) |
@@ -49,3 +49,5 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - **Engine stopped:** if no ignition pulse arrives for a quarter of a second, RPM reads 0 and that's treated as normal, not a fault.
 - **Over-rev:** above 8500 RPM the value is still sent, but marked as a fault.
 - A receiver treats a value as stale after it misses three messages in a row.
+- **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
+- **Not installed vs broken:** a sensor that is switched off is sent as "not fitted" with no warning. One that is switched on but broken is sent as "fault".

@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 2 (2: board check record in 0x1F0, index 0xFE). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 3 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Protocol version 2 (2: board check record in 0x1F0, index 0xFE). This file, [`p9
 | 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
 | 0x103 | A | 5 Hz | [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq] |
 | 0x104 | A | 2 Hz | [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq] |
-| 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check |
+| 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check, 0xFD = sensor setup |
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
 | 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
 | 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
@@ -51,11 +51,13 @@ Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (ab
 - **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
 - **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state: 0 off, 1 logging, 2 error, 0xFF not fitted][u8 rsv].
 - **0x1F0 index 0xFE (board check):** the result of Node A's boot-time board check (hardware gate). Byte 1 = verdict: 0 pass, 1 pass with warnings, 2 fail (live operation blocked), 0xFF not run. `raw` = u16 fail mask; `detail` = [u16 warn mask][u8 reset_streak: crash or brownout resets in a row, 0xFF = not available][u8 bringup_version: bring-up firmware version that passed on this board, 0 = never]. Mask bits: 0 chip, 1 flash size, 2 flash read/write, 3 PSRAM size, 4 PSRAM pattern, 5 internal RAM, 6 eFuse, 7 NVS, 8 GPIO, 9 ADC, 10 CAN loopback, 11 CAN bus, 12 5 V supply, 13 battery, 14 reset history, 15 bring-up record.
-- **0x1F0 rotation:** until sensors report their own diagnostics, 0x1F0 alternates node health (0xFF) and board check (0xFE), so each record repeats every 2 s.
+- **0x1F0 index 0xFD (sensor setup):** which sensor channels are installed on Node A and how they are doing. Byte 1 reserved (0); `raw` = u16 installed mask; `detail` = [u16 fault mask: installed channels whose state is fault][u16 stale mask: installed channels with no fresh reading, e.g. a silent sensor or the wideband still warming up]. One bit per channel: 0 RPM, 1 TPS, 2 MAP, 3 oil pressure, 4 fuel pressure, 5 AFR, 6 CHT1, 7 CHT2, 8 EGT1, 9 battery, 10 fuel level, 11 oil temperature, 12 5 V sensor supply (Node A only, not sent as a value). The installed flags live in Node A's NVS settings; a channel that is not installed is sent as not fitted (status 3, not-available value) and never counts as a fault. A channel that is installed but has no driver yet (CHT, EGT, fuel level, oil temperature until their changes) shows in the stale mask.
+- **0x1F0 rotation:** until sensors report their own diagnostics, 0x1F0 rotates node health (0xFF), board check (0xFE) and sensor setup (0xFD), so each record repeats every 3 s.
 - **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
 - **0x681 self-test echo:** at boot Node A sends a few frames on its own reply ID 0x681 with `to_node` = 1 (itself) and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x301 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
 - **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
 - **RPM stopped:** no ignition edge for 250 ms means the engine is stopped: 0x100 `rpm` = 0 with state OK (engine off is not a fault), `engine stopped` set, and `rpm_raw` = 0 and `period_us/10` = 0xFFFF in 0x101. Above 8500 rpm the value is still sent, with state fault and the out-of-range fault bit.
+- **Analog senders (0x100 TPS and MAP, 0x102, 0x104 battery):** an installed sender reads fault with the open-circuit bit when its output is below its floor (wire off, sender dead), the short-circuit bit when it sits at the 5 V rail, and the out-of-range bit when the calibrated value is outside its plausible range. The wideband AFR reads stale (not ready, no fault) for the first 60 s after boot while its controller heats the probe and holds 0 V. Battery voltage is in mV.
 - Values whose state is fault are still sent (for diagnostics); stale and not-fitted values are sent as the not-available sentinel.
