@@ -1,6 +1,6 @@
 # Security and GPS (Node C)
 
-> **Draft for review.** This page describes the plan for Node C. Nothing is built yet. The detailed spec, with every choice still open, is in `docs/node_c.md`.
+> **Plan approved on 14 Dec 2026, not built yet.** The detailed spec is in `docs/node_c.md`.
 
 Node C is a small board of its own (LILYGO T-SIM7000G) that does three jobs:
 
@@ -45,4 +45,4 @@ Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom
 
 ## Status
 
-Decided so far: the relay cuts the ignition coil feed, and commands use a passphrase. Still open: alerts, the hidden button, power details and the SIM card. Once approved it's built in four steps: board bring-up, GPS, immobilizer logic, then modem and SMS.
+The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). Once approved it's built in four steps: board bring-up, GPS, immobilizer logic, then modem and SMS.

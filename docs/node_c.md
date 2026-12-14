@@ -1,6 +1,6 @@
 # Node C: GPS, cellular and remote immobilizer (spec)
 
-**Status: draft for James's review (2026-12-14). Nothing here is built yet.** No Node C firmware is written until James approves this spec. Once approved, this file becomes the source of truth for Node C, the same way [node_b_ui.md](node_b_ui.md) is for the dash.
+**Status: approved by James on 2026-12-14.** C1 and C5 are his own picks; every other choice takes the recommendation below. Two items are information still to come, not design: C6 (the allowed phone numbers, entered on the device) and C12 (SIM and carrier, needed before step 4). This file is the source of truth for Node C, the same way [node_b_ui.md](node_b_ui.md) is for the dash.
 
 Node C is a stand-alone node on the shared CAN bus. It owns the GPS (speed, position, clock), the cellular modem, and the remote immobilizer. The system design is in [architecture.md](architecture.md); the CAN layouts are in [can_map.md](can_map.md); the coding rules are in [../CLAUDE.md](../CLAUDE.md).
 
@@ -204,40 +204,40 @@ Bench and car tests that only real hardware can do: modem registration and SMS o
 
 ## James's choices
 
-Each has a recommendation. Tick or change, then the spec is updated and approved.
+Approved 2026-12-14: ticked items are decided (recommendation taken unless the line says otherwise).
 
 **Relay and wiring**
 
 - [x] **C1 What the relay interrupts.** Decided by James (2026-12-14): the ignition coil feed (coil +, which also powers the PerTronix Ignitor).
-- [ ] **C2 Relay coil supply.** Recommended: from the switched ignition line, so no battery drain while parked and no way for the relay to be on with the key off. Alternative: permanent 12 V.
-- [ ] **C3 Also block after a stall?** Recommended: no, block only at a fresh key-on. Alternative: also block when the key is on, the engine has stopped (local RPM sense on Node C, plus Node A's RPM as an extra condition) and the car is stationary for 10 s. Needs a second ignition input on Node C.
-- [ ] **C4 No GPS fix at key-on.** Recommended: block if the key was off for at least 2 minutes and the last good fix was stationary. Stricter alternative: only block with a fresh stationary fix (a car parked indoors without a fix could then still be started; the block stays pending).
+- [x] **C2 Relay coil supply.** Recommended: from the switched ignition line, so no battery drain while parked and no way for the relay to be on with the key off. Alternative: permanent 12 V.
+- [x] **C3 Also block after a stall?** Recommended: no, block only at a fresh key-on. Alternative: also block when the key is on, the engine has stopped (local RPM sense on Node C, plus Node A's RPM as an extra condition) and the car is stationary for 10 s. Needs a second ignition input on Node C.
+- [x] **C4 No GPS fix at key-on.** Recommended: block if the key was off for at least 2 minutes and the last good fix was stationary. Stricter alternative: only block with a fresh stationary fix (a car parked indoors without a fix could then still be started; the block stays pending).
 
 **Authentication and commands**
 
 - [x] **C5 Code type.** Decided by James (2026-12-14): a fixed passphrase that he chooses, set on the device over USB and stored only as a salted hash. Kept with it: allowed numbers, YES confirmation for every change, lockout. See the trade-off under Authentication.
-- [ ] **C5b One-time codes later?** Recommended: optional later change, adding authenticator-app codes on top of the passphrase.
+- [x] **C5b One-time codes later?** Recommended: optional later change, adding authenticator-app codes on top of the passphrase.
 - [ ] **C6 Allowed numbers.** Which phone numbers (up to 3)? They are stored on Node C only, entered over USB, never in the repo.
-- [ ] **C7 Lockout.** Recommended: 3 wrong passphrases or YES numbers lock remote commands for 1 hour, with an alert.
-- [ ] **C8 STATUS without the passphrase?** Recommended: yes, from allowed numbers only (it reveals the mode but not the location).
-- [ ] **C9 Protecting the secret.** Recommended: plain NVS during development; turn on ESP32 flash and NVS encryption before the car (one-way eFuse step, done once per board, separate PR).
+- [x] **C7 Lockout.** Recommended: 3 wrong passphrases or YES numbers lock remote commands for 1 hour, with an alert.
+- [x] **C8 STATUS without the passphrase?** Recommended: yes, from allowed numbers only (it reveals the mode but not the location).
+- [x] **C9 Protecting the secret.** Recommended: plain NVS during development; turn on ESP32 flash and NVS encryption before the car (one-way eFuse step, done once per board, separate PR).
 
 **Alerts and local release**
 
-- [ ] **C10 Hidden release button with tap code.** Recommended: yes, so you are never stranded without signal (underground garage). Alternative: SMS and USB only.
-- [ ] **C11 Alerts.** Recommended: key turned on while Armed or Immobilized (at most one per 10 minutes), restart blocked, fault, lockout, boot after a power loss.
+- [x] **C10 Hidden release button with tap code.** Recommended: yes, so you are never stranded without signal (underground garage). Alternative: SMS and USB only.
+- [x] **C11 Alerts.** Recommended: key turned on while Armed or Immobilized (at most one per 10 minutes), restart blocked, fault, lockout, boot after a power loss.
 
 **Power and service**
 
 - [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (or 2G) and SMS. Many IoT-only SIMs do not support SMS.
-- [ ] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
-- [ ] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (5 V input or battery terminals) chosen after the schematic check.
-- [ ] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope.
-- [ ] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
+- [x] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
+- [x] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (5 V input or battery terminals) chosen after the schematic check.
+- [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope.
+- [x] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
 
 **Scope**
 
-- [ ] **C17 Passive arming** (block every start unless your phone or a tag is present). Recommended: not now; possible later with Bluetooth.
-- [ ] **C18 Cloud upload.** Recommended: a later change, after SMS works.
-- [ ] **C19 Block pending on the dash.** Recommended: new mode 4 shown as a red lock with "!", so you can see a block is waiting.
-- [ ] **C20 Build order:** steps 1 to 4 as listed above.
+- [x] **C17 Passive arming** (block every start unless your phone or a tag is present). Recommended: not now; possible later with Bluetooth.
+- [x] **C18 Cloud upload.** Recommended: a later change, after SMS works.
+- [x] **C19 Block pending on the dash.** Recommended: new mode 4 shown as a red lock with "!", so you can see a block is waiting.
+- [x] **C20 Build order:** steps 1 to 4 as listed above.
