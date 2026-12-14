@@ -3,3 +3,6 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Logs written back by the Wokwi simulated SD card
+wokwi/sdcard/P914/

@@ -90,6 +90,14 @@
       "top": 290,
       "left": -190,
       "attrs": { "temperature": "650", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "wokwi-microsd-card",
+      "id": "sd1",
+      "top": 400,
+      "left": -190,
+      "rotate": 0,
+      "attrs": {}
     }
   ],
   "connections": [
@@ -132,7 +140,13 @@
     ["tc_egt1:SO", "esp:13", "blue", []],
     ["tc_egt1:CS", "esp:16", "orange", []],
     ["tc_egt1:VCC", "esp:3V3.1", "red", []],
-    ["tc_egt1:GND", "esp:GND.1", "black", []]
+    ["tc_egt1:GND", "esp:GND.1", "black", []],
+    ["sd1:SCK", "esp:39", "green", []],
+    ["sd1:DI", "esp:40", "purple", []],
+    ["sd1:DO", "esp:41", "blue", []],
+    ["sd1:CS", "esp:42", "orange", []],
+    ["sd1:VCC", "esp:3V3.1", "red", []],
+    ["sd1:GND", "esp:GND.1", "black", []]
   ],
   "dependencies": {},
   "serialMonitor": {

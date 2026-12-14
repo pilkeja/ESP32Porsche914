@@ -1,7 +1,7 @@
 // signal_store.h - Latest value of every signal on Node A.
 //
-// Sensors write signals here; the frame table reads them to pack frames, and
-// the logger will read them later. One slot per SignalId.
+// Sensors write signals here; the frame table reads them to pack frames. One
+// slot per SignalId. (The SD logger records the frames, not this store.)
 //
 // Not thread-safe by design: the sensor registry, the store and the frame
 // scheduler all run in the one sensor task.
@@ -55,6 +55,7 @@ enum class SignalId : uint8_t {
   kBootCount,     // boots since NVS was erased
   kFreeHeapKib,   // free internal RAM
   kFreePsramKib,  // free PSRAM
+  kLoggerState,   // p914::LoggerState of the SD card logger
   // Board check (0x1F0 index 0xFE)
   kBoardVerdict,   // p914::BoardVerdict
   kBoardFailMask,  // p914::board_check bits that failed

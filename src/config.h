@@ -330,6 +330,47 @@ constexpr uint32_t kConsoleTaskPrio = 1;
 constexpr size_t kConsoleInputMax = 64;
 
 // ---------------------------------------------------------------------------
+// SD card logger (src/logger.*, logic in lib/p914_log)
+// ---------------------------------------------------------------------------
+// Every frame Node A sends or receives goes into the logger queue; the
+// logger task writes them to the card as candump text, one file per boot.
+// Producers never wait: when the queue is full the frame is dropped and
+// counted. About 420 frames/s in loopback (each frame is seen sent and
+// received), so the queue covers about 2.4 s of card stall.
+constexpr uint32_t kLogQueueLen = 1024;
+constexpr uint32_t kLogTaskPeriodMs = 100;
+constexpr uint32_t kLogTaskStack = 8192;  // FatFs keeps long file names on the stack
+constexpr uint32_t kLogTaskPrio = 1;
+// Text is gathered in this buffer (PSRAM, allocated once at boot) and written
+// in chunks of kLogWriteChunkBytes, or after kLogMaxWaitMs, whichever is first.
+constexpr size_t kLogBufferBytes = 16384;
+constexpr size_t kLogWriteChunkBytes = 4096;
+constexpr uint32_t kLogMaxWaitMs = 500;
+// Make the data safe on the card (fsync: data and file size committed) this
+// often. A power cut loses at most this much plus the queue.
+constexpr uint32_t kLogFlushIntervalMs = 1000;
+// Start a new file inside one boot once a file reaches this size.
+constexpr uint64_t kLogMaxFileBytes = 64ull * 1024u * 1024u;
+// Keep this much of the card free: below it the oldest log is deleted; with
+// nothing left to delete, logging stops (logger state "error").
+constexpr uint64_t kLogMinFreeBytes = 4ull * 1024u * 1024u;
+// Re-check the free space after this many bytes written.
+constexpr uint32_t kLogSpaceCheckBytes = 1024u * 1024u;
+// No card, or a card error: retry the mount after 1 s, doubling to 30 s.
+constexpr uint32_t kLogRetryMinMs = 1000;
+constexpr uint32_t kLogRetryMaxMs = 30000;
+// SD card SPI clock (the card starts at 400 kHz; the SD library caps at 25 MHz).
+constexpr uint32_t kSdSpiHz = 20000000;
+// Wait at most this long for the SD bus mutex (only the logger task uses it).
+constexpr uint32_t kSdLockTimeoutMs = 1000;
+// Console summary of the logger, at most once per this period.
+constexpr uint32_t kLogStatsPeriodMs = 5000;
+
+static_assert(kLogWriteChunkBytes * 2 <= kLogBufferBytes, "Logger buffer must hold two chunks");
+static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTaskPeriodMs,
+              "Logger flush faster than its task runs");
+
+// ---------------------------------------------------------------------------
 // Sensor registry
 // ---------------------------------------------------------------------------
 constexpr uint32_t kMaxSensors = 16;

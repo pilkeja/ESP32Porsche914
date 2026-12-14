@@ -3,7 +3,7 @@
 //
 // The table is constant. FrameScheduler runs in the sensor task right after
 // the sensor registry: it packs every due frame, sets its sequence byte and
-// hands it to a sink (CAN now; CAN plus the logger later). Signals without a
+// hands it to a sink (CAN and the SD logger queue). Signals without a
 // sensor pack as not-available with state "not fitted".
 #pragma once
 

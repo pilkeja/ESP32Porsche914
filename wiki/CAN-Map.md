@@ -51,4 +51,5 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - A receiver treats a value as stale after it misses three messages in a row.
 - **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2 and EGT in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
 - **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
+- **SD logger:** the node health turn of 0x1F0 says whether Node A's black box is logging, still starting, in trouble (card full or failing) or has no card. See [[SD Card Logging|SD-Card-Logging]].
 - **Not installed vs broken:** a sensor that is switched off is sent as "not fitted" with no warning. One that is switched on but broken is sent as "fault".

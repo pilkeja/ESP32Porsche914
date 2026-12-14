@@ -37,3 +37,13 @@ bool SpiBus::transfer(uint8_t cs_pin, const SPISettings& settings, uint8_t* buf,
   xSemaphoreGive(mutex_);
   return true;
 }
+
+SpiBus::Lock::Lock(SpiBus& bus, uint32_t timeout_ms) : bus_(bus) {
+  if (!bus_.ready_) return;
+  held_ = xSemaphoreTake(bus_.mutex_, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+  if (!held_) bus_.lock_timeouts_ = bus_.lock_timeouts_ + 1;
+}
+
+SpiBus::Lock::~Lock() {
+  if (held_) xSemaphoreGive(bus_.mutex_);
+}

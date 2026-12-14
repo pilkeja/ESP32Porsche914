@@ -12,6 +12,7 @@
 #include <p914_can.h>
 
 #include "config.h"
+#include "logger.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
 #include "sensors/thermocouple_sensor.h"
@@ -111,6 +112,7 @@ void printHelp() {
   say("  install <name|all> on|off    switch a sensor channel on or off (saved)");
   say("  cal <name> <offset> <scale>  value = curve x scale + offset (saved)");
   say("  cal <name> reset             offset 0, scale 1");
+  say("  log                          SD card logger status");
   say("Names: %s", kNames);
 }
 
@@ -228,6 +230,19 @@ void doCal(const char* name, const char* a, const char* b) {
       static_cast<double>(cal.scale), ok ? " (saved)" : " - NVS write FAILED");
 }
 
+void printLog() {
+  const logger::Stats l = logger::stats();
+  say("SD logger: %s (%s)", logger::stateName(l.state), logger::detailName(l.detail));
+  if (l.file_number != 0) say("  file      /P914/LOG%05lu.LOG", static_cast<unsigned long>(l.file_number));
+  say("  frames    %lu logged, %lu dropped", static_cast<unsigned long>(l.frames_logged),
+      static_cast<unsigned long>(l.frames_dropped));
+  say("  written   %lu bytes since boot, %lu write errors", static_cast<unsigned long>(l.bytes_written),
+      static_cast<unsigned long>(l.write_errors));
+  say("  card      %lu KiB free, %lu old logs deleted, %lu mount attempts",
+      static_cast<unsigned long>(l.free_kib), static_cast<unsigned long>(l.files_deleted),
+      static_cast<unsigned long>(l.mounts));
+}
+
 void execute(char* line) {
   for (char* p = line; *p != '\0'; ++p) *p = static_cast<char>(tolower(static_cast<unsigned char>(*p)));
   char* save = nullptr;
@@ -244,6 +259,8 @@ void execute(char* line) {
     doInstall(a1, a2);
   } else if (strcmp(cmd, "cal") == 0) {
     doCal(a1, a2, a3);
+  } else if (strcmp(cmd, "log") == 0) {
+    printLog();
   } else {
     say("Unknown command '%s'. Type 'help'.", cmd);
   }

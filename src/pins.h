@@ -80,6 +80,17 @@ constexpr uint8_t kCsCht2 = 15;
 constexpr uint8_t kCsEgt1 = 16;
 
 // ---------------------------------------------------------------------------
+// SD card logger SPI bus (SPI3 / HSPI), its own bus so a slow card write never
+// holds up the thermocouples. Bare 3.3 V microSD socket (no 5 V module with a
+// level shifter). The socket's card-detect switch is not wired: a missing
+// card shows up as a failed mount.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kSdSck = 39;
+constexpr uint8_t kSdMosi = 40;
+constexpr uint8_t kSdMiso = 41;
+constexpr uint8_t kSdCs = 42;
+
+// ---------------------------------------------------------------------------
 // Bring-up self-test pin lists (bare board, nothing fitted but USB and the
 // GPIO4-GPIO5 CAN jumper). CAN TX/RX are left out: the CAN loopback check
 // tests them, and the jumper would look like a short.
@@ -180,5 +191,17 @@ static_assert(noneIn(kThermoPins, sizeof(kThermoPins), kAnalogPins, sizeof(kAnal
               "Thermocouple pin clashes with an analog input");
 static_assert(allIn(kThermoPins, sizeof(kThermoPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every thermocouple pin must be in kBringUpGpioPins");
+
+// SD card bus: usable pins, no clash with anything else, every one tested by
+// bring-up.
+constexpr uint8_t kSdPins[] = {kSdSck, kSdMosi, kSdMiso, kSdCs};
+static_assert(listIsUsable(kSdPins, sizeof(kSdPins)), "SD pins: reserved, LED, CAN or duplicate pin");
+static_assert(!contains(kSdPins, sizeof(kSdPins), kRpmIn), "SD pin clashes with RPM");
+static_assert(noneIn(kSdPins, sizeof(kSdPins), kAnalogPins, sizeof(kAnalogPins)),
+              "SD pin clashes with an analog input");
+static_assert(noneIn(kSdPins, sizeof(kSdPins), kThermoPins, sizeof(kThermoPins)),
+              "SD pin clashes with the thermocouple bus");
+static_assert(allIn(kSdPins, sizeof(kSdPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every SD pin must be in kBringUpGpioPins");
 
 }  // namespace pins

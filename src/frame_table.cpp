@@ -184,7 +184,8 @@ void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::Can
   h.fault_flags = u8Of(s.get(SignalId::kNodeFaults, now_us), p914::fault::kNone);
   h.free_heap_kib = u16Of(s.get(SignalId::kFreeHeapKib, now_us), 1.0f);
   h.free_psram_kib = u16Of(s.get(SignalId::kFreePsramKib, now_us), 1.0f);
-  h.logger_state = p914::LoggerState::kNotFitted;  // no SD logger yet
+  h.logger_state = static_cast<p914::LoggerState>(
+      u8Of(s.get(SignalId::kLoggerState, now_us), static_cast<uint8_t>(p914::LoggerState::kNotFitted)));
   p914::packNodeHealth(h, out);
 }
 

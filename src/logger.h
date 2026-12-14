@@ -1,0 +1,66 @@
+// logger.h - SD card black box: every CAN frame Node A sends or receives,
+// with a timestamp, as candump text on a microSD card (SPI3, pins::kSd*).
+//
+// Producers (the sensor task for sent frames, can_rx for received ones) call
+// push(), which never waits: when the queue is full the frame is dropped and
+// counted. The low-priority logger task drains the queue into a buffer,
+// writes it to the card in chunks and commits it (fsync) every second, so a
+// power cut loses at most about a second. One file per boot
+// (/P914/LOGnnnnn.LOG, plus a short LOGnnnnn.TXT saying which boot it is);
+// a new file after 64 MB. Line format and file rules: lib/p914_log.
+//
+// No card, a full card (after deleting the oldest logs) or a card error never
+// stops the node: the logger reports it (state() and the 0x1F0 node health
+// record), stops taking frames, and retries the card with a growing delay.
+#pragma once
+
+#include <stdint.h>
+
+#include <can_log.h>
+#include <p914_can.h>
+
+namespace logger {
+
+// Why the logger is in its current state (console only; CAN carries
+// p914::LoggerState).
+enum class Detail : uint8_t {
+  kStarting,    // before the first mount attempt
+  kNoCard,      // no card answered (state not fitted)
+  kLogging,     // writing
+  kCardFull,    // below the free-space reserve with no old log left to delete
+  kWriteError,  // a write failed (card pulled, worn out, bad contact)
+  kFileError,   // could not create the log directory or file
+  kNoMemory,    // the queue or buffer could not be allocated at boot (never retried)
+  kBusError,    // the SD SPI bus did not start at boot (never retried)
+};
+
+struct Stats {
+  p914::LoggerState state;
+  Detail detail;
+  uint32_t file_number;     // current or last log file, 0 = none yet
+  uint32_t frames_logged;   // frames formatted into the log since boot
+  uint32_t frames_dropped;  // frames lost: queue full, or pending when a write failed
+  uint32_t bytes_written;   // to the card since boot
+  uint32_t write_errors;
+  uint32_t files_deleted;   // oldest logs removed to free space
+  uint32_t free_kib;        // free space on the card at the last check
+  uint32_t mounts;          // mount attempts
+};
+
+// Allocate the queue and buffer (once) and start the SD bus. `boot_count`
+// and `reset_reason` go into each log's info file. Call from setup().
+bool begin(uint32_t boot_count, uint8_t reset_reason, const char* reset_name);
+
+// FreeRTOS task body (priority cfg::kLogTaskPrio).
+void task(void*);
+
+// Queue a frame for the log. Never blocks. Returns false if the logger is
+// not logging right now or its queue is full (counted in frames_dropped).
+bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us);
+
+p914::LoggerState state();
+Stats stats();
+const char* stateName(p914::LoggerState s);
+const char* detailName(Detail d);
+
+}  // namespace logger
