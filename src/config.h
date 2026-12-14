@@ -16,17 +16,28 @@ constexpr uint32_t kSerialBaud = 115200;
 // ---------------------------------------------------------------------------
 // CAN (TWAI)
 // ---------------------------------------------------------------------------
-constexpr uint32_t kCanBitrate = 500000;  // 500 kbit/s (timing preset in can_bus.cpp)
+constexpr uint32_t kCanBitrate = 500000;          // 500 kbit/s
+constexpr uint16_t kCanSamplePointPermill = 800;  // 80.0 % (same as the old 500k preset)
 
-// When true the controller runs in TWAI_MODE_NO_ACK and every frame is sent
-// as a self-reception request, so the node receives its own traffic without
-// a second node or a transceiver (bench / Wokwi loopback test).
-// Set to false for a real vehicle bus (TWAI_MODE_NORMAL).
+// When true the node runs in self-test + loopback mode: frames need no ACK
+// and the controller receives its own traffic, so it works without a second
+// node or a transceiver (bench / Wokwi loopback test, TX jumpered to RX).
+// Set to false for a real vehicle bus, and remove the jumper.
 constexpr bool kCanSelfTestLoopback = true;
 
 constexpr uint32_t kCanTxQueueLen = 16;
 constexpr uint32_t kCanRxQueueLen = 32;
 constexpr uint32_t kCanTxTimeoutMs = 10;  // max wait for TX queue space
+
+// Bus-off recovery policy. Each consecutive bus-off waits twice as long
+// before recovering (min..max). After kCanBusOffMaxRetries consecutive
+// bus-offs the node stays off the bus until reboot, so a wiring fault cannot
+// keep disrupting the other nodes. The retry budget resets once the node has
+// been back on the bus for kCanBusOffStableMs.
+constexpr uint32_t kCanBusOffBackoffMinMs = 100;
+constexpr uint32_t kCanBusOffBackoffMaxMs = 5000;
+constexpr uint32_t kCanBusOffMaxRetries = 10;
+constexpr uint32_t kCanBusOffStableMs = 10000;
 
 // This node's identity on the bus. 11-bit standard identifiers are used.
 constexpr uint8_t kNodeId = 0x01;  // Node A

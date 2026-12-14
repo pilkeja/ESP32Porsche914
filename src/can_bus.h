@@ -1,5 +1,6 @@
-// can_bus.h - TWAI (CAN 2.0B) wrapper: 500 kbit/s, self-test loopback mode,
-// TX/RX counters and automatic bus-off recovery.
+// can_bus.h - TWAI (CAN 2.0B) wrapper on the ESP-IDF esp_twai node driver:
+// 500 kbit/s, optional self-test loopback, TX/RX counters and bus-off
+// recovery with exponential backoff and a retry cap.
 #pragma once
 
 #include <stdint.h>
@@ -8,38 +9,45 @@
 
 namespace can_bus {
 
-enum class State : uint8_t { kStopped, kRunning, kBusOff, kRecovering, kUninstalled };
+enum class State : uint8_t {
+  kUninstalled,   // begin() not called or failed before the node was created
+  kStopped,       // node created but not enabled
+  kRunning,       // error-active
+  kErrorWarning,  // TEC/REC >= 96
+  kErrorPassive,  // TEC/REC >= 128
+  kBusOff,        // waiting for the backoff delay before recovering
+  kRecovering,    // recovery started, waiting for 128x11 recessive bits
+  kFailed,        // too many consecutive bus-offs; off the bus until reboot
+};
 
 struct Counters {
-  uint32_t tx_queued;      // frames accepted by twai_transmit()
-  uint32_t tx_errors;      // twai_transmit() rejected (queue full/bad state)
-  uint32_t rx_frames;      // frames pulled from the RX queue
-  uint32_t bus_off_events; // times the controller entered bus-off
-  uint32_t recoveries;     // successful bus-off recoveries
-  // Snapshot of hardware/driver status:
-  uint32_t hw_tx_failed;
-  uint32_t hw_rx_missed;
-  uint32_t hw_rx_overrun;
-  uint32_t hw_bus_errors;
-  uint32_t tec;  // transmit error counter
-  uint32_t rec;  // receive error counter
+  uint32_t tx_queued;       // frames accepted by the driver
+  uint32_t tx_errors;       // frames rejected (no free slot, bad frame, bus-off)
+  uint32_t tx_failed;       // frames the driver reported as not sent
+  uint32_t rx_frames;       // frames pulled from the RX queue
+  uint32_t rx_dropped;      // frames lost because the RX queue was full
+  uint32_t bus_errors;      // bus errors (bit/stuff/form/ACK/arbitration)
+  uint32_t bus_off_events;  // times the controller entered bus-off
+  uint32_t recoveries;      // completed bus-off recoveries
+  uint32_t tec;             // transmit error counter
+  uint32_t rec;             // receive error counter
   State state;
 };
 
-// Install and start the driver. Returns false on any driver error.
+// Create, configure and enable the node. Returns false on any driver error.
 bool begin();
 
-// Queue a frame for transmission (non-blocking beyond cfg::kCanTxTimeoutMs).
+// Queue a frame for transmission (waits at most cfg::kCanTxTimeoutMs).
 bool transmit(const CanFrame& frame);
 
 // Wait up to `timeout_ms` for a received frame.
 bool receive(CanFrame& out, uint32_t timeout_ms);
 
-// Read pending driver alerts (non-blocking) and handle bus-off recovery.
-// Call periodically from a health task.
+// Log state changes and run the bus-off recovery policy.
+// Call periodically from one health task.
 void service();
 
-// Thread-safe snapshot of counters and driver status.
+// Snapshot of counters and driver status.
 Counters counters();
 
 const char* stateName(State s);

@@ -1,156 +1,342 @@
 #include "can_bus.h"
 
+#include <stddef.h>
+
 #include <atomic>
 
+#include <esp_attr.h>
 #include <esp_log.h>
+#include <esp_timer.h>
+#include <esp_twai.h>
+#include <esp_twai_onchip.h>
 #include <freertos/FreeRTOS.h>
-
-// The installed toolchain (Arduino-ESP32 4.x / ESP-IDF 6.x) marks the legacy
-// driver/twai.h deprecated in favour of esp_twai.h. The legacy API is still
-// fully supported and is used intentionally here; silence only that #warning.
-#ifndef CONFIG_TWAI_SUPPRESS_DEPRECATE_WARN
-#define CONFIG_TWAI_SUPPRESS_DEPRECATE_WARN 1
-#endif
-#include <driver/twai.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
 
 #include "config.h"
 #include "pins.h"
-
-static_assert(cfg::kCanBitrate == 500000,
-              "can_bus.cpp uses TWAI_TIMING_CONFIG_500KBITS; update the preset");
 
 namespace can_bus {
 namespace {
 
 const char* TAG = "can_bus";
 
+// The esp_twai driver keeps a pointer to every queued twai_frame_t (and its
+// data buffer) until on_tx_done fires, so frames cannot live on the caller's
+// stack. They come from this fixed pool; free slot indices sit in g_tx_free.
+struct TxSlot {
+  twai_frame_t frame;  // must stay first: on_tx_done gives back &frame
+  uint8_t data[TWAI_FRAME_MAX_LEN];
+  std::atomic<bool> in_use;
+};
+static_assert(offsetof(TxSlot, frame) == 0, "TxSlot::frame must be the first member");
+static_assert(cfg::kCanTxQueueLen > 0 && cfg::kCanTxQueueLen <= 255, "TX pool index is a uint8_t");
+
+TxSlot g_tx_slots[cfg::kCanTxQueueLen];
+QueueHandle_t g_tx_free = nullptr;      // uint8_t slot indices
+QueueHandle_t g_rx_queue = nullptr;     // CanFrame
+SemaphoreHandle_t g_tx_lock = nullptr;  // serializes submit vs. slot reclaim
+
+twai_node_handle_t g_node = nullptr;
+std::atomic<bool> g_enabled{false};
+
 std::atomic<uint32_t> g_tx_queued{0};
 std::atomic<uint32_t> g_tx_errors{0};
+std::atomic<uint32_t> g_tx_failed{0};
 std::atomic<uint32_t> g_rx_frames{0};
+std::atomic<uint32_t> g_rx_dropped{0};
+std::atomic<uint32_t> g_bus_errors{0};
 std::atomic<uint32_t> g_bus_off_events{0};
 std::atomic<uint32_t> g_recoveries{0};
-std::atomic<bool> g_installed{false};
 
-constexpr uint32_t kAlerts = TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_RECOVERED |
-                             TWAI_ALERT_ERR_PASS | TWAI_ALERT_ERR_ACTIVE |
-                             TWAI_ALERT_ABOVE_ERR_WARN | TWAI_ALERT_RX_QUEUE_FULL |
-                             TWAI_ALERT_RX_FIFO_OVERRUN | TWAI_ALERT_TX_FAILED;
+// Bus-off policy state. Written only by service() (one task); read by
+// counters(), hence atomic.
+std::atomic<bool> g_recovering{false};
+std::atomic<bool> g_failed{false};
+bool g_recovery_scheduled = false;
+int64_t g_next_recovery_us = 0;
+int64_t g_on_bus_since_us = 0;
+uint32_t g_consecutive_bus_offs = 0;
+twai_error_state_t g_last_logged_state = TWAI_ERROR_ACTIVE;
 
-State toState(twai_state_t s) {
-  switch (s) {
-    case TWAI_STATE_RUNNING: return State::kRunning;
-    case TWAI_STATE_BUS_OFF: return State::kBusOff;
-    case TWAI_STATE_RECOVERING: return State::kRecovering;
-    case TWAI_STATE_STOPPED:
-    default: return State::kStopped;
+void releaseSlot(uint8_t idx, BaseType_t* woken) {
+  g_tx_slots[idx].in_use = false;
+  if (woken != nullptr) {
+    xQueueSendFromISR(g_tx_free, &idx, woken);
+  } else {
+    xQueueSend(g_tx_free, &idx, 0);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Driver callbacks (ISR context: no logging, no blocking calls)
+// ---------------------------------------------------------------------------
+bool IRAM_ATTR onTxDone(twai_node_handle_t, const twai_tx_done_event_data_t* e, void*) {
+  if (!e->is_tx_success) ++g_tx_failed;
+  const TxSlot* slot = reinterpret_cast<const TxSlot*>(e->done_tx_frame);
+  BaseType_t woken = pdFALSE;
+  releaseSlot(static_cast<uint8_t>(slot - g_tx_slots), &woken);
+  return woken == pdTRUE;
+}
+
+bool IRAM_ATTR onRxDone(twai_node_handle_t node, const twai_rx_done_event_data_t*, void*) {
+  uint8_t buf[TWAI_FRAME_MAX_LEN];
+  twai_frame_t rx = {};
+  rx.buffer = buf;
+  rx.buffer_len = sizeof(buf);
+  if (twai_node_receive_from_isr(node, &rx) != ESP_OK) return false;
+
+  CanFrame f;
+  f.id = rx.header.id;
+  f.extended = rx.header.ide != 0;
+  f.rtr = rx.header.rtr != 0;
+  // Classic CAN: DLC 9..15 still means 8 data bytes.
+  f.dlc = rx.header.dlc > TWAI_FRAME_MAX_DLC ? TWAI_FRAME_MAX_DLC
+                                             : static_cast<uint8_t>(rx.header.dlc);
+  if (!f.rtr) {
+    for (uint8_t i = 0; i < f.dlc; ++i) f.data[i] = buf[i];
+  }
+
+  BaseType_t woken = pdFALSE;
+  if (xQueueSendFromISR(g_rx_queue, &f, &woken) != pdTRUE) ++g_rx_dropped;
+  return woken == pdTRUE;
+}
+
+bool IRAM_ATTR onStateChange(twai_node_handle_t, const twai_state_change_event_data_t* e,
+                             void*) {
+  if (e->new_sta == TWAI_ERROR_BUS_OFF && e->old_sta != TWAI_ERROR_BUS_OFF) {
+    ++g_bus_off_events;
+  } else if (e->old_sta == TWAI_ERROR_BUS_OFF && e->new_sta == TWAI_ERROR_ACTIVE) {
+    // Only a real bus-off -> active transition counts; enabling the node at
+    // startup does not go through this callback.
+    ++g_recoveries;
+  }
+  return false;
+}
+
+bool IRAM_ATTR onError(twai_node_handle_t, const twai_error_event_data_t*, void*) {
+  ++g_bus_errors;
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+twai_error_state_t hwState() {
+  twai_node_status_t st = {};
+  if (twai_node_get_info(g_node, &st, nullptr) != ESP_OK) return TWAI_ERROR_BUS_OFF;
+  return st.state;
+}
+
+const char* hwStateName(twai_error_state_t s) {
+  switch (s) {
+    case TWAI_ERROR_ACTIVE: return "error-active";
+    case TWAI_ERROR_WARNING: return "error-warning";
+    case TWAI_ERROR_PASSIVE: return "error-passive";
+    case TWAI_ERROR_BUS_OFF: return "bus-off";
+  }
+  return "?";
+}
+
+// A frame that is on the wire when the node goes bus-off is dropped by the
+// driver without an on_tx_done callback, so its pool slot would leak. Once
+// the node is back and the driver has drained its queue, every slot still
+// marked in use is one of those; give them back.
+void reclaimLostTxSlots() {
+  if (xSemaphoreTake(g_tx_lock, pdMS_TO_TICKS(cfg::kCanTxTimeoutMs)) != pdTRUE) return;
+  if (twai_node_transmit_wait_all_done(g_node, static_cast<int>(cfg::kCanHealthPeriodMs)) ==
+      ESP_OK) {
+    uint32_t reclaimed = 0;
+    for (uint8_t i = 0; i < cfg::kCanTxQueueLen; ++i) {
+      if (g_tx_slots[i].in_use) {
+        releaseSlot(i, nullptr);
+        ++reclaimed;
+      }
+    }
+    if (reclaimed > 0) {
+      ESP_LOGW(TAG, "Reclaimed %lu TX frame(s) lost at bus-off",
+               static_cast<unsigned long>(reclaimed));
+    }
+  }
+  xSemaphoreGive(g_tx_lock);
 }
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
 bool begin() {
-  const twai_mode_t mode =
-      cfg::kCanSelfTestLoopback ? TWAI_MODE_NO_ACK : TWAI_MODE_NORMAL;
-
-  twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
-      static_cast<gpio_num_t>(pins::kCanTx), static_cast<gpio_num_t>(pins::kCanRx), mode);
-  g_config.tx_queue_len = cfg::kCanTxQueueLen;
-  g_config.rx_queue_len = cfg::kCanRxQueueLen;
-  g_config.alerts_enabled = kAlerts;
-
-  const twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
-  const twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
-
-  esp_err_t err = twai_driver_install(&g_config, &t_config, &f_config);
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "twai_driver_install failed: %s", esp_err_to_name(err));
+  g_tx_free = xQueueCreate(cfg::kCanTxQueueLen, sizeof(uint8_t));
+  g_rx_queue = xQueueCreate(cfg::kCanRxQueueLen, sizeof(CanFrame));
+  g_tx_lock = xSemaphoreCreateMutex();
+  if (g_tx_free == nullptr || g_rx_queue == nullptr || g_tx_lock == nullptr) {
+    ESP_LOGE(TAG, "Out of memory creating CAN queues");
     return false;
   }
-  g_installed = true;
+  for (uint8_t i = 0; i < cfg::kCanTxQueueLen; ++i) releaseSlot(i, nullptr);
 
-  err = twai_start();
+  twai_onchip_node_config_t node_cfg = {};
+  node_cfg.io_cfg.tx = static_cast<gpio_num_t>(pins::kCanTx);
+  node_cfg.io_cfg.rx = static_cast<gpio_num_t>(pins::kCanRx);
+  node_cfg.io_cfg.quanta_clk_out = GPIO_NUM_NC;
+  node_cfg.io_cfg.bus_off_indicator = GPIO_NUM_NC;
+  node_cfg.bit_timing.bitrate = cfg::kCanBitrate;
+  node_cfg.bit_timing.sp_permill = cfg::kCanSamplePointPermill;
+  node_cfg.fail_retry_cnt = -1;  // standard CAN: retransmit until sent or bus-off
+  node_cfg.tx_queue_depth = cfg::kCanTxQueueLen;
+  node_cfg.flags.enable_self_test = cfg::kCanSelfTestLoopback;
+  node_cfg.flags.enable_loopback = cfg::kCanSelfTestLoopback;
+  // No filter is configured: the driver accepts every frame by default.
+
+  esp_err_t err = twai_new_node_onchip(&node_cfg, &g_node);
   if (err != ESP_OK) {
-    ESP_LOGE(TAG, "twai_start failed: %s", esp_err_to_name(err));
+    ESP_LOGE(TAG, "twai_new_node_onchip failed: %s", esp_err_to_name(err));
+    g_node = nullptr;
     return false;
   }
+
+  twai_event_callbacks_t cbs = {};
+  cbs.on_tx_done = onTxDone;
+  cbs.on_rx_done = onRxDone;
+  cbs.on_state_change = onStateChange;
+  cbs.on_error = onError;
+  err = twai_node_register_event_callbacks(g_node, &cbs, nullptr);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "twai_node_register_event_callbacks failed: %s", esp_err_to_name(err));
+    return false;
+  }
+
+  err = twai_node_enable(g_node);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "twai_node_enable failed: %s", esp_err_to_name(err));
+    return false;
+  }
+  g_enabled = true;
 
   ESP_LOGI(TAG, "TWAI started: %lu bit/s, TX=GPIO%u RX=GPIO%u, mode=%s",
            static_cast<unsigned long>(cfg::kCanBitrate), pins::kCanTx, pins::kCanRx,
-           cfg::kCanSelfTestLoopback ? "NO_ACK+self-rx (loopback)" : "NORMAL");
+           cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
   return true;
 }
 
 bool transmit(const CanFrame& frame) {
-  if (!g_installed || frame.dlc > TWAI_FRAME_MAX_DLC) {
+  const uint32_t id_mask = frame.extended ? TWAI_EXT_ID_MASK : TWAI_STD_ID_MASK;
+  if (!g_enabled || frame.dlc > TWAI_FRAME_MAX_DLC || (frame.id & ~id_mask) != 0) {
     ++g_tx_errors;
     return false;
   }
 
-  twai_message_t msg = {};
-  msg.identifier = frame.id;
-  msg.data_length_code = frame.dlc;
-  msg.extd = frame.extended ? 1 : 0;
-  msg.rtr = frame.rtr ? 1 : 0;
-  msg.self = cfg::kCanSelfTestLoopback ? 1 : 0;  // self-reception request
-  for (uint8_t i = 0; i < frame.dlc; ++i) msg.data[i] = frame.data[i];
-
-  const esp_err_t err = twai_transmit(&msg, pdMS_TO_TICKS(cfg::kCanTxTimeoutMs));
-  if (err != ESP_OK) {
+  const TickType_t wait = pdMS_TO_TICKS(cfg::kCanTxTimeoutMs);
+  if (xSemaphoreTake(g_tx_lock, wait) != pdTRUE) {
     ++g_tx_errors;
     return false;
   }
-  ++g_tx_queued;
-  return true;
+
+  uint8_t idx = 0;
+  bool ok = false;
+  if (xQueueReceive(g_tx_free, &idx, wait) == pdTRUE) {
+    TxSlot& slot = g_tx_slots[idx];
+    slot.frame = twai_frame_t{};
+    slot.frame.header.id = frame.id;
+    slot.frame.header.ide = frame.extended ? 1 : 0;
+    slot.frame.header.rtr = frame.rtr ? 1 : 0;
+    slot.frame.header.dlc = frame.dlc;
+    for (uint8_t i = 0; i < frame.dlc; ++i) slot.data[i] = frame.data[i];
+    slot.frame.buffer = slot.data;
+    slot.frame.buffer_len = frame.rtr ? 0 : frame.dlc;
+    slot.in_use = true;
+
+    // The pool is no larger than the driver queue, so this never waits.
+    ok = twai_node_transmit(g_node, &slot.frame, 0) == ESP_OK;
+    if (!ok) releaseSlot(idx, nullptr);
+  }
+  xSemaphoreGive(g_tx_lock);
+
+  if (ok) {
+    ++g_tx_queued;
+  } else {
+    ++g_tx_errors;
+  }
+  return ok;
 }
 
 bool receive(CanFrame& out, uint32_t timeout_ms) {
-  if (!g_installed) return false;
-
-  twai_message_t msg;
-  if (twai_receive(&msg, pdMS_TO_TICKS(timeout_ms)) != ESP_OK) return false;
-
-  out.id = msg.identifier;
-  out.extended = msg.extd != 0;
-  out.rtr = msg.rtr != 0;
-  out.dlc = msg.data_length_code > TWAI_FRAME_MAX_DLC ? TWAI_FRAME_MAX_DLC
-                                                      : msg.data_length_code;
-  for (uint8_t i = 0; i < 8; ++i) out.data[i] = (i < out.dlc && !out.rtr) ? msg.data[i] : 0;
+  if (g_rx_queue == nullptr) return false;
+  if (xQueueReceive(g_rx_queue, &out, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return false;
   ++g_rx_frames;
   return true;
 }
 
 void service() {
-  if (!g_installed) return;
+  if (!g_enabled || g_failed) return;
 
-  uint32_t alerts = 0;
-  if (twai_read_alerts(&alerts, 0) == ESP_OK) {
-    if (alerts & TWAI_ALERT_ABOVE_ERR_WARN) ESP_LOGW(TAG, "Error counter above warning limit");
-    if (alerts & TWAI_ALERT_ERR_PASS) ESP_LOGW(TAG, "Controller is error-passive");
-    if (alerts & TWAI_ALERT_ERR_ACTIVE) ESP_LOGI(TAG, "Controller is error-active");
-    if (alerts & TWAI_ALERT_TX_FAILED) ESP_LOGW(TAG, "Transmission failed");
-    if (alerts & TWAI_ALERT_RX_QUEUE_FULL) ESP_LOGW(TAG, "RX queue full - frame lost");
-    if (alerts & TWAI_ALERT_RX_FIFO_OVERRUN) ESP_LOGW(TAG, "RX FIFO overrun");
-    if (alerts & TWAI_ALERT_BUS_OFF) {
-      ++g_bus_off_events;
-      ESP_LOGE(TAG, "BUS-OFF detected");
+  const int64_t now_us = esp_timer_get_time();
+  const twai_error_state_t state = hwState();
+
+  if (state != g_last_logged_state) {
+    if (state == TWAI_ERROR_ACTIVE) {
+      ESP_LOGI(TAG, "Controller %s", hwStateName(state));
+    } else {
+      ESP_LOGW(TAG, "Controller %s", hwStateName(state));
     }
-    if (alerts & TWAI_ALERT_BUS_RECOVERED) ESP_LOGI(TAG, "Bus recovery complete");
+    g_last_logged_state = state;
   }
 
-  // State-driven recovery: robust even if an alert was coalesced or missed.
-  twai_status_info_t status;
-  if (twai_get_status_info(&status) != ESP_OK) return;
+  if (state != TWAI_ERROR_BUS_OFF) {
+    if (g_recovering) {
+      g_recovering = false;
+      ESP_LOGI(TAG, "Bus-off recovery complete");
+      reclaimLostTxSlots();
+    }
+    if (g_consecutive_bus_offs > 0) {
+      if (g_on_bus_since_us == 0) {
+        g_on_bus_since_us = now_us;
+      } else if (now_us - g_on_bus_since_us >=
+                 static_cast<int64_t>(cfg::kCanBusOffStableMs) * 1000) {
+        ESP_LOGI(TAG, "Bus stable for %lu ms, bus-off retry budget reset",
+                 static_cast<unsigned long>(cfg::kCanBusOffStableMs));
+        g_consecutive_bus_offs = 0;
+        g_on_bus_since_us = 0;
+      }
+    }
+    return;
+  }
 
-  if (status.state == TWAI_STATE_BUS_OFF) {
-    if (twai_initiate_recovery() == ESP_OK) {
-      ESP_LOGW(TAG, "Initiated bus-off recovery (waiting for 128x11 recessive bits)");
+  // Bus-off. If recovery is already running, the hardware is waiting for
+  // 128x11 recessive bits; nothing to do until the state changes.
+  g_on_bus_since_us = 0;
+  if (g_recovering) return;
+
+  if (!g_recovery_scheduled) {
+    ++g_consecutive_bus_offs;
+    if (g_consecutive_bus_offs > cfg::kCanBusOffMaxRetries) {
+      g_failed = true;
+      ESP_LOGE(TAG, "%lu consecutive bus-offs: staying off the bus until reboot",
+               static_cast<unsigned long>(g_consecutive_bus_offs));
+      return;
     }
-  } else if (status.state == TWAI_STATE_STOPPED) {
-    // After recovery the driver lands in STOPPED; restart it.
-    if (twai_start() == ESP_OK) {
-      ++g_recoveries;
-      ESP_LOGI(TAG, "TWAI restarted after recovery");
+    uint32_t delay_ms = cfg::kCanBusOffBackoffMinMs;
+    for (uint32_t i = 1; i < g_consecutive_bus_offs && delay_ms < cfg::kCanBusOffBackoffMaxMs;
+         ++i) {
+      delay_ms *= 2;
     }
+    if (delay_ms > cfg::kCanBusOffBackoffMaxMs) delay_ms = cfg::kCanBusOffBackoffMaxMs;
+    g_next_recovery_us = now_us + static_cast<int64_t>(delay_ms) * 1000;
+    g_recovery_scheduled = true;
+    ESP_LOGW(TAG, "Bus-off #%lu: recovering in %lu ms",
+             static_cast<unsigned long>(g_consecutive_bus_offs),
+             static_cast<unsigned long>(delay_ms));
+  }
+
+  if (now_us < g_next_recovery_us) return;
+  g_recovery_scheduled = false;
+  const esp_err_t err = twai_node_recover(g_node);
+  if (err == ESP_OK) {
+    g_recovering = true;
+    ESP_LOGW(TAG, "Bus-off recovery started (waiting for 128x11 recessive bits)");
+  } else {
+    ESP_LOGE(TAG, "twai_node_recover failed: %s", esp_err_to_name(err));
   }
 }
 
@@ -158,31 +344,50 @@ Counters counters() {
   Counters c = {};
   c.tx_queued = g_tx_queued;
   c.tx_errors = g_tx_errors;
+  c.tx_failed = g_tx_failed;
   c.rx_frames = g_rx_frames;
+  c.rx_dropped = g_rx_dropped;
+  c.bus_errors = g_bus_errors;
   c.bus_off_events = g_bus_off_events;
   c.recoveries = g_recoveries;
-  c.state = State::kUninstalled;
 
-  twai_status_info_t status;
-  if (g_installed && twai_get_status_info(&status) == ESP_OK) {
-    c.hw_tx_failed = status.tx_failed_count;
-    c.hw_rx_missed = status.rx_missed_count;
-    c.hw_rx_overrun = status.rx_overrun_count;
-    c.hw_bus_errors = status.bus_error_count;
-    c.tec = status.tx_error_counter;
-    c.rec = status.rx_error_counter;
-    c.state = toState(status.state);
+  if (g_node == nullptr) {
+    c.state = State::kUninstalled;
+    return c;
+  }
+  if (!g_enabled) {
+    c.state = State::kStopped;
+    return c;
+  }
+
+  twai_node_status_t st = {};
+  if (twai_node_get_info(g_node, &st, nullptr) != ESP_OK) {
+    c.state = State::kStopped;
+    return c;
+  }
+  c.tec = st.tx_error_count;
+  c.rec = st.rx_error_count;
+  switch (st.state) {
+    case TWAI_ERROR_ACTIVE: c.state = State::kRunning; break;
+    case TWAI_ERROR_WARNING: c.state = State::kErrorWarning; break;
+    case TWAI_ERROR_PASSIVE: c.state = State::kErrorPassive; break;
+    case TWAI_ERROR_BUS_OFF:
+      c.state = g_failed ? State::kFailed : g_recovering ? State::kRecovering : State::kBusOff;
+      break;
   }
   return c;
 }
 
 const char* stateName(State s) {
   switch (s) {
+    case State::kUninstalled: return "UNINSTALLED";
     case State::kStopped: return "STOPPED";
     case State::kRunning: return "RUNNING";
+    case State::kErrorWarning: return "ERROR_WARNING";
+    case State::kErrorPassive: return "ERROR_PASSIVE";
     case State::kBusOff: return "BUS_OFF";
     case State::kRecovering: return "RECOVERING";
-    case State::kUninstalled: return "UNINSTALLED";
+    case State::kFailed: return "FAILED";
   }
   return "?";
 }
