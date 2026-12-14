@@ -3,7 +3,7 @@
 // Tasks (all periodic work uses vTaskDelayUntil; no delay()):
 //   sensorTask    - drives SensorRegistry, transmits produced CAN frames
 //   canRxTask     - blocks on the TWAI RX queue, logs every received frame
-//   canHealthTask - services TWAI alerts / bus-off recovery, dumps counters
+//   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -69,15 +69,14 @@ void canHealthTask(void*) {
     const can_bus::Counters c = can_bus::counters();
     const SensorRegistry::Stats& s = g_registry.stats();
     Serial.printf(
-        "[CAN] state=%s tx=%lu tx_err=%lu rx=%lu | bus_off=%lu recovered=%lu | "
-        "TEC=%lu REC=%lu hw_tx_fail=%lu rx_miss=%lu bus_err=%lu | sensor ok=%lu fail=%lu\n",
+        "[CAN] state=%s tx=%lu tx_err=%lu tx_fail=%lu rx=%lu rx_drop=%lu | bus_off=%lu "
+        "recovered=%lu | TEC=%lu REC=%lu bus_err=%lu | sensor ok=%lu fail=%lu\n",
         can_bus::stateName(c.state), static_cast<unsigned long>(c.tx_queued),
-        static_cast<unsigned long>(c.tx_errors), static_cast<unsigned long>(c.rx_frames),
+        static_cast<unsigned long>(c.tx_errors), static_cast<unsigned long>(c.tx_failed),
+        static_cast<unsigned long>(c.rx_frames), static_cast<unsigned long>(c.rx_dropped),
         static_cast<unsigned long>(c.bus_off_events), static_cast<unsigned long>(c.recoveries),
         static_cast<unsigned long>(c.tec), static_cast<unsigned long>(c.rec),
-        static_cast<unsigned long>(c.hw_tx_failed),
-        static_cast<unsigned long>(c.hw_rx_missed + c.hw_rx_overrun),
-        static_cast<unsigned long>(c.hw_bus_errors), static_cast<unsigned long>(s.reads_ok),
+        static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(s.reads_ok),
         static_cast<unsigned long>(s.reads_failed));
   }
 }
@@ -115,7 +114,7 @@ void setup() {
   const bool can_ok = can_bus::begin();
   Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\n", can_ok ? "started" : "FAILED",
                 static_cast<unsigned long>(cfg::kCanBitrate), pins::kCanTx, pins::kCanRx,
-                cfg::kCanSelfTestLoopback ? "NO_ACK self-test loopback" : "normal");
+                cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
 
   g_registry.add(&g_heartbeat);
   const size_t ready = g_registry.initAll();
