@@ -12,10 +12,13 @@ def merge_wokwi_image(source, target, env):
         env.PioPlatform().get_package_dir("tool-esptool"), executable
     )
     merged_image = os.path.join(build_dir, "firmware.merged.bin")
+    mcu = board.get("build.mcu", "esp32")
+    # The classic ESP32 (Node C) keeps its bootloader at 0x1000; the S3 at 0x0.
+    bootloader_offset = "0x1000" if mcu == "esp32" else "0x0"
     command = [
         esptool,
         "--chip",
-        board.get("build.mcu", "esp32"),
+        mcu,
         "merge-bin",
         "--flash-mode",
         board.get("build.flash_mode", "dio"),
@@ -23,7 +26,7 @@ def merge_wokwi_image(source, target, env):
         board.get("upload.flash_size", "4MB"),
         "--output",
         merged_image,
-        "0x0",
+        bootloader_offset,
         os.path.join(build_dir, "bootloader.bin"),
         "0x8000",
         os.path.join(build_dir, "partitions.bin"),

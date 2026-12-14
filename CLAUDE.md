@@ -18,6 +18,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 ## Reserved GPIOs (ESP32-S3 N16R8)
 0, 3, 45, 46 strapping; 19, 20 USB; 26-32 flash; 33-37 Octal PSRAM; 43, 44 UART0 console. Avoid 38 and 48 (on-board RGB LED).
 - Node B exception (Waveshare 2.8C, approved 2026-12-14): CAN on 19/20 and LED data on 0 only, in Node B's own `pins.h`, after a schematic check. See docs/node_b_ui.md.
+- Node C (LILYGO T-SIM7000G, classic ESP32) has its own list in `src/node_c/pins.h`: never 1/3 (UART0), 6-11 (flash), 16/17 (PSRAM); avoid strapping 0, 2, 5, 12, 15; 34-39 are input-only with no pulls. See docs/node_c.md.
 
 ## Runtime
 - No `delay()` in tasks. Periodic tasks use `vTaskDelayUntil`; timing uses `esp_timer_get_time()`.

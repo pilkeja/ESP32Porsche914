@@ -173,17 +173,40 @@ In this phase Node C receives only heartbeats, to know which nodes are online. I
 
 The layouts of 0x300 and 0x301 stay as they are. If James approves, the build adds: mode value 4 (Block pending) in `immobilizer_state`, the 0x3F0 diagnostics frame, and the meaning of 0x703's `node specific` byte. That is a protocol change, so `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` change in one commit and `kProtocolVersion` goes up. The dash security logic in `lib/p914_dash` gets the new Block pending state in the same change.
 
-## Firmware layout (when approved)
+## Firmware layout
 
-- New PlatformIO envs: `node_c` (classic ESP32, same pinned `espressif32 @ 9.0.0` platform, WROVER board with PSRAM), `node_c_bringup` and `node_c_bringup_wokwi`. All three join the CI matrix.
-- Sources in `node_c/` (own `pins.h` with `static_assert`s against the classic ESP32 reserved list, `config.h` with `namespace cfg`), selected per env with `build_src_filter`, the same approach planned for `node_b/`.
+- PlatformIO envs: `node_c` (classic ESP32, board `esp32dev` with PSRAM flags, same pinned `espressif32 @ 9.0.0` platform, 4 MB `default.csv` partitions), `node_c_bringup` and `node_c_bringup_wokwi`. All three are in the CI matrix. `merge_wokwi.py` puts the classic ESP32 bootloader at 0x1000 for the Wokwi image.
+- Sources in `src/node_c/` (own `pins.h` with `static_assert`s against the classic ESP32 reserved list, `config.h` with `namespace cfg`), selected per env with `build_src_filter`; Node A's envs exclude `node_c/`. `can_bus.*` and `boot_info.*` are copies of Node A's files built against Node C's `config.h` and `pins.h`; they move into a shared library once the Node A work in progress has settled.
 - Shared code: `lib/p914_can` (frames), `lib/p914_selftest` (pass/fail rules, with classic ESP32 limits added). New pure libraries with native tests: `lib/p914_gps` (UBX parse and setup), `lib/p914_immob` (the mode state machine and the relay rule above, fed with key, speed and time), `lib/p914_auth` (salted passphrase check, YES confirmation numbers, lockout, SMS command parsing).
 - Tasks follow the Node A rules: `vTaskDelayUntil`, every task on the task watchdog, no heap after setup, rate-limited serial, CAN bus-off backoff with a cap. The modem talks over AT commands on UART1 in its own task; a fault there never touches the immobilizer task.
-- Hardware gate: Node C is a new board type, so it gets its own bring-up firmware and boot check before it is flashed for real, covering flash and PSRAM, GPIO, ADC, CAN loopback (jumper 21-22), the 12 V monitor, reset history and the modem answering `AT`. A failed boot check keeps the relay off.
+- Hardware gate: Node C is a new board type, so it has its own bring-up firmware and boot check (`src/node_c/board_checks.*`, rules in `lib/p914_selftest`). A failed boot check keeps the node out of live operation: relay held off, heartbeat state 3.
+
+### Node C board self-test
+
+**Bring-up set-up** (env `node_c_bringup`): bare T-SIM7000G, USB only (no SIM, no 18650, nothing on the pins), plus three jumper wires: GPIO22 to GPIO21 (CAN), GPIO23 to GPIO34 (relay drive to relay feedback), GPIO32 to GPIO39 (GPS TX to the 12 V monitor ADC). Input-only pins 34 and 39 have no internal pulls, so the jumpers are how bring-up tests them.
+
+| Check | Bring-up | Boot | Wokwi bring-up | What it catches |
+|---|---|---|---|---|
+| chip | yes | yes | yes | Not a dual-core classic ESP32 (prints the chip revision) |
+| efuse | yes | | yes (fail shown as warn) | eFuse coding errors, bad MAC CRC |
+| flash_size | yes | yes | yes | Under 4 MB |
+| flash_rw | yes | | yes | Erase/write/read-back at both ends of the unused `spiffs` partition |
+| psram_size, psram_rw | all free PSRAM, 4 patterns | 128 KiB, 2 patterns | 512 KiB | PSRAM missing, under 4 MB mapped, stuck bits, address faults |
+| internal_ram, nvs | yes | yes | yes | Heap or SRAM faults, NVS faults |
+| gpio | pulls and shorts on 18, 19, 23, 32, 33; jumper 23-34 | | skipped | Dead pulls, solder bridges, a broken relay drive or feedback pin |
+| adc | GPIO 39 follows GPIO 32 | | yes (fail shown as warn) | A dead 12 V monitor input |
+| can_loopback | yes | yes | yes (jumper) | Controller, GPIO 21/22, transceiver when fitted |
+| can_bus | yes | | warns (no other node) | Our frame not acknowledged although other nodes are heard |
+| modem | `AT` answered on GPIO 26/27 (power-key pulse if needed) | step 4 | skipped (no SIM7000G) | Dead modem, broken UART. Not one of the 16 board-check bits; printed on its own line, and a fail fails the bring-up |
+| reset_history | yes | yes | yes | 3 crash, watchdog or brownout resets in a row block live mode |
+| bringup_record | written | live mode | bench: skipped | Live mode needs a bring-up pass on this board |
+| supply | | | | The car 12 V check arrives with the 12 V monitor in step 3 |
+
+Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 
 ### Build order (one change each, after approval)
 
-1. **Step 1: bring-up and skeleton:** envs, pins, boot check, heartbeat 0x703, CI matrix.
+1. **Step 1: bring-up and skeleton (built, PR pending):** envs, pins, bring-up firmware, boot check, heartbeat 0x703 (`node specific` 0xFF until step 4), relay held off, CI matrix.
 2. **Step 2: GPS:** BN-220 driver, 0x050 / 0x300 / 0x301, Wokwi GPS model.
 3. **Step 3: immobilizer logic:** `lib/p914_immob`, relay output, ignition sense, relay feedback, hidden button, console commands. Tested in Wokwi and native with no modem.
 4. **Step 4: modem and SMS:** SIM7000G power-up, registration, SMS receive and send, `lib/p914_auth`, alerts, CAN protocol bump.
@@ -197,7 +220,7 @@ The layouts of 0x300 and 0x301 stay as they are. If James approves, the build ad
 | BN-220 GPS | No part exists | A custom chip model (like the MAX31855 one) that plays UBX messages, with sliders for speed and fix, and checks our setup messages |
 | SIM7000G modem | **No** | Not simulated. In Wokwi a "fake modem" build reads SMS lines typed in the serial monitor (for example `sms +44... KILL 123456`) and prints replies, so the command and authentication flow can be tested end to end. The real modem is tested only on the bench, after the bring-up has passed |
 | Ignition, relay, feedback, button | Yes | Slide switch (key), relay module with an LED as the "ignition circuit", push button |
-| CAN | To confirm in step 1 whether Wokwi models the classic ESP32's CAN controller. If not, CAN is covered by native tests and the bench | |
+| CAN | Wokwi lists TWAI as partly supported on the classic ESP32, as on the S3; the GPIO 22-21 jumper runs the same self-test loopback as Node A | Wokwi, then the bench |
 | Passphrase check, confirmation, lockout, state machine, GPS parsing | n/a | `pio test -e native` |
 
 Bench and car tests that only real hardware can do: modem registration and SMS on James's SIM and carrier, current draw while parked, relay timing at key-on (must open within 100 ms), GPS reception in the car, and EMI from the ignition.

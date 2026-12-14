@@ -41,3 +41,24 @@ This plan uses every free pin, so any extra inputs later will go on I2C or SPI e
 ## In the simulator
 
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, and three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes.
+
+# Pin map (Node C)
+
+Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
+
+| GPIO | Connected to | Status |
+|---|---|---|
+| 21 / 22 | CAN receive / transmit | In use (step 1) |
+| 19 / 32 | GPS: data from the BN-220 / setup commands to it | Planned (step 2) |
+| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | Held off (step 1); used in step 3 |
+| 34 | Relay feedback: is the ignition circuit really live? | Planned (step 3) |
+| 33 | Ignition key on/off | Planned (step 3) |
+| 18 | Hidden release button | Planned (step 3) |
+| 39 | Car 12 V monitor | Planned (step 3) |
+| 4, 25, 26, 27 | The modem (power key, sleep, serial) | Wired on the board |
+| 2, 13, 14, 15 | microSD card | Wired on the board, unused |
+| 12 | Blue LED | Wired on the board |
+
+Off-limits on Node C: 1 and 3 (USB serial), 6-11 (flash), 16 and 17 (PSRAM), and the start-up pins 0, 2, 5, 12, 15 (the board already uses 2, 12 and 15). Pins 34-39 can only read, never drive.
+
+For the Node C self-test, three jumper wires connect 22 to 21, 23 to 34 and 32 to 39 on a bare board, so the self-test can check each of those pins.

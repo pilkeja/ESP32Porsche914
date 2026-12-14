@@ -1,0 +1,7 @@
+# Wokwi config for the Node C bring-up firmware (env node_c_bringup_wokwi).
+# In VS Code: F1 > "Wokwi: Select Config File" > wokwi/node_c_bringup/wokwi.toml.
+# Paths are relative to this file.
+[wokwi]
+version = 1
+firmware = "../../.pio/build/node_c_bringup_wokwi/firmware.merged.bin"
+elf = "../../.pio/build/node_c_bringup_wokwi/firmware.elf"
