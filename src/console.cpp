@@ -15,6 +15,7 @@
 #include "logger.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
+#include "sensors/resistive_sensor.h"
 #include "sensors/thermocouple_sensor.h"
 
 namespace console {
@@ -24,8 +25,10 @@ AnalogSensor* const* g_sensors = nullptr;
 size_t g_count = 0;
 ThermocoupleSensor* const* g_thermo = nullptr;
 size_t g_thermo_count = 0;
+ResistiveSensor* g_resistive = nullptr;
 
-constexpr const char* kNames = "rpm supply tps map oil fuel afr batt cht1 cht2 egt1";
+constexpr const char* kNames =
+    "rpm supply tps map oil fuel afr batt cht1 cht2 egt1 oiltemp fuellevel";
 
 // One write per line (CR LF) so lines from other tasks cannot interleave.
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -56,13 +59,59 @@ ThermocoupleSensor* findThermo(const char* name) {
   return nullptr;
 }
 
+// Resistive channel index for a name, or -1.
+int findResistive(const char* name) {
+  for (size_t i = 0; i < kResistiveChannelCount; ++i) {
+    if (strcmp(kResistiveChannels[i].name, name) == 0) return static_cast<int>(i);
+  }
+  return -1;
+}
+
 // p914::sensor_channel bit for a name, or -1.
 int channelOf(const char* name) {
   if (strcmp(name, "rpm") == 0) return p914::sensor_channel::kRpm;
   const AnalogSensor* s = findAnalog(name);
   if (s != nullptr) return s->def().can_channel;
   const ThermocoupleSensor* t = findThermo(name);
-  return t != nullptr ? t->def().can_channel : -1;
+  if (t != nullptr) return t->def().can_channel;
+  const int r = findResistive(name);
+  return r >= 0 ? kResistiveChannels[r].can_channel : -1;
+}
+
+void printResistive(size_t i) {
+  const ResistiveChannelDef& def = kResistiveChannels[i];
+  const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+  if (!settings::installed(def.can_channel)) {
+    say("  %-9s off  ADS1115 AIN%u", def.name, def.ads_input);
+    return;
+  }
+  const ResistiveSensor::Snapshot snap =
+      g_resistive != nullptr ? g_resistive->snapshot(ch) : ResistiveSensor::Snapshot{};
+  if (!snap.installed) {
+    say("  %-9s ON   ADS1115 AIN%u (no reading yet)", def.name, def.ads_input);
+    return;
+  }
+  const resistive::Calibration cal = settings::resistiveCalibration(ch);
+  if (!snap.read_ok) {
+    say("  %-9s ON   ADS1115 AIN%u no answer from the ADS1115 (I2C errors %lu)  %-5s "
+        "faults=0x%02X",
+        def.name, def.ads_input,
+        static_cast<unsigned long>(g_resistive != nullptr ? g_resistive->busErrors() : 0),
+        p914::stateName(snap.state), snap.faults);
+    return;
+  }
+  char ohms[16];
+  if (isfinite(snap.ohms)) {
+    snprintf(ohms, sizeof(ohms), "%7.1f", static_cast<double>(snap.ohms));
+  } else {
+    snprintf(ohms, sizeof(ohms), "%7s", "open");
+  }
+  say("  %-9s ON   ADS1115 AIN%u sender %6.1f mV  ref %6.1f mV  %s ohm  value %7.1f %-2s %-5s "
+      "faults=0x%02X  cal %+.2f x%.3f",
+      def.name, def.ads_input, static_cast<double>(snap.sender_mv),
+      static_cast<double>(snap.ref_mv), ohms, static_cast<double>(snap.value), def.unit,
+      p914::stateName(snap.state), snap.faults, static_cast<double>(cal.offset),
+      static_cast<double>(cal.scale));
 }
 
 // Chip fault code as words, e.g. "open", "short-gnd".
@@ -140,6 +189,7 @@ void printSensors() {
         static_cast<double>(cal.scale));
   }
   for (size_t i = 0; i < g_thermo_count; ++i) printThermo(*g_thermo[i]);
+  for (size_t i = 0; i < kResistiveChannelCount; ++i) printResistive(i);
 }
 
 void doInstall(const char* name, const char* onoff) {
@@ -156,6 +206,9 @@ void doInstall(const char* name, const char* onoff) {
     }
     for (size_t i = 0; i < g_thermo_count; ++i) {
       ok = settings::setInstalled(g_thermo[i]->def().can_channel, on) && ok;
+    }
+    for (size_t i = 0; i < kResistiveChannelCount; ++i) {
+      ok = settings::setInstalled(kResistiveChannels[i].can_channel, on) && ok;
     }
     say("all: %s%s", on ? "installed" : "not installed", ok ? " (saved)" : " - NVS write FAILED");
     return;
@@ -199,7 +252,33 @@ void doThermoCal(ThermocoupleSensor& t, const char* a, const char* b) {
       static_cast<double>(cal.scale), ok ? " (saved)" : " - NVS write FAILED");
 }
 
+void doResistiveCal(size_t i, const char* a, const char* b) {
+  const ResistiveChannelDef& def = kResistiveChannels[i];
+  resistive::Calibration cal;
+  if (a != nullptr && strcmp(a, "reset") == 0) {
+    // defaults: offset 0, scale 1
+  } else if (!parseFloat(a, cal.offset) || !parseFloat(b, cal.scale)) {
+    say("Usage: cal %s <offset %s> <scale>   e.g. cal %s -2 1.0", def.name, def.unit, def.name);
+    return;
+  }
+  if (!resistive::calibrationValid(cal, *def.sender)) {
+    say("%s: rejected. Scale must be %.1f-%.1f and |offset| at most %.1f %s", def.name,
+        static_cast<double>(resistive::kCalScaleMin), static_cast<double>(resistive::kCalScaleMax),
+        static_cast<double>(resistive::tableSpan(*def.sender) * resistive::kCalOffsetSpanFraction),
+        def.unit);
+    return;
+  }
+  const bool ok = settings::setResistiveCalibration(static_cast<ResistiveChannel>(i), cal);
+  say("%s: offset %+.2f %s, scale %.4f%s", def.name, static_cast<double>(cal.offset), def.unit,
+      static_cast<double>(cal.scale), ok ? " (saved)" : " - NVS write FAILED");
+}
+
 void doCal(const char* name, const char* a, const char* b) {
+  const int r = name != nullptr ? findResistive(name) : -1;
+  if (r >= 0) {
+    doResistiveCal(static_cast<size_t>(r), a, b);
+    return;
+  }
   ThermocoupleSensor* t = name != nullptr ? findThermo(name) : nullptr;
   if (t != nullptr) {
     doThermoCal(*t, a, b);
@@ -207,7 +286,7 @@ void doCal(const char* name, const char* a, const char* b) {
   }
   AnalogSensor* s = name != nullptr ? findAnalog(name) : nullptr;
   if (s == nullptr) {
-    say("Usage: cal <supply|tps|map|oil|fuel|afr|batt|cht1|cht2|egt1> <offset> <scale> | reset");
+    say("Usage: cal <name> <offset> <scale> | reset   names: %s", kNames + 4);
     return;
   }
   analog::Calibration cal;
@@ -269,11 +348,12 @@ void execute(char* line) {
 }  // namespace
 
 void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
-           size_t thermo_count) {
+           size_t thermo_count, ResistiveSensor* resistive) {
   g_sensors = analog;
   g_count = analog_count;
   g_thermo = thermo;
   g_thermo_count = thermo_count;
+  g_resistive = resistive;
 }
 
 void task(void*) {

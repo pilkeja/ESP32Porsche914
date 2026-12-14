@@ -32,7 +32,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x101 | A | 10 per second | RPM detail: raw RPM, ignition pulse timing, glitch count | Live |
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
-| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Battery live (M3); fuel level and oil temp in M5 |
+| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
 | 0x300 | C | 10 per second | GPS latitude and longitude | Planned (M8) |

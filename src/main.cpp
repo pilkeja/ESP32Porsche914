@@ -19,6 +19,8 @@
 //
 // SPI: each bus goes through SpiBus (src/spi_bus.*), which holds a mutex: the
 // thermocouples on SPI2 (sensor task), the SD card on SPI3 (logger task).
+// I2C: the ADS1115 (oil temperature, fuel level) goes through I2cBus
+// (src/i2c_bus.*) the same way.
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -31,11 +33,13 @@
 #include "config.h"
 #include "console.h"
 #include "frame_table.h"
+#include "i2c_bus.h"
 #include "logger.h"
 #include "pins.h"
 #include "sensor_registry.h"
 #include "sensors/analog_sensor.h"
 #include "sensors/node_health_sensor.h"
+#include "sensors/resistive_sensor.h"
 #include "sensors/rpm_sensor.h"
 #include "sensors/thermocouple_sensor.h"
 #include "settings.h"
@@ -74,6 +78,10 @@ ThermocoupleSensor g_egt1(ThermoChannel::kEgt1, g_thermo_bus);
 ThermocoupleSensor* const g_thermo[] = {&g_cht1, &g_cht2, &g_egt1};
 static_assert(sizeof(g_thermo) / sizeof(g_thermo[0]) == kThermoChannelCount,
               "One ThermocoupleSensor per thermocouple channel");
+
+// Slow resistive senders (oil temperature, fuel level) on the ADS1115, I2C0.
+I2cBus g_i2c(Wire, "i2c0");
+ResistiveSensor g_resistive(g_i2c);
 
 // Board check result, written once in setup() before the tasks start.
 bool g_blocked = false;
@@ -200,7 +208,7 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - RPM, analog sensors, thermocouples, SD log / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
@@ -261,6 +269,12 @@ void setup() {
                   pins::kThermoMosi, static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1,
                   pins::kCsCht2, pins::kCsEgt1);
     for (ThermocoupleSensor* t : g_thermo) g_registry.add(t);
+    const bool i2c_ok = g_i2c.begin(pins::kI2cSda, pins::kI2cScl, cfg::kI2cHz, cfg::kI2cTimeoutMs);
+    Serial.printf("Oil temp / fuel level: I2C0 %s (SDA=GPIO%u SCL=GPIO%u, %lu Hz), ADS1115 at "
+                  "0x%02X\r\n",
+                  i2c_ok ? "started" : "FAILED", pins::kI2cSda, pins::kI2cScl,
+                  static_cast<unsigned long>(cfg::kI2cHz), cfg::kAds1115Address);
+    g_registry.add(&g_resistive);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -292,7 +306,7 @@ void setup() {
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
-  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount);
+  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount, &g_resistive);
   startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 

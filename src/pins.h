@@ -80,6 +80,14 @@ constexpr uint8_t kCsCht2 = 15;
 constexpr uint8_t kCsEgt1 = 16;
 
 // ---------------------------------------------------------------------------
+// I2C bus (I2C0): ADS1115 16-bit ADC for the slow resistive senders (oil
+// temperature, fuel level, AIN2 = their pull-up reference rail, AIN3 spare),
+// and later a barometer or IMU. 3.3 V, with pull-ups on the ADS1115 board.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kI2cSda = 17;
+constexpr uint8_t kI2cScl = 18;
+
+// ---------------------------------------------------------------------------
 // SD card logger SPI bus (SPI3 / HSPI), its own bus so a slow card write never
 // holds up the thermocouples. Bare 3.3 V microSD socket (no 5 V module with a
 // level shifter). The socket's card-detect switch is not wired: a missing
@@ -192,6 +200,17 @@ static_assert(noneIn(kThermoPins, sizeof(kThermoPins), kAnalogPins, sizeof(kAnal
 static_assert(allIn(kThermoPins, sizeof(kThermoPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every thermocouple pin must be in kBringUpGpioPins");
 
+// I2C bus: usable pins, no clash with anything else, tested by bring-up.
+constexpr uint8_t kI2cPins[] = {kI2cSda, kI2cScl};
+static_assert(listIsUsable(kI2cPins, sizeof(kI2cPins)), "I2C pins: reserved, LED, CAN or duplicate pin");
+static_assert(!contains(kI2cPins, sizeof(kI2cPins), kRpmIn), "I2C pin clashes with RPM");
+static_assert(noneIn(kI2cPins, sizeof(kI2cPins), kAnalogPins, sizeof(kAnalogPins)),
+              "I2C pin clashes with an analog input");
+static_assert(noneIn(kI2cPins, sizeof(kI2cPins), kThermoPins, sizeof(kThermoPins)),
+              "I2C pin clashes with the thermocouple bus");
+static_assert(allIn(kI2cPins, sizeof(kI2cPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every I2C pin must be in kBringUpGpioPins");
+
 // SD card bus: usable pins, no clash with anything else, every one tested by
 // bring-up.
 constexpr uint8_t kSdPins[] = {kSdSck, kSdMosi, kSdMiso, kSdCs};
@@ -201,6 +220,8 @@ static_assert(noneIn(kSdPins, sizeof(kSdPins), kAnalogPins, sizeof(kAnalogPins))
               "SD pin clashes with an analog input");
 static_assert(noneIn(kSdPins, sizeof(kSdPins), kThermoPins, sizeof(kThermoPins)),
               "SD pin clashes with the thermocouple bus");
+static_assert(noneIn(kSdPins, sizeof(kSdPins), kI2cPins, sizeof(kI2cPins)),
+              "SD pin clashes with the I2C bus");
 static_assert(allIn(kSdPins, sizeof(kSdPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every SD pin must be in kBringUpGpioPins");
 
