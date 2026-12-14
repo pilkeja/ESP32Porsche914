@@ -11,7 +11,8 @@ namespace settings {
 namespace {
 
 // Stored as one NVS blob. `version` and the channel counts must match this
-// firmware, otherwise the defaults load (version 1 is migrated, see begin()).
+// firmware, otherwise the defaults load (versions 1 and 2 are migrated, see
+// begin()).
 struct Blob {
   uint8_t version = cfg::kSettingsVersion;
   uint8_t channels = static_cast<uint8_t>(kAnalogChannelCount);
@@ -19,7 +20,21 @@ struct Blob {
   analog::Calibration cal[kAnalogChannelCount] = {};
   uint8_t thermo_channels = static_cast<uint8_t>(kThermoChannelCount);
   thermo::Calibration thermo_cal[kThermoChannelCount] = {};
+  uint8_t resistive_channels = static_cast<uint8_t>(kResistiveChannelCount);
+  resistive::Calibration resistive_cal[kResistiveChannelCount] = {};
 };
+
+// Version 2 (thermocouples change): no resistive calibration. Kept only so an
+// existing board keeps its installed flags and its other calibration.
+struct BlobV2 {
+  uint8_t version;
+  uint8_t channels;
+  uint16_t installed_mask;
+  analog::Calibration cal[kAnalogChannelCount];
+  uint8_t thermo_channels;
+  thermo::Calibration thermo_cal[kThermoChannelCount];
+};
+constexpr uint8_t kSettingsVersionV2 = 2;
 
 // Version 1 (analog sensors change): no thermocouple calibration. Kept only
 // so an existing board keeps its installed flags and analog calibration.
@@ -30,6 +45,10 @@ struct BlobV1 {
   analog::Calibration cal[kAnalogChannelCount];
 };
 constexpr uint8_t kSettingsVersionV1 = 1;
+// begin() tells the versions apart by size first.
+static_assert(sizeof(Blob) != sizeof(BlobV2) && sizeof(Blob) != sizeof(BlobV1) &&
+                  sizeof(BlobV2) != sizeof(BlobV1),
+              "Settings blob versions must differ in size");
 
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 Blob g_blob;  // guarded by g_mux after begin()
@@ -72,6 +91,12 @@ void adopt(Blob& b, uint16_t installed_mask, const analog::Calibration* cal) {
   }
 }
 
+void adoptThermo(Blob& b, const thermo::Calibration* cal) {
+  for (size_t i = 0; i < kThermoChannelCount; ++i) {
+    if (thermo::calibrationValid(cal[i])) b.thermo_cal[i] = cal[i];
+  }
+}
+
 }  // namespace
 
 void begin() {
@@ -86,19 +111,34 @@ void begin() {
       if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
           stored.version == cfg::kSettingsVersion &&
           stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
-          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount)) {
+          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount) &&
+          stored.resistive_channels == static_cast<uint8_t>(kResistiveChannelCount)) {
         adopt(b, stored.installed_mask, stored.cal);
-        for (size_t i = 0; i < kThermoChannelCount; ++i) {
-          if (thermo::calibrationValid(stored.thermo_cal[i])) b.thermo_cal[i] = stored.thermo_cal[i];
+        adoptThermo(b, stored.thermo_cal);
+        for (size_t i = 0; i < kResistiveChannelCount; ++i) {
+          if (resistive::calibrationValid(stored.resistive_cal[i], *kResistiveChannels[i].sender)) {
+            b.resistive_cal[i] = stored.resistive_cal[i];
+          }
         }
         g_loaded = true;
+      }
+    } else if (len == sizeof(BlobV2)) {
+      BlobV2 stored;
+      if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
+          stored.version == kSettingsVersionV2 &&
+          stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
+          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount)) {
+        adopt(b, stored.installed_mask, stored.cal);  // resistive senders: defaults
+        adoptThermo(b, stored.thermo_cal);
+        g_loaded = true;
+        migrated = true;
       }
     } else if (len == sizeof(BlobV1)) {
       BlobV1 stored;
       if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
           stored.version == kSettingsVersionV1 &&
           stored.channels == static_cast<uint8_t>(kAnalogChannelCount)) {
-        adopt(b, stored.installed_mask, stored.cal);  // thermocouples: defaults
+        adopt(b, stored.installed_mask, stored.cal);  // thermocouples, resistive: defaults
         g_loaded = true;
         migrated = true;
       }
@@ -138,6 +178,15 @@ thermo::Calibration thermoCalibration(ThermoChannel ch) {
   return c;
 }
 
+resistive::Calibration resistiveCalibration(ResistiveChannel ch) {
+  const size_t i = static_cast<size_t>(ch);
+  if (i >= kResistiveChannelCount) return resistive::Calibration{};
+  portENTER_CRITICAL(&g_mux);
+  const resistive::Calibration c = g_blob.resistive_cal[i];
+  portEXIT_CRITICAL(&g_mux);
+  return c;
+}
+
 bool setInstalled(uint8_t can_channel, bool on) {
   const uint16_t bit = p914::sensor_channel::mask(can_channel);
   if (bit == 0) return false;
@@ -167,6 +216,20 @@ bool setThermoCalibration(ThermoChannel ch, const thermo::Calibration& cal) {
   Blob next = snapshot();
   if (next.thermo_cal[i].offset == cal.offset && next.thermo_cal[i].scale == cal.scale) return true;
   next.thermo_cal[i] = cal;
+  return commit(next);
+}
+
+bool setResistiveCalibration(ResistiveChannel ch, const resistive::Calibration& cal) {
+  const size_t i = static_cast<size_t>(ch);
+  if (i >= kResistiveChannelCount ||
+      !resistive::calibrationValid(cal, *kResistiveChannels[i].sender)) {
+    return false;
+  }
+  Blob next = snapshot();
+  if (next.resistive_cal[i].offset == cal.offset && next.resistive_cal[i].scale == cal.scale) {
+    return true;
+  }
+  next.resistive_cal[i] = cal;
   return commit(next);
 }
 

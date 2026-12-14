@@ -12,8 +12,8 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Throttle position (TPS) | A | 0-5 V analog | 0x100 | M3 | Built (PR for M3), test in Wokwi |
 | Battery voltage | A | Analog through a divider | 0x104 | M3 | Built (PR for M3), test in Wokwi |
 | 5 V sensor supply | A | Analog | (used to correct the others) | M3 | Built (PR for M3), test in Wokwi |
-| Fuel level | A | ADS1115 on I2C | 0x104 | M5 | Later |
-| Oil temperature | A | ADS1115 on I2C | 0x104 | M5 | Later |
+| Fuel level | A | Float sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
+| Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
@@ -64,6 +64,25 @@ A broken probe is never shown as a temperature: the dash just sees "fault". The 
 
 Use **ungrounded** probes: a probe whose tip touches the metal body can't tell a short from a normal reading.
 
+## How oil temperature and fuel level work
+
+These two use the classic kind of sender that old gauges use: a part whose **resistance** changes. The oil temperature sender's resistance drops as the oil heats up (about 290 ohms at 40 C, under 40 ohms at 100 C), and the fuel sender is a float on an arm that slides along a resistor (10 ohms empty, 180 ohms full on a VDO-style sender).
+
+Node A can't measure resistance directly, so each sender gets a small fixed resistor feeding it from the 3.3 V supply. The voltage between the two then tells us the sender's resistance. A small, very precise converter chip, the **ADS1115**, measures those voltages and also measures the 3.3 V supply itself, so a slightly high or low supply doesn't change the answer. It talks to Node A over a two-wire bus called I2C (pins 17 and 18), which other sensors can share later.
+
+A table for each sender turns resistance into degrees or percent. The defaults are for VDO senders; if yours are different, measure them with an ohmmeter (oil sender in water at a known temperature, fuel sender at empty and full) and the table can be changed. Small errors can be trimmed with calibration like any other sensor.
+
+Each reading is checked the same way as the others:
+
+- **Wire off or broken**: the resistance looks enormous, so it's a fault (open circuit).
+- **Sender shorted to the body**: almost no resistance, so it's a fault (short circuit).
+- **No answer from the ADS1115 chip**: fault (communication error).
+- **A value that makes no sense** (oil over 160 C): fault, but the number is still sent.
+
+One odd reading is ignored; only three in a row (about half a second) count as a fault. Fuel sloshes around in the tank, so the fuel level is smoothed heavily: it takes a few seconds to settle, which stops the gauge swinging in every corner.
+
+Use **dedicated senders** for Node A. A sender that also drives one of your existing dash gauges is already carrying that gauge's current, and the two would upset each other's readings.
+
 ## Installed sensors
 
 Sensors go into the car one at a time, so each one has an **installed** switch. A sensor that isn't installed is sent as "not fitted": the dash hides it and nothing counts it as a fault. Once it's switched on, a broken wire or dead sender shows up as a fault. A fresh board has only RPM switched on. The switches are saved on Node A, so they survive a restart.
@@ -72,7 +91,7 @@ Switching the battery or 5 V supply sensor on also adds them to the start-up boa
 
 ## Calibration
 
-If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A says 40), you can fix it without reflashing: each analog channel has an **offset** (added) and a **scale** (multiplied), saved on Node A. Small fixes only: the scale must stay between 0.5 and 2, and the offset within a quarter of the sensor's range. The thermocouples have the same two settings, with tighter limits: scale 0.8 to 1.2 and offset up to 50 C.
+If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A says 40), you can fix it without reflashing: each analog channel has an **offset** (added) and a **scale** (multiplied), saved on Node A. Small fixes only: the scale must stay between 0.5 and 2, and the offset within a quarter of the sensor's range (oil temperature and fuel level use the same limits). The thermocouples have the same two settings, with tighter limits: scale 0.8 to 1.2 and offset up to 50 C.
 
 ## Serial console commands
 
@@ -82,13 +101,14 @@ Until the dash's Sensors screen exists, you set these up by typing into the seri
 |---|---|
 | `help` | Lists the commands |
 | `sensors` | Shows every channel: on/off, pin voltage or chip reading, value, status and calibration |
-| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1; or `all`) |
+| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1, oiltemp, fuellevel; or `all`) |
 | `install oil off` | Switches it off again |
 | `cal oil 2 1.0` | Adds 2 psi to oil pressure, scale unchanged |
 | `cal oil reset` | Back to no correction |
 | `cal egt1 -5 1.0` | Takes 5 C off the exhaust temperature |
+| `cal fuellevel -3 1.0` | Takes 3 % off the fuel level |
 
-The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders) and [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples).
+The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders), [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples) and [the oil temperature and fuel level section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#slow-resistive-senders-oil-temperature-fuel-level).
 
 ## What the statuses mean
 

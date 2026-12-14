@@ -17,7 +17,7 @@ Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, ev
 | 10 | 5 V sensor supply check | In use (M3) |
 | 11 / 12 / 13 | Thermocouple bus (SPI): 12 clock, 13 data from the chips, 11 kept for the bus | In use (M6) |
 | 14 / 15 / 16 | Thermocouple chip selects: CHT1, CHT2, EGT1 | In use (M6) |
-| 17 / 18 | I2C bus for the ADS1115 (fuel level, oil temp) | Planned (M5) |
+| 17 / 18 | I2C bus (17 data, 18 clock) for the ADS1115 converter that reads oil temperature and fuel level | In use (M5) |
 | 39 / 40 / 41 / 42 | SD card (its own SPI bus) | Planned (M4) |
 | 47 | Ignition on/off sense, so the logger can close its files | Planned (M4) |
 
