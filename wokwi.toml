@@ -2,3 +2,9 @@
 version = 1
 firmware = ".pio/build/esp32-s3-devkitc-1/firmware.merged.bin"
 elf = ".pio/build/esp32-s3-devkitc-1/firmware.elf"
+
+# MAX31855K thermocouple converter model (Wokwi has no MAX31855 part).
+# Source and build steps: wokwi/chips/README.md
+[[chip]]
+name = 'max31855'  # used in diagram.json as "chip-max31855"
+binary = 'wokwi/chips/max31855.chip.wasm'

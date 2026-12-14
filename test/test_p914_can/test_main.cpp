@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(3, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(4, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -521,6 +521,56 @@ void test_sensor_setup_round_trip_and_layout() {
   TEST_ASSERT_FALSE(p914::decodeSensorSetup(f, out));
 }
 
+void test_thermo_diag_round_trip_and_layout() {
+  namespace sc = p914::sensor_channel;
+  p914::ThermoDiag in;
+  in.channel = sc::kEgt1;
+  in.fault_flags = p914::fault::kShortCircuit;
+  in.cold_junction_c_x10 = -125;  // -12.5 C
+  in.chip_faults = p914::thermo_fault::kShortGnd;
+  in.bad_reads = 0x1234;
+  CanFrame f;
+  p914::packThermoDiag(in, f);
+  TEST_ASSERT_EQUAL_HEX16(0x1F0, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0x08, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x08, f.data[1]);  // short circuit bit
+  TEST_ASSERT_EQUAL_HEX8(0x83, f.data[2]);  // -125 = 0xFF83, little-endian
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, f.data[4]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0x34, f.data[6]);
+  TEST_ASSERT_EQUAL_HEX8(0x12, f.data[7]);
+
+  p914::ThermoDiag out;
+  TEST_ASSERT_TRUE(p914::decodeThermoDiag(f, out));
+  TEST_ASSERT_EQUAL_UINT8(sc::kEgt1, out.channel);
+  TEST_ASSERT_EQUAL_HEX8(in.fault_flags, out.fault_flags);
+  TEST_ASSERT_EQUAL_INT16(-125, out.cold_junction_c_x10);
+  TEST_ASSERT_EQUAL_HEX8(in.chip_faults, out.chip_faults);
+  TEST_ASSERT_EQUAL_UINT16(0x1234, out.bad_reads);
+
+  // Other records are not thermocouple records, and vice versa.
+  p914::SensorSetup ss;
+  TEST_ASSERT_FALSE(p914::decodeSensorSetup(f, ss));
+  p914::packSensorSetup(ss, f);
+  TEST_ASSERT_FALSE(p914::decodeThermoDiag(f, out));
+  p914::packNodeHealth(p914::NodeHealth{}, f);
+  TEST_ASSERT_FALSE(p914::decodeThermoDiag(f, out));
+  TEST_ASSERT_TRUE(p914::isThermoDiagIndex(sc::kCht1));
+  TEST_ASSERT_TRUE(p914::isThermoDiagIndex(sc::kCht2));
+  TEST_ASSERT_FALSE(p914::isThermoDiagIndex(sc::kOilPressure));
+}
+
+void test_thermo_diag_defaults_not_available() {
+  const p914::ThermoDiag d;
+  TEST_ASSERT_EQUAL_INT16(p914::kNaI16, d.cold_junction_c_x10);
+  CanFrame f;
+  p914::packThermoDiag(d, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[2]);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[3]);
+}
+
 void test_sensor_channel_masks() {
   namespace sc = p914::sensor_channel;
   TEST_ASSERT_EQUAL_HEX16(0x0001, sc::mask(sc::kRpm));
@@ -557,6 +607,8 @@ int main() {
   RUN_TEST(test_gps_status_round_trip);
   RUN_TEST(test_immobilizer_state_not_available);
   RUN_TEST(test_sensor_setup_round_trip_and_layout);
+  RUN_TEST(test_thermo_diag_round_trip_and_layout);
+  RUN_TEST(test_thermo_diag_defaults_not_available);
   RUN_TEST(test_sensor_channel_masks);
   RUN_TEST(test_ids_match_can_map);
   return UNITY_END();

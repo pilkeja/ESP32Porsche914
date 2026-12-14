@@ -69,6 +69,27 @@
       "top": 410,
       "left": 260,
       "attrs": { "travelLength": "30", "value": "713" }
+    },
+    {
+      "type": "chip-max31855",
+      "id": "tc_cht1",
+      "top": 110,
+      "left": -190,
+      "attrs": { "temperature": "185", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "chip-max31855",
+      "id": "tc_cht2",
+      "top": 200,
+      "left": -190,
+      "attrs": { "temperature": "195", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "chip-max31855",
+      "id": "tc_egt1",
+      "top": 290,
+      "left": -190,
+      "attrs": { "temperature": "650", "coldJunction": "35", "fault": "0" }
     }
   ],
   "connections": [
@@ -96,7 +117,22 @@
     ["pot_afr:GND", "esp:GND.1", "black", []],
     ["pot_batt:SIG", "esp:9", "magenta", []],
     ["pot_batt:VCC", "esp:3V3.1", "red", []],
-    ["pot_batt:GND", "esp:GND.1", "black", []]
+    ["pot_batt:GND", "esp:GND.1", "black", []],
+    ["tc_cht1:SCK", "esp:12", "green", []],
+    ["tc_cht1:SO", "esp:13", "blue", []],
+    ["tc_cht1:CS", "esp:14", "orange", []],
+    ["tc_cht1:VCC", "esp:3V3.1", "red", []],
+    ["tc_cht1:GND", "esp:GND.1", "black", []],
+    ["tc_cht2:SCK", "esp:12", "green", []],
+    ["tc_cht2:SO", "esp:13", "blue", []],
+    ["tc_cht2:CS", "esp:15", "orange", []],
+    ["tc_cht2:VCC", "esp:3V3.1", "red", []],
+    ["tc_cht2:GND", "esp:GND.1", "black", []],
+    ["tc_egt1:SCK", "esp:12", "green", []],
+    ["tc_egt1:SO", "esp:13", "blue", []],
+    ["tc_egt1:CS", "esp:16", "orange", []],
+    ["tc_egt1:VCC", "esp:3V3.1", "red", []],
+    ["tc_egt1:GND", "esp:GND.1", "black", []]
   ],
   "dependencies": {},
   "serialMonitor": {

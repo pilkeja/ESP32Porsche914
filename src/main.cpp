@@ -14,6 +14,9 @@
 //   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries
 //   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
 //   console       - serial commands: installed sensors and calibration (NVS)
+//
+// SPI: the thermocouples share one bus through SpiBus (src/spi_bus.*), which
+// holds a mutex; only the sensor task uses it today.
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -31,8 +34,10 @@
 #include "sensors/analog_sensor.h"
 #include "sensors/node_health_sensor.h"
 #include "sensors/rpm_sensor.h"
+#include "sensors/thermocouple_sensor.h"
 #include "settings.h"
 #include "signal_store.h"
+#include "spi_bus.h"
 
 namespace {
 
@@ -56,6 +61,16 @@ AnalogSensor g_batt(AnalogChannel::kBattery);
 AnalogSensor* const g_analog[] = {&g_supply, &g_tps, &g_map, &g_oil, &g_fuel, &g_afr, &g_batt};
 static_assert(sizeof(g_analog) / sizeof(g_analog[0]) == kAnalogChannelCount,
               "One AnalogSensor per analog channel");
+
+// Thermocouples: one MAX31855K each on the SPI2 thermocouple bus, in the
+// order of src/thermo_channels.cpp.
+SpiBus g_thermo_bus(FSPI, "thermo");
+ThermocoupleSensor g_cht1(ThermoChannel::kCht1, g_thermo_bus);
+ThermocoupleSensor g_cht2(ThermoChannel::kCht2, g_thermo_bus);
+ThermocoupleSensor g_egt1(ThermoChannel::kEgt1, g_thermo_bus);
+ThermocoupleSensor* const g_thermo[] = {&g_cht1, &g_cht2, &g_egt1};
+static_assert(sizeof(g_thermo) / sizeof(g_thermo[0]) == kThermoChannelCount,
+              "One ThermocoupleSensor per thermocouple channel");
 
 // Board check result, written once in setup() before the tasks start.
 bool g_blocked = false;
@@ -164,7 +179,7 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - RPM, analog sensors / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - RPM, analog sensors, thermocouples / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
@@ -215,6 +230,16 @@ void setup() {
   } else {
     g_registry.add(&g_rpm);
     for (AnalogSensor* a : g_analog) g_registry.add(a);
+    // MISO pulled up: a missing MAX31855 then reads 0xFFFFFFFF (no response)
+    // instead of a believable 0 C.
+    const bool spi_ok = g_thermo_bus.begin(pins::kThermoSck, pins::kThermoMiso, pins::kThermoMosi,
+                                           true);
+    Serial.printf("Thermocouples: SPI2 %s (SCK=GPIO%u MISO=GPIO%u MOSI=GPIO%u, %lu Hz), "
+                  "CS CHT1=GPIO%u CHT2=GPIO%u EGT1=GPIO%u\r\n",
+                  spi_ok ? "started" : "FAILED", pins::kThermoSck, pins::kThermoMiso,
+                  pins::kThermoMosi, static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1,
+                  pins::kCsCht2, pins::kCsEgt1);
+    for (ThermocoupleSensor* t : g_thermo) g_registry.add(t);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -237,7 +262,7 @@ void setup() {
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
-  console::begin(g_analog, kAnalogChannelCount);
+  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount);
   startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 

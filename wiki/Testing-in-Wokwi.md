@@ -42,16 +42,17 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 At start-up, a short banner like:
 
 ```
-=== P914 Telemetry Node A - RPM, analog sensors / CAN Loopback ===
-Protocol version 3, node 1
+=== P914 Telemetry Node A - RPM, analog sensors, thermocouples / CAN Loopback ===
+Protocol version 4, node 1
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
-Sensors: 9/9 initialized
+Thermocouples: SPI2 started (...)
+Sensors: 12/12 initialized
 ```
 
 Then, once a second, one summary line per message received, for example:
 
 ```
-[RX] 0x100 x50 ENGINE ... rpm=3000(OK) ...
+[RX] 0x100 x50 ENGINE ... rpm=3000(ok) ...
 [RX] 0x101 x10 RPM_DETAIL ...
 ```
 
@@ -66,5 +67,17 @@ Stop the simulator, click the clock generator in the diagram and change its freq
 The diagram has one slider per analog sensor, to the right of the board: from top to bottom **5 V supply, throttle (TPS), MAP, oil pressure, fuel pressure, air/fuel ratio, battery**. Hover over a slider to see its name. All sensors start switched off, so first switch them on: click in the serial monitor, type `install all on` and press Enter. This is saved, so you only do it once per simulator (it survives restarts). Type `sensors` at any time to see every channel at once.
 
 The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). The simulator's analog readings are not perfectly exact, so expect a few percent either way. Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
+
+## 8. Try the thermocouples
+
+Wokwi has no thermocouple chip, so the project brings its own pretend MAX31855: the three small chips to the left of the board, from top to bottom **CHT1, CHT2, EGT1**. They start at 185 C, 195 C and 650 C.
+
+1. Switch them on (skip if you already typed `install all on`): type `install cht1 on`, `install cht2 on`, `install egt1 on`.
+2. Watch the `[RX] 0x103 x5 TEMPS cht1_c=185(ok) cht2_c=195(ok) egt1_c=650(ok)` line, or type `sensors`.
+3. Click a chip while the simulation runs to get its sliders: **Probe temperature**, **Chip temperature** and **Fault** (0 none, 1 probe open, 2 shorted to ground, 3 shorted to the supply, 4 no answer).
+4. Set a Fault and, within about a second, that channel reads `--(fault)` in the 0x103 line, and `sensors` names the fault (`chip=open`, `short-gnd`, `short-vcc`, `no-response`). Set it back to 0 and the temperature returns at once.
+5. Push CHT1 above 350 C, or a chip's own temperature above 125 C: that is a fault too (the CHT value is still shown).
+
+Every fourth second a `THERMO_DIAG` line shows one thermocouple's details. The pretend chip is perfect, so it can't show real-world problems like ignition noise or a slightly inaccurate probe: those get checked on the real board.
 
 ## Things that are normal in Wokwi

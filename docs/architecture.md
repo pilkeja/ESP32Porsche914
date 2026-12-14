@@ -40,7 +40,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 - RPM: coil negative or PerTronix output, then optocoupler (6N137 needs a 5 V supply; its open-collector output pulls up to 3.3 V) and a Schmitt trigger, giving a clean 3.3 V edge.
 - Analog 0-5 V senders: divider about 10k/11k so 0-5.5 V maps to about 0-2.9 V, inside the S3 ADC range at 12 dB attenuation (confirm in the S3 datasheet). This leaves room to detect a sender stuck at its rail. Add a Schottky clamp to 3.3 V and an RC anti-alias filter.
 - Ratiometric senders (MAP, TPS, pressures) are corrected using the measured 5 V sensor supply.
-- Thermocouples: ungrounded Type-K probes, MAX31855 or MAX31856, ferrites on the leads.
+- Thermocouples: ungrounded Type-K probes on MAX31855K converters (3.3 V, one per probe), ferrites on the leads, a 10 nF capacitor across T+/T- at the chip as the data sheet suggests, Type-K extension wire all the way to the chip (any copper joint adds error), and a 10k pull-up on the shared MISO line (the firmware also turns on the pin's internal pull-up). Grounded or exposed-junction probes defeat the short-to-GND and short-to-VCC detection.
 - CAN: SN65HVD230 or isolated CA-IS3050G; split termination (60 ohm + 4.7 nF + 60 ohm) at the two bus ends.
 
 ## Node A firmware
@@ -49,7 +49,7 @@ Sensors never touch CAN. They write signals; a frame table decides what goes on 
 
 ### Data flow
 
-1. **Sensor drivers** (`src/sensors/`) implement `ISensor`: `name()`, `init()`, `pollIntervalMs()`, `sample(now_us, SignalStore&)`, `faults()`. ISRs and bus access stay inside the driver.
+1. **Sensor drivers** (`src/sensors/`) implement `ISensor`: `name()`, `init()`, `pollIntervalMs()`, `sample(now_us, SignalStore&)`, `faults()`. ISRs and bus access stay inside the driver; SPI goes through the `SpiBus` wrapper (`src/spi_bus.*`).
 2. **SignalStore** (`src/signal_store.*`): one slot per `SignalId` holding value, state and timestamp. A slot not written within its max age reads as stale; a slot with no sensor reads as not fitted.
 3. **Frame table** (`src/frame_table.*`): a constant list of {CAN ID, period, pack function}. The scheduler packs due frames from the store and adds the sequence byte.
 4. **Frame sink fan-out:** every frame goes to `can_bus` and to the logger queue. `canRxTask` pushes received frames to the logger too, with a direction flag.
@@ -81,8 +81,8 @@ Every task subscribes to the task watchdog and feeds it once per loop. Producers
 | 8 | TPS | ADC1 |
 | 9 | Battery voltage | ADC1, divider |
 | 10 | 5 V sensor supply monitor | ADC1, ratiometric correction |
-| 11 / 12 / 13 | SPI2 MOSI / SCK / MISO | Thermocouple bus |
-| 14 / 15 / 16 | CS CHT1 / CHT2 / EGT1 | MAX31855 or MAX31856 |
+| 11 / 12 / 13 | SPI2 MOSI / SCK / MISO | Thermocouple bus (MISO pulled up; MOSI unused by the MAX31855) |
+| 14 / 15 / 16 | CS CHT1 / CHT2 / EGT1 | MAX31855K, one per probe |
 | 17 / 18 | I2C SDA / SCL | ADS1115 (fuel level, oil temp, 2 spare), future baro or IMU |
 | 21 | RPM input | Digital only |
 | 39 / 40 / 41 / 42 | SPI3 SCK / MOSI / MISO / CS | SD card on its own bus |
@@ -114,16 +114,40 @@ Each sample averages 4 ADC readings (11 dB attenuation, calibrated mV), takes of
 
 A fault resets the filter, so a recovered sender reads its true value at once.
 
+### Thermocouples
+
+CHT1, CHT2 and EGT1 each use a Type-K probe on its own MAX31855K, all on the thermocouple SPI bus (SPI2: SCK 12, MISO 13, MOSI 11 kept for the bus; chip selects 14, 15, 16). One `ThermocoupleSensor` class (`src/sensors/thermocouple_sensor.*`) runs per row of `src/thermo_channels.cpp`; limits are `cfg::kChtSensor` / `cfg::kEgtSensor`; the maths is pure code in `lib/p914_thermo`. The bus is used only through `SpiBus` (`src/spi_bus.*`), which holds a mutex with a 5 ms timeout. The SD card will get its own `SpiBus` on SPI3 (GPIO 39-42), so a slow card write never delays a temperature read.
+
+Why the MAX31855K and not the MAX31856: it is read-only (one 32-bit read, nothing to configure, nothing to get wrong at boot), it reports open probe, short to GND and short to VCC as separate bits, and Type K is all we use. The MAX31856 would add other probe types and better filtering we do not need. MOSI stays assigned so a MAX31856 could still be fitted later with a driver change.
+
+| Channel | CS GPIO | Plausible range | Rate | Frame |
+|---|---|---|---|---|
+| CHT1 | 14 | -40 to 350 C | 5 Hz | 0x103 |
+| CHT2 | 15 | -40 to 350 C | 5 Hz | 0x103 |
+| EGT1 | 16 | -40 to 1100 C | 5 Hz | 0x103 |
+
+Each sample (5 Hz, because a read aborts the chip's 100 ms conversion) reads the 32-bit word, then:
+
+- reserved bits set or a fault flag that disagrees with its fault bits (for example 0xFFFFFFFF, which a missing chip gives on the pulled-up MISO), or the bus busy for 5 ms: no response (comm error); an all-zero word for 5 s in a row (MISO stuck low) counts too;
+- probe open: open circuit; probe shorted to GND or to VCC: short circuit;
+- chip temperature outside -40 to 125 C: out of range (its cold-junction compensation is no longer trusted);
+- calibrated value (x scale + offset, NVS; scale 0.8-1.2, offset at most 50 C) outside the plausible range: out of range, value still sent;
+- otherwise OK, smoothed (EMA).
+
+A bad read is reported only after 3 in a row (0.6 s); until then the last good value stays, so a single ignition spike never shows on the dash. Probe faults go on the bus as 0x7FFF with state fault, never as a temperature. Every bad read is counted, and the 0x1F0 thermocouple records carry the chip fault, the chip temperature and that count. A fault resets the filter, so a recovered probe reads its true value at once.
+
+In Wokwi each chip is a custom chip model (`wokwi/chips/max31855.chip.*`, Wokwi has no MAX31855 part) with sliders for probe temperature, chip temperature and fault. Only the real board can check: the MAX31855's real timing on our SPI settings, accuracy against a reference thermometer (and the linearity error of the chip at EGT temperatures, which `cal` can trim), noise from the ignition on the probe leads (watch `bad_reads`), and whether the real chip detects shorts with our probes and wiring.
+
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog channel. A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
+- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog and thermocouple channel (settings version 2; a version 1 blob from before the thermocouples is migrated, keeping its installed flags and analog calibration). A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_dash` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_dash` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -164,6 +188,7 @@ Not covered yet: real-bus timing and EMI can only be judged in the car, through 
 | RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
 | Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks run once the battery / 5 V channels are installed |
 | Analog senders: one `AnalogSensor` class for oil and fuel pressure, MAP, TPS, wideband AFR, battery and the 5 V supply; maths in `lib/p914_analog` with native tests; NVS settings (installed flags, calibration); serial console; 0x102, 0x104 and the 0x1F0 sensor setup record (protocol 3); one Wokwi slider per channel | Done (analog sensors change) |
-| SD logger, ADS1115, thermocouples, CAN "set sensor installed" command (with Node B) | Later, one per change |
+| Thermocouples: one `ThermocoupleSensor` class for CHT1, CHT2 and EGT1 on MAX31855K, `SpiBus` wrapper, maths in `lib/p914_thermo` with native tests, 0x103 on the bus, 0x1F0 thermocouple records (protocol 4), installed switches and calibration (settings version 2), Wokwi custom chip model | Done (thermocouples change). Real-board checks listed under Thermocouples |
+| SD logger, ADS1115, CAN "set sensor installed" command (with Node B) | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |

@@ -4,10 +4,10 @@
 //   help                          list the commands
 //   sensors                       every channel: installed, pin, value, state
 //   install <name|all> on|off     switch a sensor channel on or off
-//   cal <name> <offset> <scale>   value = sender curve x scale + offset
+//   cal <name> <offset> <scale>   value = reading x scale + offset
 //   cal <name> reset              back to offset 0, scale 1
 //
-// Names: rpm, supply, tps, map, oil, fuel, afr, batt. Changes are saved to
+// Names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1. Changes are saved to
 // NVS at once (src/settings.*) and survive a reboot. The dash Sensors screen
 // will send the same "installed" change over CAN later.
 //
@@ -18,12 +18,14 @@
 #include <stddef.h>
 
 class AnalogSensor;
+class ThermocoupleSensor;
 
 namespace console {
 
-// `sensors` (not owned) are listed by the `sensors` command. Call before
+// The sensors (not owned) are listed by the `sensors` command. Call before
 // starting the task.
-void begin(AnalogSensor* const* sensors, size_t count);
+void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
+           size_t thermo_count);
 
 // FreeRTOS task body.
 void task(void*);
