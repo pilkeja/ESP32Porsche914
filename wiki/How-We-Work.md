@@ -8,6 +8,7 @@ Each pull request (PR) adds one sensor or one feature. Every PR:
 2. Belongs to a **milestone** from the [[Roadmap]].
 3. Updates the **wiki pages** it affects, in the same PR.
 4. Includes step-by-step test instructions for Wokwi and what output to expect.
+5. Passes the **automatic checks** (green tick on the PR) before it is merged. See [[How Checks Work|How-Checks-Work]].
 
 ## Labels
 

@@ -39,6 +39,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 ## Verification
 - `pio run` must build with no warnings from our code; `pio test -e native` must pass.
 - If PlatformIO can't run in your environment, say so. Never claim it builds.
+- CI (`.github/workflows/ci.yml`) builds every board env, runs `pio test -e native` and checks `docs/p914.dbc` with `tools/check_dbc.py` on each PR. A PR merges only when it is green. Add every new board env to the CI matrix.
 - `diagram.json` must simulate every new input (`wokwi-clock-generator` for pulses, `wokwi-potentiometer` for analog). Keep the CAN TX->RX jumper while `kCanSelfTestLoopback` is true.
 
 ## Hardware gate

@@ -2,6 +2,8 @@
 
 Every change is tried in the Wokwi simulator before it's merged. Here's how to do it on Windows with VS Code and PlatformIO. You only do part 1 once.
 
+Before you start, check the PR page on GitHub: the green tick means GitHub has already built the firmware and run the PC tests for you ([[How Checks Work|How-Checks-Work]]). If it's red, wait for the fix before testing.
+
 ## 1. One-time setup
 
 1. Install **VS Code**, then the **PlatformIO IDE** and **Wokwi Simulator** extensions (Extensions icon on the left, search by name, click Install).
