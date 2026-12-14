@@ -21,6 +21,7 @@
 #include "pins.h"
 #include "sensor_registry.h"
 #include "sensors/node_health_sensor.h"
+#include "sensors/rpm_sensor.h"
 #include "signal_store.h"
 
 namespace {
@@ -31,6 +32,7 @@ SensorRegistry g_registry;
 SignalStore g_store;
 FrameScheduler g_scheduler;
 BootInfo g_boot;
+RpmSensor g_rpm;
 
 // Frame sink fan-out: CAN now, the SD logger queue later.
 bool emitFrame(const p914::CanFrame& frame) { return can_bus::transmit(frame); }
@@ -130,7 +132,7 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - Foundation / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - RPM / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
@@ -151,11 +153,15 @@ void setup() {
   // Built once here because it needs the boot info; lives for the whole run.
   static NodeHealthSensor health(g_registry, g_boot.reset_reason, g_boot.boot_count);
   g_registry.add(&health);
+  g_registry.add(&g_rpm);
 
   const int64_t now_us = esp_timer_get_time();
   const size_t ready = g_registry.initAll(now_us);
   Serial.printf("Sensors: %u/%u initialized\r\n", static_cast<unsigned>(ready),
                 static_cast<unsigned>(g_registry.count()));
+  Serial.printf("RPM: GPIO%u, %.1f pulses/rev, stopped after %lu ms without a pulse\r\n",
+                pins::kRpmIn, static_cast<double>(cfg::kRpmPulsesPerRev),
+                static_cast<unsigned long>(cfg::kRpmZeroTimeoutMs));
   g_scheduler.begin(now_us);
   Serial.printf("Frame table: %u frames\r\n", static_cast<unsigned>(frame_table::frameCount()));
 
