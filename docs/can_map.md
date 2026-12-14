@@ -1,0 +1,48 @@
+# P914 CAN message map
+
+Protocol version 1. This file, `docs/p914.dbc` and `lib/p914_can` change together in one commit.
+
+## Rules
+
+- 500 kbit/s, 11-bit standard IDs, DLC 8, little-endian.
+- Lower ID = higher priority: 0x0xx system, 0x1xx engine, 0x2xx chassis, 0x3xx GPS, 0x6xx commands, 0x7xx heartbeats.
+- One sender per ID. Commands use 0x600 + sender node; replies use 0x680 + sender node.
+- Status byte: 2 bits per signal, in signal order from bit 0: 0 = OK, 1 = stale or not ready, 2 = fault, 3 = not fitted. Detailed fault codes go in the sender's diagnostics frame.
+- Not-available values: 0xFFFF (u16), 0x7FFF (i16), 0x7FFFFFFF (i32). Never 0.
+- Every periodic frame carries a u8 sequence that wraps, unless noted.
+- Receivers mark a signal stale after 3 missed periods.
+- Every heartbeat carries the protocol version. Bump it whenever a layout changes.
+- Nothing received over CAN may cut ignition or fuel. Safety actions are local decisions on the node that owns the relay.
+
+## Nodes
+
+| Node | ID | Sends |
+|---|---|---|
+| A: Engine bay | 1 | 0x100-0x1FF, 0x681, heartbeat 0x701 |
+| B: Dash | 2 | 0x602, 0x682, heartbeat 0x702 |
+| C: Cellular / GPS | 3 | 0x050, 0x300-0x3FF, 0x603, 0x683, heartbeat 0x703 |
+| D: Chassis (future) | 4 | 0x200-0x2FF, 0x604, 0x684, heartbeat 0x704 |
+
+## Frames
+
+| ID | Sender | Rate | Payload (bytes 0-7) |
+|---|---|---|---|
+| 0x050 | C | 1 Hz | [u32 unix_s][u16 ms][u8 time_source: 0 none, 1 GPS, 2 RTC][u8 seq] |
+| 0x100 | A | 50 Hz | [u16 rpm][u16 tps_x10 %][u16 map_kpa_x10][u8 status: rpm, tps, map][u8 seq] |
+| 0x101 | A | 10 Hz | [u16 rpm_raw unfiltered][u16 period_us/10][u8 rpm_bits: bit0 engine stopped, bit1 glitch seen][u8 glitches in window][u8 rsv][u8 seq] |
+| 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
+| 0x103 | A | 5 Hz | [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq] |
+| 0x104 | A | 2 Hz | [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq] |
+| 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one sensor per frame; index 0xFF = node health (free heap, free PSRAM, logger state) |
+| 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
+| 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
+| 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
+| 0x600 + node | B, C, D | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]: peak reset, shift RPM, config values |
+| 0x680 + node | A, B, C, D | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
+| 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
+
+Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
+
+## Migration note
+
+The current firmware still sends the pre-v1 heartbeat on 0x701 ([u32 uptime_s][u16 free_heap_kib][u16 free_psram_kib]). The foundation change moves it to the common layout above and moves heap/PSRAM to 0x1F0 index 0xFF.

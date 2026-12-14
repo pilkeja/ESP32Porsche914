@@ -1,9 +1,44 @@
-# Project Rules
-- Target **PlatformIO `espressif32 @ 9.0.0` = Arduino-ESP32 4.0.0 on ESP-IDF 6.1**. Keep the platform version pinned in `platformio.ini`; bump it only on purpose and re-test CAN afterwards.
-- Use only current, non-deprecated APIs for that version. Never suppress or silence compiler or deprecation warnings to make code build.
-- CAN: use the ESP-IDF node driver (`esp_twai.h` / `esp_twai_onchip.h`), never the legacy `driver/twai.h`.
-- CAN bus-off recovery must use backoff between attempts and a retry cap, never immediate unlimited recovery.
-- Query **Context7** for current library documentation before writing code that uses external libraries.
-- Use non-blocking FreeRTOS tasks (`vTaskDelayUntil`, `esp_timer_get_time`)—never `delay()` in tasks.
-- Centralize all pin assignments in `src/pins.h` and shared types/structs in `src/sensor_types.h`.
-- Keep changes modular and output only new/modified files plus any `diagram.json` updates.
+# P914 Telemetry - Node A firmware rules
+
+Read docs/architecture.md and docs/can_map.md before changing code. They are the design; this file is the rules. Some parts named here (`lib/p914_can`, SignalStore, frame table, `docs/p914.dbc`) arrive with the foundation change; see "Implementation status" in docs/architecture.md.
+
+## Toolchain
+- Target PlatformIO `espressif32 @ 9.0.0` = Arduino-ESP32 4.0.0 on ESP-IDF 6.1, C++17. Keep it pinned in `platformio.ini`; bump only on purpose and re-test CAN afterwards.
+- Use only current, non-deprecated APIs for that version. Never suppress or silence compiler or deprecation warnings.
+- Query **Context7** for current docs before writing code that uses a library API.
+- CAN: ESP-IDF node driver (`esp_twai.h` / `esp_twai_onchip.h`) only. Never `driver/twai.h` or `twai_message_t`.
+
+## Structure
+- `src/pins.h`: every GPIO, each with a `static_assert` against the reserved list. No pin numbers anywhere else.
+- `src/config.h`: tunables in `namespace cfg` as `constexpr kCamelCase`. No `#define` constants.
+- `src/sensor_types.h`: shared types, fault flags, `ISensor`.
+- `lib/p914_can/`: CAN IDs, layouts, pack/decode, shared by all nodes. No Arduino or IDF headers; must build on native.
+- Sensors never touch CAN. They write to the SignalStore; `src/frame_table.*` packs frames.
+
+## Reserved GPIOs (ESP32-S3 N16R8)
+0, 3, 45, 46 strapping; 19, 20 USB; 26-32 flash; 33-37 Octal PSRAM; 43, 44 UART0 console. Avoid 38 and 48 (on-board RGB LED).
+
+## Runtime
+- No `delay()` in tasks. Periodic tasks use `vTaskDelayUntil`; timing uses `esp_timer_get_time()`.
+- ISRs: `ARDUINO_ISR_ATTR`; capture timestamps and counts only; no Serial, logging, malloc or float. Share with tasks through a `portMUX_TYPE` spinlock (`portENTER_CRITICAL_ISR` in the ISR). No `std::atomic` for 64-bit values.
+- No heap allocation after `setup()`, except buffers allocated once at boot.
+- Every task subscribes to the task watchdog and feeds it each cycle.
+- SPI and I2C are used only through their bus wrapper, which holds a mutex.
+- CAN bus-off recovery uses backoff between attempts and a retry cap, never immediate unlimited recovery.
+- Producers never block on the logger: drop and count when its queue is full.
+- Serial output is rate-limited: nothing prints per frame faster than 1 Hz.
+
+## CAN protocol
+- 500 kbit/s, 11-bit IDs, DLC 8, little-endian. One sender per ID.
+- Periodic frames carry a status byte (2 bits per signal: 0 OK, 1 stale, 2 fault, 3 not fitted) and a u8 sequence.
+- Missing values use 0xFFFF (u16), 0x7FFF (i16) or 0x7FFFFFFF (i32), never 0.
+- Change `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in the same commit; bump `kProtocolVersion` when a layout changes.
+- Nothing received over CAN may cut ignition or fuel.
+
+## Verification
+- `pio run` must build with no warnings from our code; `pio test -e native` must pass.
+- If PlatformIO can't run in your environment, say so. Never claim it builds.
+- `diagram.json` must simulate every new input (`wokwi-clock-generator` for pulses, `wokwi-potentiometer` for analog). Keep the CAN TX->RX jumper while `kCanSelfTestLoopback` is true.
+
+## Changes
+- One sensor or feature per change. Output only new or modified files plus `diagram.json` updates.
