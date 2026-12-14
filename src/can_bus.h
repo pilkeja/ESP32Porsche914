@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#include "sensor_types.h"
+#include <p914_can.h>
 
 namespace can_bus {
 
@@ -38,10 +38,10 @@ struct Counters {
 bool begin();
 
 // Queue a frame for transmission (waits at most cfg::kCanTxTimeoutMs).
-bool transmit(const CanFrame& frame);
+bool transmit(const p914::CanFrame& frame);
 
 // Wait up to `timeout_ms` for a received frame.
-bool receive(CanFrame& out, uint32_t timeout_ms);
+bool receive(p914::CanFrame& out, uint32_t timeout_ms);
 
 // Log state changes and run the bus-off recovery policy.
 // Call periodically from one health task.

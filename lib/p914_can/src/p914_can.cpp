@@ -1,0 +1,162 @@
+#include "p914_can.h"
+
+#include <cmath>
+
+namespace p914 {
+namespace {
+
+void startFrame(uint16_t id, CanFrame& out) {
+  out = CanFrame{};
+  out.id = id;
+  out.dlc = kFrameDlc;
+}
+
+bool matches(const CanFrame& f, uint16_t id) {
+  return f.id == id && f.dlc == kFrameDlc && !f.extended && !f.rtr;
+}
+
+}  // namespace
+
+const char* stateName(SignalState s) {
+  switch (s) {
+    case SignalState::kOk: return "ok";
+    case SignalState::kStale: return "stale";
+    case SignalState::kFault: return "fault";
+    case SignalState::kNotFitted: return "n/f";
+  }
+  return "?";
+}
+
+uint16_t encodeU16(float value, float scale) {
+  const float scaled = value * scale;
+  if (!std::isfinite(scaled)) return kNaU16;
+  if (scaled <= 0.0f) return 0;
+  constexpr float kMax = static_cast<float>(kNaU16 - 1);
+  if (scaled >= kMax) return static_cast<uint16_t>(kNaU16 - 1);
+  return static_cast<uint16_t>(std::lround(scaled));
+}
+
+int16_t encodeI16(float value, float scale) {
+  const float scaled = value * scale;
+  if (!std::isfinite(scaled)) return kNaI16;
+  constexpr float kMin = -32768.0f;
+  constexpr float kMax = static_cast<float>(kNaI16 - 1);
+  if (scaled <= kMin) return static_cast<int16_t>(-32768);
+  if (scaled >= kMax) return static_cast<int16_t>(kNaI16 - 1);
+  return static_cast<int16_t>(std::lround(scaled));
+}
+
+// ---------------------------------------------------------------------------
+// 0x100
+// ---------------------------------------------------------------------------
+void packEngineFast(const EngineFast& in, CanFrame& out) {
+  startFrame(kIdEngineFast, out);
+  putU16(&out.data[0], in.rpm);
+  putU16(&out.data[2], in.tps_x10);
+  putU16(&out.data[4], in.map_kpa_x10);
+  out.data[6] = statusByte(in.rpm_state, in.tps_state, in.map_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeEngineFast(const CanFrame& in, EngineFast& out) {
+  if (!matches(in, kIdEngineFast)) return false;
+  out.rpm = getU16(&in.data[0]);
+  out.tps_x10 = getU16(&in.data[2]);
+  out.map_kpa_x10 = getU16(&in.data[4]);
+  out.rpm_state = statusAt(in.data[6], 0);
+  out.tps_state = statusAt(in.data[6], 1);
+  out.map_state = statusAt(in.data[6], 2);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x101
+// ---------------------------------------------------------------------------
+void packRpmDetail(const RpmDetail& in, CanFrame& out) {
+  startFrame(kIdRpmDetail, out);
+  putU16(&out.data[0], in.rpm_raw);
+  putU16(&out.data[2], in.period_us_div10);
+  out.data[4] = in.bits;
+  out.data[5] = in.glitches;
+  out.data[6] = 0;  // reserved
+  out.data[7] = in.seq;
+}
+
+bool decodeRpmDetail(const CanFrame& in, RpmDetail& out) {
+  if (!matches(in, kIdRpmDetail)) return false;
+  out.rpm_raw = getU16(&in.data[0]);
+  out.period_us_div10 = getU16(&in.data[2]);
+  out.bits = in.data[4];
+  out.glitches = in.data[5];
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x1F0
+// ---------------------------------------------------------------------------
+void packDiag(const Diag& in, CanFrame& out) {
+  startFrame(kIdNodeADiag, out);
+  out.data[0] = in.index;
+  out.data[1] = in.fault_flags;
+  putU16(&out.data[2], in.raw);
+  putU32(&out.data[4], in.detail);
+}
+
+bool decodeDiag(const CanFrame& in, Diag& out) {
+  if (!matches(in, kIdNodeADiag)) return false;
+  out.index = in.data[0];
+  out.fault_flags = in.data[1];
+  out.raw = getU16(&in.data[2]);
+  out.detail = getU32(&in.data[4]);
+  return true;
+}
+
+void packNodeHealth(const NodeHealth& in, CanFrame& out) {
+  Diag d;
+  d.index = kDiagIndexNodeHealth;
+  d.fault_flags = in.fault_flags;
+  d.raw = in.free_heap_kib;
+  // detail bytes: [u16 free_psram_kib][u8 logger_state][u8 rsv = 0]
+  d.detail = static_cast<uint32_t>(in.free_psram_kib) |
+             (static_cast<uint32_t>(static_cast<uint8_t>(in.logger_state)) << 16);
+  packDiag(d, out);
+}
+
+bool decodeNodeHealth(const CanFrame& in, NodeHealth& out) {
+  Diag d;
+  if (!decodeDiag(in, d) || d.index != kDiagIndexNodeHealth) return false;
+  out.fault_flags = d.fault_flags;
+  out.free_heap_kib = d.raw;
+  out.free_psram_kib = static_cast<uint16_t>(d.detail & 0xFFFFu);
+  out.logger_state = static_cast<LoggerState>((d.detail >> 16) & 0xFFu);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x700 + node
+// ---------------------------------------------------------------------------
+void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out) {
+  startFrame(heartbeatId(node), out);
+  putU32(&out.data[0], in.uptime_s);
+  out.data[4] = static_cast<uint8_t>(in.node_state);
+  out.data[5] = in.reset_reason;
+  out.data[6] = in.protocol_version;
+  out.data[7] = in.node_specific;
+}
+
+bool decodeHeartbeat(const CanFrame& in, uint8_t& node, Heartbeat& out) {
+  if (in.id <= kIdHeartbeatBase || in.id > heartbeatId(kNodeMax)) return false;
+  const uint8_t n = static_cast<uint8_t>(in.id - kIdHeartbeatBase);
+  if (!matches(in, heartbeatId(n))) return false;
+  node = n;
+  out.uptime_s = getU32(&in.data[0]);
+  out.node_state = static_cast<NodeState>(in.data[4]);
+  out.reset_reason = in.data[5];
+  out.protocol_version = in.data[6];
+  out.node_specific = in.data[7];
+  return true;
+}
+
+}  // namespace p914

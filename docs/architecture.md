@@ -106,7 +106,6 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 | Part | Status |
 |---|---|
 | esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
-| Sensor registry, heartbeat | Done, pre-v1 interface (sensors pack their own frames) |
-| `lib/p914_can`, SignalStore, frame table, common heartbeat, watchdog, native tests, `docs/p914.dbc` | Next: foundation change (Prompt 2a) |
-| RPM sensor | After the foundation (Prompt 2b) |
+| `lib/p914_can`, SignalStore, sensor registry (v1 interface), frame table, common heartbeat, 0x1F0 node health, task watchdog, boot counter, native tests, `docs/p914.dbc` | Done (foundation change, Prompt 2a) |
+| RPM sensor | Next (Prompt 2b) |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |

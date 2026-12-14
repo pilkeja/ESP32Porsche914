@@ -17,6 +17,9 @@
 #include "pins.h"
 
 namespace can_bus {
+
+using p914::CanFrame;
+
 namespace {
 
 const char* TAG = "can_bus";

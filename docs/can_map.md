@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 1. This file, `docs/p914.dbc` and `lib/p914_can` change together in one commit.
+Protocol version 1. This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -43,6 +43,12 @@ Protocol version 1. This file, `docs/p914.dbc` and `lib/p914_can` change togethe
 
 Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
 
-## Migration note
+## Field details
 
-The current firmware still sends the pre-v1 heartbeat on 0x701 ([u32 uptime_s][u16 free_heap_kib][u16 free_psram_kib]). The foundation change moves it to the common layout above and moves heap/PSRAM to 0x1F0 index 0xFF.
+- **Heartbeat `node_state`:** 0 booting, 1 running, 2 degraded (running, but a sensor or service failed), 3 fault.
+- **Heartbeat `reset_reason`:** the sender's own reset cause. ESP32 nodes send `esp_reset_reason_t` (0 unknown, 1 power-on, 3 software, 4 panic, 6 task watchdog, 9 brownout, ...). 0xFF = unknown.
+- **Heartbeat `node specific`:** Node A sends the low byte of its boot counter (kept in NVS).
+- **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
+- **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state: 0 off, 1 logging, 2 error, 0xFF not fitted][u8 rsv]. Until sensors report their own diagnostics, 0x1F0 carries only this record, once per second.
+- **0x101 `glitches`:** 0xFF = not available. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
+- Values whose state is fault are still sent (for diagnostics); stale and not-fitted values are sent as the not-available sentinel.

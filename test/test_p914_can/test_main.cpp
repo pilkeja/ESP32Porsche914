@@ -1,0 +1,312 @@
+// Native unit tests for lib/p914_can: pack/decode round trips, byte order,
+// status packing and not-available values.
+//
+// Run with: pio test -e native
+#include <math.h>
+#include <unity.h>
+
+#include <p914_can.h>
+
+using p914::CanFrame;
+using p914::SignalState;
+
+void setUp() {}
+void tearDown() {}
+
+// ---------------------------------------------------------------------------
+// Byte helpers
+// ---------------------------------------------------------------------------
+void test_little_endian_u16_u32() {
+  uint8_t b[4] = {};
+  p914::putU16(b, 0x1234);
+  TEST_ASSERT_EQUAL_HEX8(0x34, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x12, b[1]);
+  TEST_ASSERT_EQUAL_HEX16(0x1234, p914::getU16(b));
+
+  p914::putU32(b, 0xA1B2C3D4u);
+  TEST_ASSERT_EQUAL_HEX8(0xD4, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xC3, b[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xB2, b[2]);
+  TEST_ASSERT_EQUAL_HEX8(0xA1, b[3]);
+  TEST_ASSERT_EQUAL_HEX32(0xA1B2C3D4u, p914::getU32(b));
+}
+
+void test_signed_round_trip() {
+  uint8_t b[4] = {};
+  p914::putI16(b, -1234);
+  TEST_ASSERT_EQUAL_INT16(-1234, p914::getI16(b));
+  p914::putI32(b, -123456789);
+  TEST_ASSERT_EQUAL_INT32(-123456789, p914::getI32(b));
+  p914::putI16(b, p914::kNaI16);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, b[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, b[1]);
+}
+
+// ---------------------------------------------------------------------------
+// Status byte
+// ---------------------------------------------------------------------------
+void test_status_byte_layout() {
+  // rpm OK, tps stale, map fault, 4th unused -> not fitted
+  const uint8_t s = p914::statusByte(SignalState::kOk, SignalState::kStale, SignalState::kFault);
+  TEST_ASSERT_EQUAL_HEX8(0b11100100, s);
+  TEST_ASSERT_EQUAL(SignalState::kOk, p914::statusAt(s, 0));
+  TEST_ASSERT_EQUAL(SignalState::kStale, p914::statusAt(s, 1));
+  TEST_ASSERT_EQUAL(SignalState::kFault, p914::statusAt(s, 2));
+  TEST_ASSERT_EQUAL(SignalState::kNotFitted, p914::statusAt(s, 3));
+}
+
+void test_status_byte_all_ok_is_zero() {
+  TEST_ASSERT_EQUAL_HEX8(0x00, p914::statusByte(SignalState::kOk, SignalState::kOk,
+                                                SignalState::kOk, SignalState::kOk));
+  TEST_ASSERT_EQUAL_HEX8(0xFF, p914::statusByte(SignalState::kNotFitted));
+}
+
+// ---------------------------------------------------------------------------
+// Scaling and not-available values
+// ---------------------------------------------------------------------------
+void test_encode_u16_scaling_and_saturation() {
+  TEST_ASSERT_EQUAL_UINT16(3000, p914::encodeU16(3000.0f, 1.0f));
+  TEST_ASSERT_EQUAL_UINT16(456, p914::encodeU16(45.64f, 10.0f));  // rounds
+  TEST_ASSERT_EQUAL_UINT16(0, p914::encodeU16(-5.0f, 1.0f));      // clamps at 0
+  // A real value never encodes as the sentinel.
+  TEST_ASSERT_EQUAL_UINT16(0xFFFE, p914::encodeU16(1.0e9f, 1.0f));
+  TEST_ASSERT_EQUAL_UINT16(0xFFFE, p914::encodeU16(65535.0f, 1.0f));
+}
+
+void test_encode_non_finite_is_not_available() {
+  TEST_ASSERT_EQUAL_UINT16(p914::kNaU16, p914::encodeU16(NAN, 1.0f));
+  TEST_ASSERT_EQUAL_UINT16(p914::kNaU16, p914::encodeU16(INFINITY, 1.0f));
+  TEST_ASSERT_EQUAL_INT16(p914::kNaI16, p914::encodeI16(NAN, 1.0f));
+}
+
+void test_encode_i16() {
+  TEST_ASSERT_EQUAL_INT16(-405, p914::encodeI16(-40.5f, 10.0f));
+  TEST_ASSERT_EQUAL_INT16(8500, p914::encodeI16(850.0f, 10.0f));
+  TEST_ASSERT_EQUAL_INT16(0x7FFE, p914::encodeI16(1.0e9f, 1.0f));
+  TEST_ASSERT_EQUAL_INT16(-32768, p914::encodeI16(-1.0e9f, 1.0f));
+}
+
+void test_sentinels() {
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, p914::kNaU16);
+  TEST_ASSERT_EQUAL_HEX16(0x7FFF, static_cast<uint16_t>(p914::kNaI16));
+  TEST_ASSERT_EQUAL_HEX32(0x7FFFFFFF, static_cast<uint32_t>(p914::kNaI32));
+}
+
+// ---------------------------------------------------------------------------
+// 0x100 engine fast
+// ---------------------------------------------------------------------------
+void test_engine_fast_round_trip() {
+  p914::EngineFast in;
+  in.rpm = 3000;
+  in.tps_x10 = 455;
+  in.map_kpa_x10 = 1013;
+  in.rpm_state = SignalState::kOk;
+  in.tps_state = SignalState::kStale;
+  in.map_state = SignalState::kFault;
+  in.seq = 200;
+
+  CanFrame f;
+  p914::packEngineFast(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x100, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_FALSE(f.extended);
+  TEST_ASSERT_FALSE(f.rtr);
+  // rpm 3000 = 0x0BB8, little-endian
+  TEST_ASSERT_EQUAL_HEX8(0xB8, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x0B, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(200, f.data[7]);
+
+  p914::EngineFast out;
+  TEST_ASSERT_TRUE(p914::decodeEngineFast(f, out));
+  TEST_ASSERT_EQUAL_UINT16(3000, out.rpm);
+  TEST_ASSERT_EQUAL_UINT16(455, out.tps_x10);
+  TEST_ASSERT_EQUAL_UINT16(1013, out.map_kpa_x10);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.rpm_state);
+  TEST_ASSERT_EQUAL(SignalState::kStale, out.tps_state);
+  TEST_ASSERT_EQUAL(SignalState::kFault, out.map_state);
+  TEST_ASSERT_EQUAL_UINT8(200, out.seq);
+}
+
+void test_engine_fast_defaults_are_not_fitted() {
+  CanFrame f;
+  p914::packEngineFast(p914::EngineFast{}, f);
+  for (int i = 0; i < 6; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+  // status: rpm, tps, map not fitted; unused 4th slot not fitted too
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);
+}
+
+void test_decode_rejects_wrong_frames() {
+  CanFrame f;
+  p914::packEngineFast(p914::EngineFast{}, f);
+  p914::EngineFast ef;
+  p914::RpmDetail rd;
+
+  TEST_ASSERT_FALSE(p914::decodeRpmDetail(f, rd));  // wrong ID
+
+  CanFrame bad = f;
+  bad.dlc = 7;
+  TEST_ASSERT_FALSE(p914::decodeEngineFast(bad, ef));
+  bad = f;
+  bad.extended = true;
+  TEST_ASSERT_FALSE(p914::decodeEngineFast(bad, ef));
+  bad = f;
+  bad.rtr = true;
+  TEST_ASSERT_FALSE(p914::decodeEngineFast(bad, ef));
+}
+
+// ---------------------------------------------------------------------------
+// 0x101 RPM detail
+// ---------------------------------------------------------------------------
+void test_rpm_detail_round_trip() {
+  p914::RpmDetail in;
+  in.rpm_raw = 3012;
+  in.period_us_div10 = 1000;  // 10 ms
+  in.bits = p914::rpm_bits::kGlitchSeen;
+  in.glitches = 3;
+  in.seq = 7;
+
+  CanFrame f;
+  p914::packRpmDetail(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x101, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[6]);  // reserved
+
+  p914::RpmDetail out;
+  TEST_ASSERT_TRUE(p914::decodeRpmDetail(f, out));
+  TEST_ASSERT_EQUAL_UINT16(3012, out.rpm_raw);
+  TEST_ASSERT_EQUAL_UINT16(1000, out.period_us_div10);
+  TEST_ASSERT_EQUAL_HEX8(p914::rpm_bits::kGlitchSeen, out.bits);
+  TEST_ASSERT_EQUAL_UINT8(3, out.glitches);
+  TEST_ASSERT_EQUAL_UINT8(7, out.seq);
+}
+
+// ---------------------------------------------------------------------------
+// 0x1F0 diagnostics / node health
+// ---------------------------------------------------------------------------
+void test_node_health_round_trip() {
+  p914::NodeHealth in;
+  in.fault_flags = p914::fault::kNotInitialized;
+  in.free_heap_kib = 250;
+  in.free_psram_kib = 8000;
+  in.logger_state = p914::LoggerState::kNotFitted;
+
+  CanFrame f;
+  p914::packNodeHealth(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x1F0, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);  // index
+  TEST_ASSERT_EQUAL_HEX8(p914::fault::kNotInitialized, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(250, f.data[2]);
+  TEST_ASSERT_EQUAL_HEX8(0, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0x40, f.data[4]);  // 8000 = 0x1F40
+  TEST_ASSERT_EQUAL_HEX8(0x1F, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // logger not fitted
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[7]);  // reserved
+
+  p914::NodeHealth out;
+  TEST_ASSERT_TRUE(p914::decodeNodeHealth(f, out));
+  TEST_ASSERT_EQUAL_HEX8(p914::fault::kNotInitialized, out.fault_flags);
+  TEST_ASSERT_EQUAL_UINT16(250, out.free_heap_kib);
+  TEST_ASSERT_EQUAL_UINT16(8000, out.free_psram_kib);
+  TEST_ASSERT_EQUAL(p914::LoggerState::kNotFitted, out.logger_state);
+}
+
+void test_diag_other_index_is_not_node_health() {
+  p914::Diag d;
+  d.index = 3;
+  d.fault_flags = p914::fault::kOpenCircuit;
+  d.raw = 0x0123;
+  d.detail = 0xDEADBEEFu;
+  CanFrame f;
+  p914::packDiag(d, f);
+
+  p914::NodeHealth nh;
+  TEST_ASSERT_FALSE(p914::decodeNodeHealth(f, nh));
+  p914::Diag out;
+  TEST_ASSERT_TRUE(p914::decodeDiag(f, out));
+  TEST_ASSERT_EQUAL_UINT8(3, out.index);
+  TEST_ASSERT_EQUAL_HEX16(0x0123, out.raw);
+  TEST_ASSERT_EQUAL_HEX32(0xDEADBEEFu, out.detail);
+}
+
+// ---------------------------------------------------------------------------
+// Heartbeat
+// ---------------------------------------------------------------------------
+void test_heartbeat_round_trip() {
+  p914::Heartbeat in;
+  in.uptime_s = 0x00012345;
+  in.node_state = p914::NodeState::kDegraded;
+  in.reset_reason = 3;
+  in.node_specific = 42;
+
+  CanFrame f;
+  p914::packHeartbeat(p914::kNodeEngine, in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x701, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0x45, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x23, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x01, f.data[2]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[3]);
+  TEST_ASSERT_EQUAL_UINT8(p914::kProtocolVersion, f.data[6]);
+
+  uint8_t node = 0;
+  p914::Heartbeat out;
+  TEST_ASSERT_TRUE(p914::decodeHeartbeat(f, node, out));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, node);
+  TEST_ASSERT_EQUAL_UINT32(0x00012345, out.uptime_s);
+  TEST_ASSERT_EQUAL(p914::NodeState::kDegraded, out.node_state);
+  TEST_ASSERT_EQUAL_UINT8(3, out.reset_reason);
+  TEST_ASSERT_EQUAL_UINT8(p914::kProtocolVersion, out.protocol_version);
+  TEST_ASSERT_EQUAL_UINT8(42, out.node_specific);
+}
+
+void test_heartbeat_decode_node_range() {
+  CanFrame f;
+  p914::packHeartbeat(p914::kNodeGps, p914::Heartbeat{}, f);
+  uint8_t node = 0;
+  p914::Heartbeat hb;
+  TEST_ASSERT_TRUE(p914::decodeHeartbeat(f, node, hb));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeGps, node);
+
+  f.id = 0x700;  // node 0 does not exist
+  TEST_ASSERT_FALSE(p914::decodeHeartbeat(f, node, hb));
+  f.id = 0x705;  // beyond the last node
+  TEST_ASSERT_FALSE(p914::decodeHeartbeat(f, node, hb));
+}
+
+// ---------------------------------------------------------------------------
+// IDs
+// ---------------------------------------------------------------------------
+void test_ids_match_can_map() {
+  TEST_ASSERT_EQUAL_HEX16(0x050, p914::kIdTimeSync);
+  TEST_ASSERT_EQUAL_HEX16(0x100, p914::kIdEngineFast);
+  TEST_ASSERT_EQUAL_HEX16(0x101, p914::kIdRpmDetail);
+  TEST_ASSERT_EQUAL_HEX16(0x102, p914::kIdFluids);
+  TEST_ASSERT_EQUAL_HEX16(0x103, p914::kIdTemps);
+  TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
+  TEST_ASSERT_EQUAL_HEX16(0x1F0, p914::kIdNodeADiag);
+  TEST_ASSERT_EQUAL_HEX16(0x602, p914::cmdId(p914::kNodeDash));
+  TEST_ASSERT_EQUAL_HEX16(0x681, p914::replyId(p914::kNodeEngine));
+  TEST_ASSERT_EQUAL_HEX16(0x701, p914::heartbeatId(p914::kNodeEngine));
+  TEST_ASSERT_TRUE(p914::allIdsUnique());
+  TEST_ASSERT_TRUE(p914::allIdsStandard());
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_little_endian_u16_u32);
+  RUN_TEST(test_signed_round_trip);
+  RUN_TEST(test_status_byte_layout);
+  RUN_TEST(test_status_byte_all_ok_is_zero);
+  RUN_TEST(test_encode_u16_scaling_and_saturation);
+  RUN_TEST(test_encode_non_finite_is_not_available);
+  RUN_TEST(test_encode_i16);
+  RUN_TEST(test_sentinels);
+  RUN_TEST(test_engine_fast_round_trip);
+  RUN_TEST(test_engine_fast_defaults_are_not_fitted);
+  RUN_TEST(test_decode_rejects_wrong_frames);
+  RUN_TEST(test_rpm_detail_round_trip);
+  RUN_TEST(test_node_health_round_trip);
+  RUN_TEST(test_diag_other_index_is_not_node_health);
+  RUN_TEST(test_heartbeat_round_trip);
+  RUN_TEST(test_heartbeat_decode_node_range);
+  RUN_TEST(test_ids_match_can_map);
+  return UNITY_END();
+}

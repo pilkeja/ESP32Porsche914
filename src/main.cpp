@@ -1,58 +1,76 @@
-// main.cpp - P914 Telemetry Node A: core firmware spine + TWAI loopback test.
+// main.cpp - P914 Telemetry Node A: firmware foundation + TWAI loopback test.
 //
-// Tasks (all periodic work uses vTaskDelayUntil; no delay()):
-//   sensorTask    - drives SensorRegistry, transmits produced CAN frames
-//   canRxTask     - blocks on the TWAI RX queue, logs every received frame
+// Data flow: sensors -> SignalStore -> frame table -> CAN (and later the
+// logger). See docs/architecture.md.
+//
+// Tasks (all periodic work uses vTaskDelayUntil; no delay()). Each one
+// subscribes to the task watchdog and feeds it once per loop.
+//   sensorTask    - sensor registry, then the frame scheduler
+//   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries
 //   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 #include <esp_timer.h>
 
+#include "boot_info.h"
 #include "can_bus.h"
+#include "can_monitor.h"
 #include "config.h"
+#include "frame_table.h"
 #include "pins.h"
 #include "sensor_registry.h"
-#include "sensors/heartbeat_sensor.h"
+#include "sensors/node_health_sensor.h"
+#include "signal_store.h"
 
 namespace {
 
+// Owned by the sensor task after setup(): registry, store and scheduler run
+// in that one task, so they need no locks.
 SensorRegistry g_registry;
-HeartbeatSensor g_heartbeat;
+SignalStore g_store;
+FrameScheduler g_scheduler;
+BootInfo g_boot;
 
-bool sendFrame(const CanFrame& frame) { return can_bus::transmit(frame); }
+// Frame sink fan-out: CAN now, the SD logger queue later.
+bool emitFrame(const p914::CanFrame& frame) { return can_bus::transmit(frame); }
+
+void subscribeWatchdog(const char* task_name) {
+  const esp_err_t err = esp_task_wdt_add(nullptr);
+  if (err != ESP_OK) {
+    Serial.printf("WARNING: task '%s' could not subscribe to the watchdog: %s\n", task_name,
+                  esp_err_to_name(err));
+  }
+}
 
 void sensorTask(void*) {
+  subscribeWatchdog("sensors");
   TickType_t last_wake = xTaskGetTickCount();
   const TickType_t period = pdMS_TO_TICKS(cfg::kSensorTaskPeriodMs);
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
-    g_registry.poll(esp_timer_get_time(), &sendFrame);
+    esp_task_wdt_reset();
+    const int64_t now_us = esp_timer_get_time();
+    g_registry.poll(now_us, g_store);
+    g_scheduler.run(now_us, g_store, &emitFrame);
   }
 }
 
 void canRxTask(void*) {
-  CanFrame frame;
+  subscribeWatchdog("can_rx");
+  CanMonitor monitor;
+  p914::CanFrame frame;
   for (;;) {
-    // Event-driven: blocks on the driver's RX queue with a bounded timeout.
+    esp_task_wdt_reset();
+    // Event-driven: blocks on the driver's RX queue with a bounded timeout,
+    // well inside the watchdog period.
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
-
-    uint32_t uptime_s, heap_kib, psram_kib;
-    if (HeartbeatSensor::decode(frame, uptime_s, heap_kib, psram_kib)) {
-      Serial.printf("[RX] 0x%03lX HEARTBEAT uptime=%lus heap=%luKiB psram=%luKiB\n",
-                    static_cast<unsigned long>(frame.id), static_cast<unsigned long>(uptime_s),
-                    static_cast<unsigned long>(heap_kib), static_cast<unsigned long>(psram_kib));
-      continue;
-    }
-
-    Serial.printf("[RX] 0x%0*lX %s dlc=%u :", frame.extended ? 8 : 3,
-                  static_cast<unsigned long>(frame.id), frame.rtr ? "RTR" : "DATA",
-                  frame.dlc);
-    for (uint8_t i = 0; i < frame.dlc && !frame.rtr; ++i) Serial.printf(" %02X", frame.data[i]);
-    Serial.println();
+    monitor.onFrame(frame, esp_timer_get_time());
   }
 }
 
 void canHealthTask(void*) {
+  subscribeWatchdog("can_health");
   TickType_t last_wake = xTaskGetTickCount();
   const TickType_t period = pdMS_TO_TICKS(cfg::kCanHealthPeriodMs);
   const int64_t stats_period_us = static_cast<int64_t>(cfg::kCanStatsPeriodMs) * 1000;
@@ -60,24 +78,30 @@ void canHealthTask(void*) {
 
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
     can_bus::service();
 
     const int64_t now_us = esp_timer_get_time();
     if (now_us < next_stats_us) continue;
     next_stats_us += stats_period_us;
 
+    // Plain counters written by the sensor task; a torn read only skews one
+    // console line.
     const can_bus::Counters c = can_bus::counters();
-    const SensorRegistry::Stats& s = g_registry.stats();
+    const SensorRegistry::Stats s = g_registry.stats();
+    const FrameScheduler::Stats f = g_scheduler.stats();
     Serial.printf(
         "[CAN] state=%s tx=%lu tx_err=%lu tx_fail=%lu rx=%lu rx_drop=%lu | bus_off=%lu "
-        "recovered=%lu | TEC=%lu REC=%lu bus_err=%lu | sensor ok=%lu fail=%lu\n",
+        "recovered=%lu | TEC=%lu REC=%lu bus_err=%lu | frames sent=%lu dropped=%lu | "
+        "samples ok=%lu fail=%lu\n",
         can_bus::stateName(c.state), static_cast<unsigned long>(c.tx_queued),
         static_cast<unsigned long>(c.tx_errors), static_cast<unsigned long>(c.tx_failed),
         static_cast<unsigned long>(c.rx_frames), static_cast<unsigned long>(c.rx_dropped),
         static_cast<unsigned long>(c.bus_off_events), static_cast<unsigned long>(c.recoveries),
         static_cast<unsigned long>(c.tec), static_cast<unsigned long>(c.rec),
-        static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(s.reads_ok),
-        static_cast<unsigned long>(s.reads_failed));
+        static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(f.frames_sent),
+        static_cast<unsigned long>(f.frames_dropped), static_cast<unsigned long>(s.samples_ok),
+        static_cast<unsigned long>(s.samples_failed));
   }
 }
 
@@ -105,21 +129,34 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - Core Spine / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - Foundation / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
   initPsram();
+
+  g_boot = readBootInfo();
+  Serial.printf("Boot #%lu, reset reason: %s (%u)%s\n",
+                static_cast<unsigned long>(g_boot.boot_count),
+                resetReasonName(g_boot.reset_reason), g_boot.reset_reason,
+                g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
+  Serial.printf("Protocol version %u, node %u\n", p914::kProtocolVersion, cfg::kNodeId);
 
   const bool can_ok = can_bus::begin();
   Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\n", can_ok ? "started" : "FAILED",
                 static_cast<unsigned long>(cfg::kCanBitrate), pins::kCanTx, pins::kCanRx,
                 cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
 
-  g_registry.add(&g_heartbeat);
-  const size_t ready = g_registry.initAll();
+  // Built once here because it needs the boot info; lives for the whole run.
+  static NodeHealthSensor health(g_registry, g_boot.reset_reason, g_boot.boot_count);
+  g_registry.add(&health);
+
+  const int64_t now_us = esp_timer_get_time();
+  const size_t ready = g_registry.initAll(now_us);
   Serial.printf("Sensors: %u/%u initialized\n", static_cast<unsigned>(ready),
                 static_cast<unsigned>(g_registry.count()));
+  g_scheduler.begin(now_us);
+  Serial.printf("Frame table: %u frames\n", static_cast<unsigned>(frame_table::frameCount()));
 
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
