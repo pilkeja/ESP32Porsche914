@@ -19,6 +19,10 @@ Swipe left or right to move between screens. Dots along the bottom show where yo
 
 Settings (shift point, brightness, units, alert limits) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
 
+## Sensors you haven't fitted yet
+
+Not every sensor will be there on day one, and that's fine. Each sensor has an **installed** switch on a Sensors screen (in Settings, so only when stopped). A sensor that's switched off is simply hidden: no dashes, no warnings. Once you fit a sensor and switch it on, losing it later raises a warning that names it. The list is stored on the engine node, so the log and the dash always agree.
+
 ## Shift light
 
 The LEDs start filling at 4800 RPM (green, then yellow, then red), flash blue at the 6000 RPM shift point, and go solid red above 6200 RPM.

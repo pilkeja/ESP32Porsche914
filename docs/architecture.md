@@ -93,7 +93,7 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes.
+- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes. Settings include an installed flag per sensor channel: a channel that is not installed is sent as not fitted and never counts as a fault (set from the dash Sensors screen, see [node_b_ui.md](node_b_ui.md)).
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.

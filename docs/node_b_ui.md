@@ -20,6 +20,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
 | Buzzer | Critical alerts only |
+| Installed sensors | Each sensor has an installed flag, kept on Node A and switched from a Sensors screen on the dash. Not installed = hidden, no warning; installed and then lost = sensor-fault warning |
 
 ## Hardware and data sources
 
@@ -65,7 +66,7 @@ Eight screens in a loop, plus a settings screen reached only when the car is sto
 | 6 | Electrical and fuel | Battery volts, fuel level | Charging state (running vs not) | 0x104, 0x100 |
 | 7 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 8 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version | Sensor fault list from 0x1F0, CAN error and frame counters | 0x1F0, 0x101, 0x70x |
-| S | Settings | Shift RPM, brightness, units, alert thresholds | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Shift RPM, brightness, units, alert thresholds, Sensors screen (installed on/off) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Touch
 
@@ -134,10 +135,21 @@ Every value on screen shows its state, so a bad reading never looks like a real 
 | OK | Normal value in white, gauge needle live |
 | Stale (no frame for 3 periods, or sender says stale) | `---` in grey, needle parked at zero |
 | Fault | Last value in amber with a small `!`, plus a sensor-fault warning |
-| Not fitted | Tile hidden; a screen with nothing fitted is skipped when swiping |
+| Not fitted (switched off on the Sensors screen) | Tile hidden, no warning, no alert; a screen with nothing fitted is skipped when swiping |
 | Sender node offline | Every value from that node goes stale, plus a node-lost warning |
 
 A heartbeat with a different protocol version shows a permanent banner, "Node A protocol mismatch", and the dash keeps decoding only the frames it understands.
+
+### Installed sensors
+
+Sensors arrive one at a time, so a missing sensor is normal until it is installed. Each sensor channel has an **installed** flag:
+
+- **Not installed:** Node A sends it as not fitted (status 3, not-available value). The dash hides it, raises no warning, and the logger does not count it as a fault.
+- **Installed:** Node A reads it normally. If it then goes open circuit, out of range or silent, it reports fault or stale, and the dash raises a sensor-fault warning naming it.
+
+The flags live on Node A, in its NVS settings, so the dash, the SD log and any future node agree on what is fitted. All channels start as not installed, except RPM. Node A sends the list in its diagnostics, so the dash always shows Node A's current list.
+
+A **Sensors** screen, opened from Settings (so only when stopped), lists every channel with an on/off switch and its live value and state, which helps when wiring in a new sensor. Changing a switch asks to confirm, then Node B sends a "set sensor installed" command (0x602, target Node A) and Node A answers on 0x681. The command ID and the diagnostics field are added to `can_map.md`, `p914.dbc` and `lib/p914_can` with the Node A settings change (M5), in the same commit.
 
 ### Startup
 
