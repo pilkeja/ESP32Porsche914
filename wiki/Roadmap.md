@@ -11,7 +11,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | Planned |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | In progress (thermocouples PR) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light and security logic done and tested on the PC; screens wait for the board ([[Dash Display|Dash-Display]]) |
-| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | Planned |
+| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | Spec in review ([[Security and GPS|Security-and-GPS]]) |
 | **M9 Chassis node (Node D)** | Suspension travel and knock | Future |
 
 ## The hardware gate
