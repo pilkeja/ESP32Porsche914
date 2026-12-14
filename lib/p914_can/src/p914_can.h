@@ -37,6 +37,8 @@ constexpr uint16_t kIdFluids = 0x102;       // A, 20 Hz: oil, fuel, afr
 constexpr uint16_t kIdTemps = 0x103;        // A, 5 Hz: cht1, cht2, egt1
 constexpr uint16_t kIdSlow = 0x104;         // A, 2 Hz: batt, fuel level, oil temp
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
+constexpr uint16_t kIdGpsPos = 0x300;       // C, 10 Hz: lat, lon
+constexpr uint16_t kIdGpsStatus = 0x301;    // C, 5 Hz: speed, heading, fix, immobilizer
 constexpr uint16_t kIdCmdBase = 0x600;      // + sender node
 constexpr uint16_t kIdReplyBase = 0x680;    // + sender node
 constexpr uint16_t kIdHeartbeatBase = 0x700;  // + sender node
@@ -52,7 +54,8 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 // Every ID in use, including the per-node ranges, for the uniqueness check.
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
-    kIdTemps,            kIdSlow,             kIdNodeADiag,        cmdId(kNodeDash),
+    kIdTemps,            kIdSlow,             kIdNodeADiag,        kIdGpsPos,
+    kIdGpsStatus,        cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), replyId(kNodeEngine), replyId(kNodeDash),
     replyId(kNodeGps),   replyId(kNodeChassis), heartbeatId(kNodeEngine),
     heartbeatId(kNodeDash), heartbeatId(kNodeGps), heartbeatId(kNodeChassis),
@@ -207,6 +210,90 @@ struct RpmDetail {
 };
 
 // ---------------------------------------------------------------------------
+// 0x102 fluids, 20 Hz
+// [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq]
+// ---------------------------------------------------------------------------
+struct Fluids {
+  uint16_t oil_psi_x10 = kNaU16;
+  uint16_t fuel_psi_x10 = kNaU16;
+  uint16_t afr_x100 = kNaU16;
+  SignalState oil_state = SignalState::kNotFitted;
+  SignalState fuel_state = SignalState::kNotFitted;
+  SignalState afr_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x103 temperatures, 5 Hz
+// [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq]
+// ---------------------------------------------------------------------------
+struct Temps {
+  int16_t cht1_c = kNaI16;
+  int16_t cht2_c = kNaI16;
+  int16_t egt1_c = kNaI16;
+  SignalState cht1_state = SignalState::kNotFitted;
+  SignalState cht2_state = SignalState::kNotFitted;
+  SignalState egt1_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x104 slow channels, 2 Hz
+// [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq]
+// ---------------------------------------------------------------------------
+struct Slow {
+  uint16_t batt_mv = kNaU16;
+  uint16_t fuel_lvl_x10 = kNaU16;
+  int16_t oil_temp_c_x10 = kNaI16;
+  SignalState batt_state = SignalState::kNotFitted;
+  SignalState fuel_state = SignalState::kNotFitted;
+  SignalState oil_temp_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x301 GPS status (Node C), 5 Hz
+// [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq]
+// No status byte: 0xFFFF / 0xFF mark a value that is not available.
+// fix_type: 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
+// immobilizer_state: bits 0-2 mode (ImmobilizerMode), bit 7 cellular link up,
+// bits 3-6 reserved 0. 0xFF = not available.
+// ---------------------------------------------------------------------------
+enum class ImmobilizerMode : uint8_t {
+  kDisarmed = 0,     // security off
+  kArmed = 1,        // will block a restart if triggered
+  kImmobilized = 2,  // restart blocked now
+  kFault = 3,        // immobilizer self-check failed
+  kUnknown = 7,      // not available
+};
+
+namespace immobilizer {
+constexpr uint8_t kModeMask = 0x07;
+constexpr uint8_t kLinkUp = 1u << 7;
+}  // namespace immobilizer
+
+constexpr uint8_t immobilizerState(ImmobilizerMode mode, bool link_up) {
+  return static_cast<uint8_t>((static_cast<uint8_t>(mode) & immobilizer::kModeMask) |
+                              (link_up ? immobilizer::kLinkUp : 0u));
+}
+constexpr ImmobilizerMode immobilizerMode(uint8_t state) {
+  return state == kNaU8 ? ImmobilizerMode::kUnknown
+                        : static_cast<ImmobilizerMode>(state & immobilizer::kModeMask);
+}
+constexpr bool immobilizerLinkUp(uint8_t state) {
+  return state != kNaU8 && (state & immobilizer::kLinkUp) != 0;
+}
+
+struct GpsStatus {
+  uint16_t speed_kph_x10 = kNaU16;
+  uint16_t heading_x10 = kNaU16;
+  uint8_t sats = kNaU8;
+  uint8_t fix_type = kNaU8;
+  uint8_t immobilizer_state = kNaU8;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
 // Index 0xFE = board check (below), index 0xFF = node health: raw = free internal heap KiB,
@@ -309,6 +396,18 @@ bool decodeEngineFast(const CanFrame& in, EngineFast& out);
 
 void packRpmDetail(const RpmDetail& in, CanFrame& out);
 bool decodeRpmDetail(const CanFrame& in, RpmDetail& out);
+
+void packFluids(const Fluids& in, CanFrame& out);
+bool decodeFluids(const CanFrame& in, Fluids& out);
+
+void packTemps(const Temps& in, CanFrame& out);
+bool decodeTemps(const CanFrame& in, Temps& out);
+
+void packSlow(const Slow& in, CanFrame& out);
+bool decodeSlow(const CanFrame& in, Slow& out);
+
+void packGpsStatus(const GpsStatus& in, CanFrame& out);
+bool decodeGpsStatus(const CanFrame& in, GpsStatus& out);
 
 void packDiag(const Diag& in, CanFrame& out);
 bool decodeDiag(const CanFrame& in, Diag& out);

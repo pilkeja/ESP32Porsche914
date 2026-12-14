@@ -317,6 +317,153 @@ void test_heartbeat_decode_node_range() {
 }
 
 // ---------------------------------------------------------------------------
+// 0x102 fluids, 0x103 temperatures, 0x104 slow
+// ---------------------------------------------------------------------------
+void test_fluids_round_trip() {
+  p914::Fluids in;
+  in.oil_psi_x10 = 452;
+  in.fuel_psi_x10 = 27;
+  in.afr_x100 = 1470;
+  in.oil_state = SignalState::kOk;
+  in.fuel_state = SignalState::kFault;
+  in.afr_state = SignalState::kStale;
+  in.seq = 9;
+
+  CanFrame f;
+  p914::packFluids(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x102, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0xC4, f.data[0]);  // 452 = 0x01C4
+  TEST_ASSERT_EQUAL_HEX8(0x01, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xD8, f.data[6]);  // ok | fault << 2 | stale << 4 | n/f << 6
+
+  p914::Fluids out;
+  TEST_ASSERT_TRUE(p914::decodeFluids(f, out));
+  TEST_ASSERT_EQUAL_UINT16(452, out.oil_psi_x10);
+  TEST_ASSERT_EQUAL_UINT16(27, out.fuel_psi_x10);
+  TEST_ASSERT_EQUAL_UINT16(1470, out.afr_x100);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.oil_state);
+  TEST_ASSERT_EQUAL(SignalState::kFault, out.fuel_state);
+  TEST_ASSERT_EQUAL(SignalState::kStale, out.afr_state);
+  TEST_ASSERT_EQUAL_UINT8(9, out.seq);
+}
+
+void test_temps_round_trip_negative() {
+  p914::Temps in;
+  in.cht1_c = 180;
+  in.cht2_c = -12;
+  in.egt1_c = 750;
+  in.cht1_state = SignalState::kOk;
+  in.cht2_state = SignalState::kOk;
+  in.egt1_state = SignalState::kOk;
+  in.seq = 255;
+
+  CanFrame f;
+  p914::packTemps(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x103, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0xF4, f.data[2]);  // -12 = 0xFFF4
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0xC0, f.data[6]);  // three OK, 4th slot n/f
+
+  p914::Temps out;
+  TEST_ASSERT_TRUE(p914::decodeTemps(f, out));
+  TEST_ASSERT_EQUAL_INT16(180, out.cht1_c);
+  TEST_ASSERT_EQUAL_INT16(-12, out.cht2_c);
+  TEST_ASSERT_EQUAL_INT16(750, out.egt1_c);
+  TEST_ASSERT_EQUAL_UINT8(255, out.seq);
+}
+
+void test_slow_round_trip() {
+  p914::Slow in;
+  in.batt_mv = 13800;
+  in.fuel_lvl_x10 = 655;
+  in.oil_temp_c_x10 = -45;
+  in.batt_state = SignalState::kOk;
+  in.fuel_state = SignalState::kNotFitted;
+  in.oil_temp_state = SignalState::kOk;
+  in.seq = 3;
+
+  CanFrame f;
+  p914::packSlow(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x104, f.id);
+
+  p914::Slow out;
+  TEST_ASSERT_TRUE(p914::decodeSlow(f, out));
+  TEST_ASSERT_EQUAL_UINT16(13800, out.batt_mv);
+  TEST_ASSERT_EQUAL_UINT16(655, out.fuel_lvl_x10);
+  TEST_ASSERT_EQUAL_INT16(-45, out.oil_temp_c_x10);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.batt_state);
+  TEST_ASSERT_EQUAL(SignalState::kNotFitted, out.fuel_state);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.oil_temp_state);
+}
+
+void test_engine_frames_defaults_are_not_available() {
+  CanFrame f;
+  p914::packFluids(p914::Fluids{}, f);
+  for (int i = 0; i < 7; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+  p914::packTemps(p914::Temps{}, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);  // 0x7FFF little-endian
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);
+  p914::packSlow(p914::Slow{}, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);
+}
+
+void test_engine_frames_reject_other_ids() {
+  CanFrame f;
+  p914::packFluids(p914::Fluids{}, f);
+  p914::Temps t;
+  p914::Slow s;
+  TEST_ASSERT_FALSE(p914::decodeTemps(f, t));
+  TEST_ASSERT_FALSE(p914::decodeSlow(f, s));
+  f.dlc = 6;
+  p914::Fluids fl;
+  TEST_ASSERT_FALSE(p914::decodeFluids(f, fl));
+}
+
+// ---------------------------------------------------------------------------
+// 0x301 GPS status and immobilizer state
+// ---------------------------------------------------------------------------
+void test_gps_status_round_trip() {
+  p914::GpsStatus in;
+  in.speed_kph_x10 = 885;
+  in.heading_x10 = 2700;
+  in.sats = 9;
+  in.fix_type = 3;
+  in.immobilizer_state = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
+  in.seq = 17;
+
+  CanFrame f;
+  p914::packGpsStatus(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x301, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0x81, f.data[6]);
+
+  p914::GpsStatus out;
+  TEST_ASSERT_TRUE(p914::decodeGpsStatus(f, out));
+  TEST_ASSERT_EQUAL_UINT16(885, out.speed_kph_x10);
+  TEST_ASSERT_EQUAL_UINT16(2700, out.heading_x10);
+  TEST_ASSERT_EQUAL_UINT8(9, out.sats);
+  TEST_ASSERT_EQUAL_UINT8(3, out.fix_type);
+  TEST_ASSERT_EQUAL(p914::ImmobilizerMode::kArmed, p914::immobilizerMode(out.immobilizer_state));
+  TEST_ASSERT_TRUE(p914::immobilizerLinkUp(out.immobilizer_state));
+  TEST_ASSERT_EQUAL_UINT8(17, out.seq);
+}
+
+void test_immobilizer_state_not_available() {
+  TEST_ASSERT_EQUAL(p914::ImmobilizerMode::kUnknown, p914::immobilizerMode(0xFF));
+  TEST_ASSERT_FALSE(p914::immobilizerLinkUp(0xFF));
+  TEST_ASSERT_EQUAL(p914::ImmobilizerMode::kDisarmed, p914::immobilizerMode(0x00));
+  TEST_ASSERT_EQUAL(p914::ImmobilizerMode::kImmobilized,
+                    p914::immobilizerMode(p914::immobilizerState(
+                        p914::ImmobilizerMode::kImmobilized, false)));
+  CanFrame f;
+  p914::packGpsStatus(p914::GpsStatus{}, f);
+  for (int i = 0; i < 7; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+}
+
+// ---------------------------------------------------------------------------
 // IDs
 // ---------------------------------------------------------------------------
 void test_ids_match_can_map() {
@@ -327,6 +474,8 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x103, p914::kIdTemps);
   TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
   TEST_ASSERT_EQUAL_HEX16(0x1F0, p914::kIdNodeADiag);
+  TEST_ASSERT_EQUAL_HEX16(0x300, p914::kIdGpsPos);
+  TEST_ASSERT_EQUAL_HEX16(0x301, p914::kIdGpsStatus);
   TEST_ASSERT_EQUAL_HEX16(0x602, p914::cmdId(p914::kNodeDash));
   TEST_ASSERT_EQUAL_HEX16(0x681, p914::replyId(p914::kNodeEngine));
   TEST_ASSERT_EQUAL_HEX16(0x701, p914::heartbeatId(p914::kNodeEngine));
@@ -354,6 +503,13 @@ int main() {
   RUN_TEST(test_board_check_defaults_and_bits);
   RUN_TEST(test_heartbeat_round_trip);
   RUN_TEST(test_heartbeat_decode_node_range);
+  RUN_TEST(test_fluids_round_trip);
+  RUN_TEST(test_temps_round_trip_negative);
+  RUN_TEST(test_slow_round_trip);
+  RUN_TEST(test_engine_frames_defaults_are_not_available);
+  RUN_TEST(test_engine_frames_reject_other_ids);
+  RUN_TEST(test_gps_status_round_trip);
+  RUN_TEST(test_immobilizer_state_not_available);
   RUN_TEST(test_ids_match_can_map);
   return UNITY_END();
 }

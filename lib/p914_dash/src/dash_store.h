@@ -1,0 +1,126 @@
+// dash_store.h - Node B receive-side signal store.
+//
+// Holds the latest decoded value of every signal the dash shows, with its
+// state, and works out staleness and node loss from receive times. Values are
+// kept in the wire's metric units (rpm, %, kPa, psi, AFR, deg C, V); the UI
+// converts for display (units.h).
+//
+// Pure C++17 (no Arduino or ESP-IDF headers): it builds and is unit tested on
+// the native platform. Not thread-safe: on the board the CAN task owns it
+// behind a spinlock and the other tasks work on a copy.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <p914_can.h>
+
+namespace dash {
+
+// Every signal the dash reads, in can_map.md frame order.
+enum class Sig : uint8_t {
+  kRpm,        // 0x100, rpm
+  kTps,        // 0x100, % open
+  kMap,        // 0x100, kPa
+  kOil,        // 0x102, psi
+  kFuelPress,  // 0x102, psi
+  kAfr,        // 0x102, air-fuel ratio
+  kCht1,       // 0x103, deg C
+  kCht2,       // 0x103, deg C
+  kEgt1,       // 0x103, deg C
+  kBatt,       // 0x104, volts
+  kFuelLevel,  // 0x104, % full
+  kOilTemp,    // 0x104, deg C
+  kCount
+};
+
+constexpr size_t kSigCount = static_cast<size_t>(Sig::kCount);
+
+// Short display name, e.g. "OIL PRESSURE".
+const char* sigName(Sig s);
+// Node that sends the signal (all engine-node signals today).
+uint8_t sigNode(Sig s);
+
+struct Reading {
+  float value = 0.0f;  // valid when state is OK or fault; NaN otherwise
+  p914::SignalState state = p914::SignalState::kNotFitted;
+};
+
+struct StoreConfig {
+  // Bit (1 << node) for every node the car has fitted. A fitted node that
+  // goes silent raises "node lost"; one that is not fitted is ignored.
+  // Default: engine node only (Node C and D are not built yet).
+  uint8_t fitted_nodes = 1u << p914::kNodeEngine;
+  uint32_t node_timeout_ms = 3000;  // no heartbeat for this long = node lost
+  uint8_t stale_periods = 3;        // missed frame periods before a value is stale
+};
+
+class DashStore {
+ public:
+  explicit DashStore(const StoreConfig& cfg = StoreConfig{});
+
+  // Start of the node-lost grace period (a fitted node never heard from is
+  // lost once node_timeout_ms has passed since begin()).
+  void begin(int64_t now_us);
+
+  // Decode a received frame. Returns true if the frame was one the dash uses.
+  bool onFrame(const p914::CanFrame& frame, int64_t now_us);
+
+  // Effective reading: stale when no frame arrived for stale_periods periods
+  // or the sender node is lost; not fitted until the sender reports it.
+  Reading read(Sig s, int64_t now_us) const;
+
+  // True once the sender reported the signal as fitted (any state but
+  // not fitted) in its latest frame. Not-fitted sensors are hidden and never
+  // raise warnings.
+  bool fitted(Sig s) const;
+
+  bool nodeFitted(uint8_t node) const;
+  bool nodeOnline(uint8_t node, int64_t now_us) const;
+  // Fitted and silent for node_timeout_ms (or never heard since begin()).
+  bool nodeLost(uint8_t node, int64_t now_us) const;
+  // Heard at least once, with a different protocol version.
+  bool protocolMismatch(uint8_t node) const;
+  // Latest heartbeat (valid only if the node was heard).
+  const p914::Heartbeat& heartbeat(uint8_t node) const;
+  bool heartbeatSeen(uint8_t node) const;
+
+  // Engine running: RPM OK and above 0, and 0x101 does not say stopped.
+  bool engineRunning(int64_t now_us) const;
+
+  // Latest 0x301 from Node C, and whether it is fresh.
+  const p914::GpsStatus& gpsStatus() const { return gps_; }
+  bool gpsStatusFresh(int64_t now_us) const;
+
+  const StoreConfig& config() const { return cfg_; }
+  void setFittedNodes(uint8_t mask) { cfg_.fitted_nodes = mask; }
+
+ private:
+  struct Slot {
+    float value = 0.0f;
+    p914::SignalState state = p914::SignalState::kNotFitted;
+    int64_t rx_us = 0;
+    bool seen = false;
+  };
+  struct NodeSlot {
+    p914::Heartbeat hb;
+    int64_t rx_us = 0;
+    bool seen = false;
+  };
+
+  void put(Sig s, float value, bool available, p914::SignalState state, int64_t now_us);
+  bool fresh(int64_t rx_us, uint32_t period_ms, int64_t now_us) const;
+
+  StoreConfig cfg_;
+  int64_t begin_us_ = 0;
+  Slot sig_[kSigCount];
+  NodeSlot node_[p914::kNodeMax + 1];
+  p914::RpmDetail rpm_detail_;
+  int64_t rpm_detail_rx_us_ = 0;
+  bool rpm_detail_seen_ = false;
+  p914::GpsStatus gps_;
+  int64_t gps_rx_us_ = 0;
+  bool gps_seen_ = false;
+};
+
+}  // namespace dash

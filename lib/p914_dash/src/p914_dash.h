@@ -1,0 +1,10 @@
+// p914_dash.h - Node B (dash) pure logic: receive-side store, alert rules,
+// shift light, security indicator and unit conversion. No Arduino or IDF
+// headers; unit tested on native. See docs/node_b_ui.md.
+#pragma once
+
+#include "alerts.h"
+#include "dash_store.h"
+#include "security.h"
+#include "shift_light.h"
+#include "units.h"
