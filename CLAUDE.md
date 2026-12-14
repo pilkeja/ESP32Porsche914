@@ -22,7 +22,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 ## Runtime
 - No `delay()` in tasks. Periodic tasks use `vTaskDelayUntil`; timing uses `esp_timer_get_time()`.
 - ISRs: `ARDUINO_ISR_ATTR`; capture timestamps and counts only; no Serial, logging, malloc or float. Share with tasks through a `portMUX_TYPE` spinlock (`portENTER_CRITICAL_ISR` in the ISR). No `std::atomic` for 64-bit values.
-- No heap allocation after `setup()`, except buffers allocated once at boot.
+- No heap allocation after `setup()`, except buffers allocated once at boot. Exception (James, 2026-12-14): the SD/FAT library allocates inside mount, file open/close and directory scans; the logger does those only at mount, card retry and file rotation, never per frame. See docs/architecture.md "SD card logger".
 - Every task subscribes to the task watchdog and feeds it each cycle.
 - SPI and I2C are used only through their bus wrapper, which holds a mutex.
 - CAN bus-off recovery uses backoff between attempts and a retry cap, never immediate unlimited recovery.
