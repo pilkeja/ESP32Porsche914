@@ -15,14 +15,14 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | 5 | SD logging | On Node A, as a full-bus black box |
 | 6 | Extra analog inputs | ADS1115 on I2C for slow channels (fuel level, oil temp); CAN stays on GPIO 4/5 |
 | 7 | RPM input pin | GPIO 21, so every ADC1 pin stays analog |
-| 8 | Node B board | Confirm the Waveshare 2.8C exposes 3 free GPIOs (CAN TX/RX, LED data) before relying on it |
+| 8 | Node B board | Keep the Waveshare 2.8C. It exposes only reserved pins, so Node B has its own exception: CAN on GPIO 19/20, LED data on GPIO 0 (approved 2026-12-14, schematic check before the build). See [node_b_ui.md](node_b_ui.md) |
 
 ## Nodes
 
 | Node | Hardware | Role |
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
-| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts |
+| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
 | C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A), TPIC8101 knock |
 
@@ -93,7 +93,7 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes.
+- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes. Settings include an installed flag per sensor channel: a channel that is not installed is sent as not fitted and never counts as a fault (set from the dash Sensors screen, see [node_b_ui.md](node_b_ui.md)).
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
@@ -140,3 +140,4 @@ Not covered yet: the supply checks need the battery and 5 V dividers (battery se
 | RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
 | Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks wait for the battery sensor |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |
+| Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; `lib/p914_dash` logic can start on native, display code after the board self-test |
