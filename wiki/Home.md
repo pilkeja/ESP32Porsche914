@@ -20,6 +20,7 @@ The full plan is on the [[Roadmap]].
 | [[CAN Map\|CAN-Map]] | Which messages go on the bus, how often, and what is in them |
 | [[Pin Map\|Pin-Map]] | Which ESP32 pin is wired to what on Node A |
 | [[Sensors]] | Every sensor, which node reads it, and its status |
+| [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |
