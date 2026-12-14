@@ -40,11 +40,22 @@ constexpr uint8_t kCanTx = 4;
 constexpr uint8_t kCanRx = 5;
 
 // ---------------------------------------------------------------------------
+// RPM input: conditioned 3.3 V logic pulse, one rising edge per ignition event
+// (coil negative or PerTronix output -> optocoupler -> Schmitt trigger).
+// Digital only, so every ADC1 pin stays free for analog senders.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kRpmIn = 21;
+
+// ---------------------------------------------------------------------------
 // Compile-time sanity checks
 // ---------------------------------------------------------------------------
 static_assert(!isReserved(kCanTx), "CAN TX uses a reserved GPIO");
 static_assert(!isReserved(kCanRx), "CAN RX uses a reserved GPIO");
 static_assert(kCanTx != kCanRx, "CAN TX and RX must differ");
 static_assert(kCanTx <= 48 && kCanRx <= 48, "ESP32-S3 has GPIO 0-48 only");
+static_assert(!isReserved(kRpmIn), "RPM input uses a reserved GPIO");
+static_assert(kRpmIn != kCanTx && kRpmIn != kCanRx, "RPM input clashes with CAN");
+static_assert(kRpmIn != 38 && kRpmIn != 48, "RPM input on the on-board RGB LED pin");
+static_assert(kRpmIn <= 48, "ESP32-S3 has GPIO 0-48 only");
 
 }  // namespace pins

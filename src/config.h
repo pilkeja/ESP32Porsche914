@@ -99,6 +99,37 @@ constexpr const char* kNvsNamespace = "p914";
 constexpr const char* kNvsKeyBootCount = "boot_count";
 
 // ---------------------------------------------------------------------------
+// RPM sensor (src/sensors/rpm_sensor.*, math in lib/p914_rpm)
+// ---------------------------------------------------------------------------
+// 2.34 L Type 4 flat-four, 4-stroke: 4 sparks per 2 revolutions.
+constexpr float kRpmPulsesPerRev = 2.0f;
+// No edge for this long = engine stopped (rpm 0). 250 ms is about 120 rpm.
+constexpr uint32_t kRpmZeroTimeoutMs = 250;
+// Above this the reading is flagged as a fault (out of range).
+constexpr float kRpmMaxValid = 8500.0f;
+// Sample rate; feeds the 50 Hz 0x100 frame.
+constexpr uint32_t kRpmSampleIntervalMs = 20;
+// Edges closer than this are glitches (1500 us = 20000 rpm at 2 pulses/rev).
+constexpr uint32_t kRpmMinEdgeGapUs = 1500;
+// Weight of the newest reading in the filtered rpm (0-1).
+constexpr float kRpmEmaAlpha = 0.3f;
+// 0x101 reports glitches over one of its own periods.
+constexpr uint32_t kRpmGlitchWindowSamples = kFrameRpmDetailPeriodMs / kRpmSampleIntervalMs;
+
+static_assert(kRpmPulsesPerRev > 0.0f, "kRpmPulsesPerRev must be positive");
+static_assert(kRpmEmaAlpha > 0.0f && kRpmEmaAlpha <= 1.0f, "kRpmEmaAlpha must be in (0, 1]");
+static_assert(kRpmSampleIntervalMs >= kSensorTaskPeriodMs,
+              "RPM samples faster than the sensor task runs");
+static_assert(kRpmSampleIntervalMs <= kFrameEngineFastPeriodMs,
+              "RPM samples slower than the 0x100 frame it feeds");
+static_assert(kRpmZeroTimeoutMs * 1000u > kRpmMinEdgeGapUs, "RPM timeout shorter than glitch gap");
+static_assert(kRpmGlitchWindowSamples >= 1 && kRpmGlitchWindowSamples <= 16,
+              "RPM glitch window must be 1-16 samples (rpm::kMaxGlitchWindowSamples)");
+// The highest valid rpm must be well clear of the glitch cut-off.
+static_assert(60.0e6f / (kRpmMaxValid * kRpmPulsesPerRev) > kRpmMinEdgeGapUs,
+              "kRpmMinEdgeGapUs would reject real edges below kRpmMaxValid");
+
+// ---------------------------------------------------------------------------
 // Sensor registry
 // ---------------------------------------------------------------------------
 constexpr uint32_t kMaxSensors = 16;

@@ -50,5 +50,6 @@ Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (ab
 - **Heartbeat `node specific`:** Node A sends the low byte of its boot counter (kept in NVS).
 - **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
 - **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state: 0 off, 1 logging, 2 error, 0xFF not fitted][u8 rsv]. Until sensors report their own diagnostics, 0x1F0 carries only this record, once per second.
-- **0x101 `glitches`:** 0xFF = not available. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
+- **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
+- **RPM stopped:** no ignition edge for 250 ms means the engine is stopped: 0x100 `rpm` = 0 with state OK (engine off is not a fault), `engine stopped` set, and `rpm_raw` = 0 and `period_us/10` = 0xFFFF in 0x101. Above 8500 rpm the value is still sent, with state fault and the out-of-range fault bit.
 - Values whose state is fault are still sent (for diagnostics); stale and not-fitted values are sent as the not-available sentinel.
