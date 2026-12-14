@@ -241,4 +241,5 @@ Not covered yet: real-bus timing and EMI can only be judged in the car, through 
 | CAN "set sensor installed" command (with Node B), ignition sense for a clean key-off | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
-| Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14; firmware next, in four steps |
+| Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
+| Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (step 1 change); GPS, immobilizer and SMS follow |

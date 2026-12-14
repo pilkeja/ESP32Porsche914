@@ -112,4 +112,24 @@ The last second or so before you pressed stop may be missing from the file: that
 
 Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real power cuts get checked on the real board after its self-test. The file naming, cleanup and retry rules are covered by the PC unit tests.
 
+## 11. Try Node C (security and GPS board)
+
+Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
+
+1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:node_c**. Click **✓** to build. It should end with **SUCCESS**.
+2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
+
+You should see the board check, then `CAN: started`, `Relay: OFF (GPIO23 low)`, and every 5 seconds a line like:
+
+```
+[NODE C] state=1 relay=OFF | CAN RUNNING tx=5 ... | heartbeats rx=5 from [C]
+```
+
+`heartbeats rx` going up from `[C]` means Node C hears its own 0x703 heartbeat through the jumper. `state=1` means running.
+
+**The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
+
+When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+
 ## Things that are normal in Wokwi

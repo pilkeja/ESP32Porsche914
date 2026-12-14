@@ -150,4 +150,14 @@ Outcome judgeCanBus(bool acked, uint8_t heard_nodes);
 // fail when `required` (live mode), otherwise skip (bench mode).
 Outcome judgeBringUpRecord(uint8_t recorded, uint8_t min_version, bool required);
 
+// Bring-up jumper between an output and an input pin (Node C: relay drive to
+// relay feedback, GPS TX to the 12 V ADC pin): pass only if the input reads
+// low while the output drives low and high while it drives high.
+Outcome judgeJumper(bool reads_low, bool reads_high);
+
+// Did the on-board modem answer "AT" with "OK"? Not answering fails when
+// `required` (bring-up on a real board), otherwise warns: a modem fault never
+// makes the car unsafe, it only stops remote commands.
+Outcome judgeModem(bool answered, bool required);
+
 }  // namespace selftest
