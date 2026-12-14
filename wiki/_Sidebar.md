@@ -7,5 +7,6 @@
 - [[Sensors]]
 - [[Dash Display|Dash-Display]]
 - [[Testing in Wokwi|Testing-in-Wokwi]]
+- [[How Checks Work|How-Checks-Work]]
 - [[Roadmap]]
 - [[How We Work|How-We-Work]]

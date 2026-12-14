@@ -1,0 +1,30 @@
+# How the automatic checks work
+
+Every pull request (PR) is built and tested by GitHub on its own computers. You don't need a compiler on your PC to know whether a change is sound: GitHub shows a green tick or a red cross on the PR.
+
+## What gets checked
+
+| Check | What it does | Why it matters |
+|---|---|---|
+| **Build esp32-s3-devkitc-1** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
+| **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
+| **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
+| **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, dash logic) | Catches logic mistakes without any hardware |
+| **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
+
+The checks run on every PR, every time new commits are pushed to it, and on every merge into `main`. A full run takes a few minutes; the first run after a toolchain change takes longer because GitHub has to download the ESP32 tools again.
+
+## Where to see the result
+
+- **On the PR page:** scroll to the bottom, above the merge button. A green tick and "All checks have passed" means everything built and every test passed. A red cross means at least one failed; click **Details** next to it to see the log.
+- **On the Actions tab:** [github.com/pilkeja/ESP32Porsche914/actions](https://github.com/pilkeja/ESP32Porsche914/actions) lists every run. Click a run, then a job, to read its output.
+
+## What green does and doesn't mean
+
+Green means the code compiles for every board setup and all the PC tests pass. It does **not** mean the change has been tried in Wokwi or on a real board. You still follow the [[Testing in Wokwi|Testing-in-Wokwi]] steps for each PR, and the [[hardware gate|Roadmap]] still applies.
+
+## If a check is red
+
+Don't merge. Tell Claude in the PR's thread which check failed (or just "CI is red on PR N"); it reads the log and pushes a fix to the same PR, and the checks run again by themselves.
+
+The details of the setup are in `.github/workflows/ci.yml` and `tools/check_dbc.py` in the repository.
