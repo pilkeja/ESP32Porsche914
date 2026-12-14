@@ -31,7 +31,9 @@ class Line {
     } else if (div <= 1) {
       add(" %s=%u(%s)", label, static_cast<unsigned>(raw), p914::stateName(st));
     } else {
-      add(" %s=%u.%u(%s)", label, static_cast<unsigned>(raw / div),
+      int decimals = 0;  // digits after the point: 1 for div 10, 2 for div 100
+      for (uint16_t d = div; d > 1; d = static_cast<uint16_t>(d / 10)) ++decimals;
+      add(" %s=%u.%0*u(%s)", label, static_cast<unsigned>(raw / div), decimals,
           static_cast<unsigned>(raw % div), p914::stateName(st));
     }
   }
@@ -79,6 +81,9 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
 
   p914::EngineFast ef;
   p914::RpmDetail rd;
+  p914::Fluids fl;
+  p914::Slow sl;
+  p914::SensorSetup ss;
   p914::NodeHealth nh;
   p914::BoardCheck bc;
   p914::Diag dg;
@@ -110,6 +115,27 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     } else {
       line.add(" glitches=%u seq=%u", rd.glitches, rd.seq);
     }
+  } else if (p914::decodeFluids(f, fl)) {
+    line.add(" FLUIDS");
+    line.addU16("oil_psi", fl.oil_psi_x10, 10, fl.oil_state);
+    line.addU16("fuel_psi", fl.fuel_psi_x10, 10, fl.fuel_state);
+    line.addU16("afr", fl.afr_x100, 100, fl.afr_state);
+    line.add(" seq=%u", fl.seq);
+  } else if (p914::decodeSlow(f, sl)) {
+    line.add(" SLOW");
+    line.addU16("batt_mv", sl.batt_mv, 1, sl.batt_state);
+    line.addU16("fuel_lvl%", sl.fuel_lvl_x10, 10, sl.fuel_state);
+    if (sl.oil_temp_c_x10 == p914::kNaI16) {
+      line.add(" oil_temp_c=--(%s)", p914::stateName(sl.oil_temp_state));
+    } else {
+      line.add(" oil_temp_c=%.1f(%s)", static_cast<double>(sl.oil_temp_c_x10) / 10.0,
+               p914::stateName(sl.oil_temp_state));
+    }
+    line.add(" seq=%u", sl.seq);
+  } else if (p914::decodeSensorSetup(f, ss)) {
+    line.add(" SENSOR_SETUP installed=0x%04X fault=0x%04X stale=0x%04X",
+             static_cast<unsigned>(ss.installed_mask), static_cast<unsigned>(ss.fault_mask),
+             static_cast<unsigned>(ss.stale_mask));
   } else if (p914::decodeNodeHealth(f, nh)) {
     line.add(" NODE_HEALTH faults=0x%02X heap=%uKiB psram=%uKiB logger=%u", nh.fault_flags,
              static_cast<unsigned>(nh.free_heap_kib), static_cast<unsigned>(nh.free_psram_kib),

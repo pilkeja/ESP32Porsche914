@@ -1,9 +1,11 @@
 #include "rpm_sensor.h"
 
 #include <esp_timer.h>
+#include <math.h>
 
 #include "../config.h"
 #include "../pins.h"
+#include "../settings.h"
 #include "../signal_store.h"
 
 namespace {
@@ -43,6 +45,16 @@ SensorStatus RpmSensor::sample(int64_t now_us, SignalStore& store) {
   portENTER_CRITICAL(&mux_);
   const rpm::EdgeWindow snapshot = rpm::drain(window_);
   portEXIT_CRITICAL(&mux_);
+
+  // Switched off in the settings: every RPM signal reads "not fitted", no fault.
+  if (!settings::installed(p914::sensor_channel::kRpm)) {
+    faults_ = SensorFault::kNone;
+    for (SignalId id : {SignalId::kRpm, SignalId::kRpmRaw, SignalId::kRpmPeriodUs,
+                        SignalId::kRpmBits, SignalId::kRpmGlitches}) {
+      store.set(id, NAN, SignalState::kNotFitted, now_us);
+    }
+    return SensorStatus::kNotReady;
+  }
 
   const rpm::Output r = processor_.update(snapshot, now_us);
 

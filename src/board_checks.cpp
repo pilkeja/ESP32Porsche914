@@ -28,6 +28,7 @@
 
 #include "config.h"
 #include "pins.h"
+#include "settings.h"
 
 namespace board_checks {
 
@@ -630,20 +631,25 @@ void canBus(Report& r) {
 // ---------------------------------------------------------------------------
 // Supply, resets, bring-up record
 // ---------------------------------------------------------------------------
-void supply(Report& r) {
-  if (!cfg::kSupplyMonitorFitted) {
-    const char* why = "monitor not fitted yet (comes with the battery sensor)";
-    skip(r, bc::kSupplyBatt, why);
-    skip(r, bc::kSupply5v, why);
+void supply(Report& r, bool battery_installed, bool supply_installed) {
+  if (!battery_installed) {
+    skip(r, bc::kSupplyBatt, "battery sensor not installed");
+  } else {
+    float batt_mv = 0.0f;
+    const float pin_mv = averageMv(pins::kBatterySense);
+    Outcome ob = selftest::judgeSupply(pin_mv, cfg::kBatteryDividerRatio, cfg::kBatteryMinMv,
+                                       cfg::kBatteryMaxMv, cfg::kSupplyOpenBelowPinMv, batt_mv);
+    // A weak battery or a cranking dip is not a board defect: warn and run.
+    // An open divider still fails.
+    if (ob == Outcome::kFail && pin_mv >= cfg::kSupplyOpenBelowPinMv) ob = Outcome::kWarn;
+    emit(r, bc::kSupplyBatt, ob, "%.2f V (%.1f-%.1f V)", static_cast<double>(batt_mv / 1000.0f),
+         static_cast<double>(cfg::kBatteryMinMv / 1000.0f),
+         static_cast<double>(cfg::kBatteryMaxMv / 1000.0f));
+  }
+  if (!supply_installed) {
+    skip(r, bc::kSupply5v, "5 V supply monitor not installed");
     return;
   }
-  float batt_mv = 0.0f;
-  const Outcome ob = selftest::judgeSupply(averageMv(pins::kBatterySense), cfg::kBatteryDividerRatio,
-                                           cfg::kBatteryMinMv, cfg::kBatteryMaxMv,
-                                           cfg::kSupplyOpenBelowPinMv, batt_mv);
-  emit(r, bc::kSupplyBatt, ob, "%.2f V (%.1f-%.1f V)", static_cast<double>(batt_mv / 1000.0f),
-       static_cast<double>(cfg::kBatteryMinMv / 1000.0f),
-       static_cast<double>(cfg::kBatteryMaxMv / 1000.0f));
   float sup_mv = 0.0f;
   const Outcome os = selftest::judgeSupply(
       averageMv(pins::kSensorSupplySense), cfg::kSensorSupplyDividerRatio, cfg::kSensorSupplyMinMv,
@@ -695,7 +701,8 @@ Report runBootCheck(const BootInfo& boot) {
   internalRam(r);
   nvsFromBoot(r, boot);
   canLoopback(r);
-  supply(r);
+  supply(r, settings::installed(p914::sensor_channel::kBattery),
+         settings::installed(p914::sensor_channel::kSensorSupply));
   resetHistory(r, boot);
   bringUpRecord(r, boot, cfg::kRequireBringUpPass);
   Serial.printf("Board check: %s (%u pass, %u warn, %u fail, %u skipped) in %lu ms\r\n",

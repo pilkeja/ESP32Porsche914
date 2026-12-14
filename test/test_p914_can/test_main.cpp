@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(2, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(3, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -483,6 +483,52 @@ void test_ids_match_can_map() {
   TEST_ASSERT_TRUE(p914::allIdsStandard());
 }
 
+// ---------------------------------------------------------------------------
+// 0x1F0 index 0xFD sensor setup
+// ---------------------------------------------------------------------------
+void test_sensor_setup_round_trip_and_layout() {
+  namespace sc = p914::sensor_channel;
+  p914::SensorSetup in;
+  in.installed_mask = static_cast<uint16_t>(sc::mask(sc::kRpm) | sc::mask(sc::kOilPressure) |
+                                            sc::mask(sc::kBattery));
+  in.fault_mask = sc::mask(sc::kOilPressure);
+  in.stale_mask = sc::mask(sc::kBattery);
+  CanFrame f;
+  p914::packSensorSetup(in, f);
+  TEST_ASSERT_EQUAL_HEX16(0x1F0, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0xFD, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x09, f.data[2]);  // bits 0 and 3
+  TEST_ASSERT_EQUAL_HEX8(0x02, f.data[3]);  // bit 9
+  TEST_ASSERT_EQUAL_HEX8(0x08, f.data[4]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[6]);
+  TEST_ASSERT_EQUAL_HEX8(0x02, f.data[7]);
+
+  p914::SensorSetup out;
+  TEST_ASSERT_TRUE(p914::decodeSensorSetup(f, out));
+  TEST_ASSERT_EQUAL_HEX16(in.installed_mask, out.installed_mask);
+  TEST_ASSERT_EQUAL_HEX16(in.fault_mask, out.fault_mask);
+  TEST_ASSERT_EQUAL_HEX16(in.stale_mask, out.stale_mask);
+
+  // Not node health or board check, and those are not sensor setup.
+  p914::NodeHealth nh;
+  p914::BoardCheck bc;
+  TEST_ASSERT_FALSE(p914::decodeNodeHealth(f, nh));
+  TEST_ASSERT_FALSE(p914::decodeBoardCheck(f, bc));
+  p914::packNodeHealth(p914::NodeHealth{}, f);
+  TEST_ASSERT_FALSE(p914::decodeSensorSetup(f, out));
+}
+
+void test_sensor_channel_masks() {
+  namespace sc = p914::sensor_channel;
+  TEST_ASSERT_EQUAL_HEX16(0x0001, sc::mask(sc::kRpm));
+  TEST_ASSERT_EQUAL_HEX16(0x0200, sc::mask(sc::kBattery));
+  TEST_ASSERT_EQUAL_HEX16(0x1000, sc::mask(sc::kSensorSupply));
+  TEST_ASSERT_EQUAL_HEX16(0x0000, sc::mask(sc::kCount));  // out of range = no bit
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_little_endian_u16_u32);
@@ -510,6 +556,8 @@ int main() {
   RUN_TEST(test_engine_frames_reject_other_ids);
   RUN_TEST(test_gps_status_round_trip);
   RUN_TEST(test_immobilizer_state_not_available);
+  RUN_TEST(test_sensor_setup_round_trip_and_layout);
+  RUN_TEST(test_sensor_channel_masks);
   RUN_TEST(test_ids_match_can_map);
   return UNITY_END();
 }

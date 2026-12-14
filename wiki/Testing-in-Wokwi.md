@@ -40,10 +40,10 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 At start-up, a short banner like:
 
 ```
-=== P914 Telemetry Node A - RPM / CAN Loopback ===
-Protocol version 1, node 1
+=== P914 Telemetry Node A - RPM, analog sensors / CAN Loopback ===
+Protocol version 3, node 1
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
-Sensors: 2/2 initialized
+Sensors: 9/9 initialized
 ```
 
 Then, once a second, one summary line per message received, for example:
@@ -59,11 +59,10 @@ That means: the engine message 0x100 arrived 50 times in the last second with RP
 
 Stop the simulator, click the clock generator in the diagram and change its frequency. RPM = frequency x 30 (two sparks per turn on a four-cylinder), so 200 Hz should read 6000.
 
+## 7. Try the analog sensors
+
+The diagram has one slider per analog sensor, to the right of the board: from top to bottom **5 V supply, throttle (TPS), MAP, oil pressure, fuel pressure, air/fuel ratio, battery**. Hover over a slider to see its name. All sensors start switched off, so first switch them on: click in the serial monitor, type `install all on` and press Enter. This is saved, so you only do it once per simulator (it survives restarts). Type `sensors` at any time to see every channel at once.
+
+The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). The simulator's analog readings are not perfectly exact, so expect a few percent either way. Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
+
 ## Things that are normal in Wokwi
-
-- A "TX unconfirmed" counter going up is a Wokwi quirk, not a bug.
-- Wokwi can't simulate the Node B display board, so that one is tested differently.
-
-## Tests on the PC
-
-There are also unit tests (`pio test -e native`). They need a C++ compiler (MinGW-w64) on Windows, so for now they are run automatically on our side and reported in each PR.

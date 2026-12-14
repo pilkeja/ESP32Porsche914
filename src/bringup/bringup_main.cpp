@@ -18,6 +18,7 @@
 #include "../board_checks.h"
 #include "../boot_info.h"
 #include "../config.h"
+#include "../settings.h"
 
 namespace {
 
@@ -73,6 +74,7 @@ void setup() {
 
   esp_task_wdt_add(nullptr);  // long checks feed it
   const BootInfo boot = readBootInfo();
+  settings::begin();
   selftest::Report& r = g_report;
 
   Serial.println("--- Chip and memory ---");
@@ -103,7 +105,10 @@ void setup() {
     board_checks::skip(r, bc::kSupplyBatt, "needs a real board");
     board_checks::skip(r, bc::kSupply5v, "needs a real board");
   } else {
-    board_checks::supply(r);
+    // Only the supplies whose sensor channel is installed in NVS; a bare
+    // board has none.
+    board_checks::supply(r, settings::installed(p914::sensor_channel::kBattery),
+                         settings::installed(p914::sensor_channel::kSensorSupply));
   }
   board_checks::resetHistory(r, boot);
   board_checks::skip(r, bc::kBringUpRecord, "written by this firmware below");

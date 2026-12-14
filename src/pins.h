@@ -48,8 +48,19 @@ constexpr uint8_t kCanRx = 5;
 constexpr uint8_t kRpmIn = 21;
 
 // ---------------------------------------------------------------------------
-// Supply monitors (ADC1), divided down to the ADC range. Read by the board
-// check once cfg::kSupplyMonitorFitted is true.
+// Analog 0-5 V senders (ADC1), each through a 10k/11k divider, Schottky clamp
+// to 3.3 V and RC anti-alias filter (docs/architecture.md, electrical notes).
+// ---------------------------------------------------------------------------
+constexpr uint8_t kOilPressureIn = 1;
+constexpr uint8_t kFuelPressureIn = 2;
+constexpr uint8_t kAfrIn = 6;
+constexpr uint8_t kMapIn = 7;
+constexpr uint8_t kTpsIn = 8;
+
+// ---------------------------------------------------------------------------
+// Supply monitors (ADC1), divided down to the ADC range. Read as sensor
+// channels (battery, 5 V sensor supply) and by the board check while their
+// channel is installed.
 // ---------------------------------------------------------------------------
 constexpr uint8_t kBatterySense = 9;
 constexpr uint8_t kSensorSupplySense = 10;
@@ -107,6 +118,32 @@ static_assert(kBatterySense != kRpmIn && kSensorSupplySense != kRpmIn, "Supply s
 static_assert(kBatterySense != kCanTx && kBatterySense != kCanRx, "Battery sense clashes with CAN");
 static_assert(kSensorSupplySense != kCanTx && kSensorSupplySense != kCanRx,
               "5 V supply sense clashes with CAN");
+// Every analog input: ADC1, not reserved, not shared with anything else.
+constexpr uint8_t kAnalogPins[] = {kOilPressureIn, kFuelPressureIn, kAfrIn, kMapIn,
+                                   kTpsIn,         kBatterySense,   kSensorSupplySense};
+static_assert(listIsUsable(kAnalogPins, sizeof(kAnalogPins)),
+              "Analog pins: reserved, LED, CAN or duplicate pin");
+static_assert(allAdc1(kAnalogPins, sizeof(kAnalogPins)), "Analog pins must be ADC1 (GPIO 1-10)");
+
+constexpr bool contains(const uint8_t* list, size_t n, uint8_t g) {
+  for (size_t i = 0; i < n; ++i) {
+    if (list[i] == g) return true;
+  }
+  return false;
+}
+
+constexpr bool allIn(const uint8_t* list, size_t n, const uint8_t* in, size_t in_n) {
+  for (size_t i = 0; i < n; ++i) {
+    if (!contains(in, in_n, list[i])) return false;
+  }
+  return true;
+}
+static_assert(!contains(kAnalogPins, sizeof(kAnalogPins), kRpmIn), "Analog pin clashes with RPM");
+// Bring-up must test every analog input (CLAUDE.md: new GPIOs go in both lists).
+static_assert(allIn(kAnalogPins, sizeof(kAnalogPins), kBringUpAdcPins, sizeof(kBringUpAdcPins)),
+              "Every analog pin must be in kBringUpAdcPins");
+static_assert(allIn(kAnalogPins, sizeof(kAnalogPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every analog pin must be in kBringUpGpioPins");
 static_assert(listIsUsable(kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Bring-up GPIO list has a reserved, LED, CAN or duplicate pin");
 static_assert(listIsUsable(kBringUpAdcPins, sizeof(kBringUpAdcPins)),

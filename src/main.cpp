@@ -13,6 +13,7 @@
 //   sensorTask    - sensor registry, then the frame scheduler
 //   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries
 //   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
+//   console       - serial commands: installed sensors and calibration (NVS)
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -23,11 +24,14 @@
 #include "can_bus.h"
 #include "can_monitor.h"
 #include "config.h"
+#include "console.h"
 #include "frame_table.h"
 #include "pins.h"
 #include "sensor_registry.h"
+#include "sensors/analog_sensor.h"
 #include "sensors/node_health_sensor.h"
 #include "sensors/rpm_sensor.h"
+#include "settings.h"
 #include "signal_store.h"
 
 namespace {
@@ -39,6 +43,19 @@ SignalStore g_store;
 FrameScheduler g_scheduler;
 BootInfo g_boot;
 RpmSensor g_rpm;
+
+// One per row of src/analog_channels.cpp, in that order (the 5 V supply
+// first, so the ratiometric senders see a fresh supply reading).
+AnalogSensor g_supply(AnalogChannel::kSensorSupply);
+AnalogSensor g_tps(AnalogChannel::kTps);
+AnalogSensor g_map(AnalogChannel::kMap);
+AnalogSensor g_oil(AnalogChannel::kOilPressure);
+AnalogSensor g_fuel(AnalogChannel::kFuelPressure);
+AnalogSensor g_afr(AnalogChannel::kAfr);
+AnalogSensor g_batt(AnalogChannel::kBattery);
+AnalogSensor* const g_analog[] = {&g_supply, &g_tps, &g_map, &g_oil, &g_fuel, &g_afr, &g_batt};
+static_assert(sizeof(g_analog) / sizeof(g_analog[0]) == kAnalogChannelCount,
+              "One AnalogSensor per analog channel");
 
 // Board check result, written once in setup() before the tasks start.
 bool g_blocked = false;
@@ -147,7 +164,7 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - RPM / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - RPM, analog sensors / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
@@ -160,6 +177,11 @@ void setup() {
                 g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
   Serial.printf("Protocol version %u, node %u, %s mode\r\n", p914::kProtocolVersion, cfg::kNodeId,
                 cfg::kLiveMode ? "live" : "bench");
+
+  settings::begin();
+  Serial.printf("Settings: %s, installed sensors 0x%04X\r\n",
+                settings::loadedFromNvs() ? "loaded from NVS" : "defaults (nothing saved yet)",
+                static_cast<unsigned>(settings::installedMask()));
 
   // Board check before anything touches the bus or the sensors. The loop
   // task is subscribed to the watchdog while it runs.
@@ -192,6 +214,7 @@ void setup() {
                   g_board_summary);
   } else {
     g_registry.add(&g_rpm);
+    for (AnalogSensor* a : g_analog) g_registry.add(a);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -203,6 +226,10 @@ void setup() {
                   pins::kRpmIn, static_cast<double>(cfg::kRpmPulsesPerRev),
                   static_cast<unsigned long>(cfg::kRpmZeroTimeoutMs));
   }
+  if (!g_blocked) {
+    Serial.println("Analog: type 'sensors' for the list, 'help' for commands. Channels not "
+                   "installed are sent as not fitted.");
+  }
   g_scheduler.setDiagnosticsOnly(g_blocked);
   g_scheduler.begin(now_us);
   Serial.printf("Frame table: %u frames\r\n", static_cast<unsigned>(frame_table::frameCount()));
@@ -210,6 +237,8 @@ void setup() {
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
+  console::begin(g_analog, kAnalogChannelCount);
+  startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 
 void loop() {

@@ -45,7 +45,10 @@ void adc(selftest::Report& r);
 void canLoopback(selftest::Report& r);
 // Normal mode: is our frame acknowledged, and which nodes can we hear?
 void canBus(selftest::Report& r);
-void supply(selftest::Report& r);
+// Battery and 5 V sensor supply, each only while its sensor channel is
+// installed (NVS settings). A battery out of range warns; a 5 V supply out of
+// range, or either divider open, fails.
+void supply(selftest::Report& r, bool battery_installed, bool supply_installed);
 void resetHistory(selftest::Report& r, const BootInfo& boot);
 void bringUpRecord(selftest::Report& r, const BootInfo& boot, bool required);
 void skip(selftest::Report& r, uint16_t check, const char* why);

@@ -28,6 +28,7 @@ constexpr SignalInfo kSignalInfo[] = {
     {SignalId::kBatteryMv, "batt_mv", cfg::kSignalMaxAgeVerySlowMs},
     {SignalId::kFuelLevel, "fuel_lvl", cfg::kSignalMaxAgeVerySlowMs},
     {SignalId::kOilTemp, "oil_temp_c", cfg::kSignalMaxAgeVerySlowMs},
+    {SignalId::kSensorSupplyMv, "supply_5v_mv", cfg::kSignalMaxAgeSupplyMs},
     {SignalId::kUptimeS, "uptime_s", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kNodeState, "node_state", cfg::kSignalMaxAgeHealthMs},
     {SignalId::kNodeFaults, "node_faults", cfg::kSignalMaxAgeHealthMs},

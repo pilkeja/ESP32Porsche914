@@ -8,20 +8,20 @@ Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, ev
 |---|---|---|
 | 4 / 5 | CAN transmit / receive (to the transceiver) | In use |
 | 21 | RPM signal from the ignition | In use |
-| 1 | Oil pressure | Planned (M3) |
-| 2 | Fuel pressure | Planned (M3) |
-| 6 | Wideband air/fuel ratio | Planned (M3) |
-| 7 | Manifold pressure (MAP) | Planned (M3) |
-| 8 | Throttle position (TPS) | Planned (M3) |
-| 9 | Battery voltage | Planned (M3) |
-| 10 | 5 V sensor supply check | Planned (M3) |
+| 1 | Oil pressure | In use (M3) |
+| 2 | Fuel pressure | In use (M3) |
+| 6 | Wideband air/fuel ratio | In use (M3) |
+| 7 | Manifold pressure (MAP) | In use (M3) |
+| 8 | Throttle position (TPS) | In use (M3) |
+| 9 | Battery voltage | In use (M3) |
+| 10 | 5 V sensor supply check | In use (M3) |
 | 11 / 12 / 13 | Thermocouple bus (SPI) | Planned (M6) |
 | 14 / 15 / 16 | Thermocouple chips: CHT1, CHT2, EGT1 | Planned (M6) |
 | 17 / 18 | I2C bus for the ADS1115 (fuel level, oil temp) | Planned (M5) |
 | 39 / 40 / 41 / 42 | SD card (its own SPI bus) | Planned (M4) |
 | 47 | Ignition on/off sense, so the logger can close its files | Planned (M4) |
 
-The analog sensors all use pins 1-10 because those are the pins whose analog converter keeps working when Wi-Fi is on.
+The analog sensors all use pins 1-10 because those are the pins whose analog converter keeps working when Wi-Fi is on. Each 0-5 V sender goes through a resistor divider so the pin never sees more than about 2.9 V.
 
 ## Off limits
 
@@ -40,4 +40,4 @@ This plan uses every free pin, so any extra inputs later will go on I2C or SPI e
 
 ## In the simulator
 
-In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM.
+In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor.
