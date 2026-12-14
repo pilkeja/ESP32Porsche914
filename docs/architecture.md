@@ -108,4 +108,5 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 | esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
 | `lib/p914_can`, SignalStore, sensor registry (v1 interface), frame table, common heartbeat, 0x1F0 node health, task watchdog, boot counter, native tests, `docs/p914.dbc` | Done (foundation change, Prompt 2a) |
 | RPM sensor | Next (Prompt 2b) |
+| Board self-test: bring-up firmware plus boot check (flash/PSRAM, GPIO, ADC, CAN transceiver, supply/brownout, reset reason); required before any real hardware, see CLAUDE.md "Hardware gate" | Planned, after RPM and before first hardware |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |

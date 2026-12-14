@@ -40,5 +40,10 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 - If PlatformIO can't run in your environment, say so. Never claim it builds.
 - `diagram.json` must simulate every new input (`wokwi-clock-generator` for pulses, `wokwi-potentiometer` for analog). Keep the CAN TX->RX jumper while `kCanSelfTestLoopback` is true.
 
+## Hardware gate
+- No work on real hardware until a board self-test exists and has passed on that board. This covers flashing a physical board for the first time, every new board from the manufacturer, and running in the car. Until then, work stays in Wokwi and `pio test -e native`.
+- The self-test is a standalone bring-up firmware, flashed first on every new board, plus a short check at every boot. Together they cover flash and PSRAM, GPIO, ADC, the CAN transceiver, supply voltage and brownout, and reset reason.
+- A board that fails the self-test, or the boot check, must not run live: the firmware stays out of normal operation and reports the failure.
+
 ## Changes
 - One sensor or feature per change. Output only new or modified files plus `diagram.json` updates.
