@@ -1,0 +1,80 @@
+// signal_store.h - Latest value of every signal on Node A.
+//
+// Sensors write signals here; the frame table reads them to pack frames, and
+// the logger will read them later. One slot per SignalId.
+//
+// Not thread-safe by design: the sensor registry, the store and the frame
+// scheduler all run in the one sensor task.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <p914_can.h>
+
+// Every signal in docs/can_map.md that Node A sends, plus node health.
+enum class SignalId : uint8_t {
+  // 0x100 engine fast
+  kRpm,         // rpm, filtered
+  kTps,         // % open
+  kMap,         // kPa
+  // 0x101 RPM detail
+  kRpmRaw,      // rpm, unfiltered
+  kRpmPeriodUs, // microseconds between ignition pulses
+  kRpmBits,     // p914::rpm_bits flags
+  kRpmGlitches, // glitches in the current window
+  // 0x102 fluids
+  kOilPressure,   // psi
+  kFuelPressure,  // psi
+  kAfr,           // air-fuel ratio
+  // 0x103 temperatures
+  kCht1,  // deg C
+  kCht2,  // deg C
+  kEgt1,  // deg C
+  // 0x104 slow
+  kBatteryMv,  // millivolts
+  kFuelLevel,  // % full
+  kOilTemp,    // deg C
+  // Node health (heartbeat and 0x1F0 index 0xFF)
+  kUptimeS,       // seconds since boot
+  kNodeState,     // p914::NodeState
+  kNodeFaults,    // OR of all sensor fault bits
+  kResetReason,   // esp_reset_reason_t
+  kBootCount,     // boots since NVS was erased
+  kFreeHeapKib,   // free internal RAM
+  kFreePsramKib,  // free PSRAM
+  kCount
+};
+
+constexpr size_t kSignalCount = static_cast<size_t>(SignalId::kCount);
+
+struct SignalReading {
+  float value = 0.0f;
+  p914::SignalState state = p914::SignalState::kNotFitted;
+  int64_t t_us = 0;  // esp_timer time of the last write; 0 if never written
+};
+
+class SignalStore {
+ public:
+  // Record a new value. `state` is what the sensor reports (normally kOk;
+  // kFault keeps the value for diagnostics; kStale means fitted but not
+  // ready yet).
+  void set(SignalId id, float value, p914::SignalState state, int64_t now_us);
+
+  // Latest reading as seen at `now_us`: kNotFitted if never written, kStale
+  // if older than the signal's max age, otherwise the state that was set.
+  SignalReading get(SignalId id, int64_t now_us) const;
+
+  // Age limit for a signal, in microseconds.
+  static int64_t maxAgeUs(SignalId id);
+  static const char* name(SignalId id);
+
+ private:
+  struct Slot {
+    float value = 0.0f;
+    p914::SignalState state = p914::SignalState::kNotFitted;
+    int64_t t_us = 0;
+    bool written = false;
+  };
+  Slot slots_[kSignalCount];
+};

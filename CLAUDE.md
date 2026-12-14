@@ -1,6 +1,6 @@
 # P914 Telemetry - Node A firmware rules
 
-Read docs/architecture.md and docs/can_map.md before changing code. They are the design; this file is the rules. Some parts named here (`lib/p914_can`, SignalStore, frame table, `docs/p914.dbc`) arrive with the foundation change; see "Implementation status" in docs/architecture.md.
+Read docs/architecture.md and docs/can_map.md before changing code. They are the design; this file is the rules.
 
 ## Toolchain
 - Target PlatformIO `espressif32 @ 9.0.0` = Arduino-ESP32 4.0.0 on ESP-IDF 6.1, C++17. Keep it pinned in `platformio.ini`; bump only on purpose and re-test CAN afterwards.

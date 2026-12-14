@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#include "sensor_types.h"
+#include <p914_can.h>
 
 namespace can_bus {
 
@@ -23,7 +23,8 @@ enum class State : uint8_t {
 struct Counters {
   uint32_t tx_queued;       // frames accepted by the driver
   uint32_t tx_errors;       // frames rejected (no free slot, bad frame, bus-off)
-  uint32_t tx_failed;       // frames the driver reported as not sent
+  uint32_t tx_failed;       // frames not sent: driver said so and a bus error was seen
+  uint32_t tx_unconfirmed;  // driver said not sent, but no bus error was seen
   uint32_t rx_frames;       // frames pulled from the RX queue
   uint32_t rx_dropped;      // frames lost because the RX queue was full
   uint32_t bus_errors;      // bus errors (bit/stuff/form/ACK/arbitration)
@@ -38,10 +39,10 @@ struct Counters {
 bool begin();
 
 // Queue a frame for transmission (waits at most cfg::kCanTxTimeoutMs).
-bool transmit(const CanFrame& frame);
+bool transmit(const p914::CanFrame& frame);
 
 // Wait up to `timeout_ms` for a received frame.
-bool receive(CanFrame& out, uint32_t timeout_ms);
+bool receive(p914::CanFrame& out, uint32_t timeout_ms);
 
 // Log state changes and run the bus-off recovery policy.
 // Call periodically from one health task.
