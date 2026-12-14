@@ -1,0 +1,112 @@
+# P914 telemetry architecture v1
+
+Decentralized telemetry and control for a 1972 Porsche 914 (2.34 L Type 4 flat-four, PerTronix Ignitor). Four ESP32 nodes share one 500 kbit/s CAN bus. Each CAN ID has exactly one sender, and every node can run alone: losing a node only loses that node's signals.
+
+The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.md](../CLAUDE.md).
+
+## Decisions (approved 2026-12-14)
+
+| # | Decision | Choice |
+|---|---|---|
+| 1 | Remote kill behaviour | Immobilizer only: block a restart, or cut only when RPM is 0 and GPS speed is under 3 km/h for 10 s |
+| 2 | If Node C fails | The car still runs (relay de-energized = normal) |
+| 3 | Frame model | Sensors write signals to a SignalStore; a frame table packs frames from signals |
+| 4 | Flag convention | 0 = OK, 2 status bits per signal, not-available sentinels instead of 0 |
+| 5 | SD logging | On Node A, as a full-bus black box |
+| 6 | Extra analog inputs | ADS1115 on I2C for slow channels (fuel level, oil temp); CAN stays on GPIO 4/5 |
+| 7 | RPM input pin | GPIO 21, so every ADC1 pin stays analog |
+| 8 | Node B board | Confirm the Waveshare 2.8C exposes 3 free GPIOs (CAN TX/RX, LED data) before relying on it |
+
+## Nodes
+
+| Node | Hardware | Role |
+|---|---|---|
+| A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
+| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts |
+| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer |
+| D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A), TPIC8101 knock |
+
+All nodes use the shared `lib/p914_can` library so each layout is defined once.
+
+## Safety and security
+
+- Remote kill never stops a moving car (decision 1). It is decided locally on Node C; CAN carries only its status.
+- SMS sender IDs can be spoofed. Remote commands need a changing code (counter plus shared secret, HOTP-style), a confirmation reply, and a lockout after 3 bad codes.
+- CAN has no authentication. Nothing received over CAN may cut ignition or fuel.
+
+## Electrical notes
+
+- Power: 200 A latching master disconnect, single-point star ground, automotive buck converters. Size the TVS for alternator load dump and add reverse-polarity protection.
+- RPM: coil negative or PerTronix output, then optocoupler (6N137 needs a 5 V supply; its open-collector output pulls up to 3.3 V) and a Schmitt trigger, giving a clean 3.3 V edge.
+- Analog 0-5 V senders: divider about 10k/11k so 0-5.5 V maps to about 0-2.9 V, inside the S3 ADC range at 12 dB attenuation (confirm in the S3 datasheet). This leaves room to detect a sender stuck at its rail. Add a Schottky clamp to 3.3 V and an RC anti-alias filter.
+- Ratiometric senders (MAP, TPS, pressures) are corrected using the measured 5 V sensor supply.
+- Thermocouples: ungrounded Type-K probes, MAX31855 or MAX31856, ferrites on the leads.
+- CAN: SN65HVD230 or isolated CA-IS3050G; split termination (60 ohm + 4.7 nF + 60 ohm) at the two bus ends.
+
+## Node A firmware
+
+Sensors never touch CAN. They write signals; a frame table decides what goes on the bus and when. That lets one frame mix sensors (0x100 = RPM + TPS + MAP), lets a frame go out before all its sensors exist (missing ones read "not fitted"), and lets the logger see everything.
+
+### Data flow
+
+1. **Sensor drivers** (`src/sensors/`) implement `ISensor`: `name()`, `init()`, `pollIntervalMs()`, `sample(now_us, SignalStore&)`, `faults()`. ISRs and bus access stay inside the driver.
+2. **SignalStore** (`src/signal_store.*`): one slot per `SignalId` holding value, state and timestamp. A slot not written within its max age reads as stale; a slot with no sensor reads as not fitted.
+3. **Frame table** (`src/frame_table.*`): a constant list of {CAN ID, period, pack function}. The scheduler packs due frames from the store and adds the sequence byte.
+4. **Frame sink fan-out:** every frame goes to `can_bus` and to the logger queue. `canRxTask` pushes received frames to the logger too, with a direction flag.
+5. **Logger** (`src/logger.*`): drains its queue into a buffer and writes to SD in large chunks, candump text format, one file per boot.
+
+The sensor registry, SignalStore and frame scheduler all run in the one sensor task, so they need no locks. The only cross-context sharing is ISR to driver (spinlock) and producers to the logger (queue).
+
+### Tasks
+
+| Task | Priority | Period | Job |
+|---|---|---|---|
+| can_rx | 5 | blocks, 100 ms timeout | Receive, decode, push to logger, rate-limited console summary |
+| can_health | 4 | 50 ms | Bus-off recovery with backoff and cap, counters |
+| sensors | 3 | 10 ms | Registry sample, then frame scheduler |
+| logger | 1 | 100 ms or on queue fill | SD writes, flush every 1-2 s, file rotation |
+
+Every task subscribes to the task watchdog and feeds it once per loop. Producers never block on the logger: if its queue is full they drop the frame and count it.
+
+### Pin map (DevKitC-1 N16R8)
+
+| GPIO | Use | Notes |
+|---|---|---|
+| 1 | Oil pressure | ADC1 |
+| 2 | Fuel pressure | ADC1 |
+| 4 / 5 | CAN TX / RX | Existing, tested |
+| 6 | Wideband AFR | ADC1 |
+| 7 | MAP | ADC1 |
+| 8 | TPS | ADC1 |
+| 9 | Battery voltage | ADC1, divider |
+| 10 | 5 V sensor supply monitor | ADC1, ratiometric correction |
+| 11 / 12 / 13 | SPI2 MOSI / SCK / MISO | Thermocouple bus |
+| 14 / 15 / 16 | CS CHT1 / CHT2 / EGT1 | MAX31855 or MAX31856 |
+| 17 / 18 | I2C SDA / SCL | ADS1115 (fuel level, oil temp, 2 spare), future baro or IMU |
+| 21 | RPM input | Digital only |
+| 39 / 40 / 41 / 42 | SPI3 SCK / MOSI / MISO / CS | SD card on its own bus |
+| 47 | Ignition sense | Lets the logger close files at key-off |
+| 38, 48 | Avoid | On-board RGB LED, depending on board revision |
+
+Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33-37 (Octal PSRAM), 43/44 (UART0 console). This plan uses every free S3 pin, so further inputs go on I2C or SPI expanders.
+
+### Cross-cutting services
+
+- **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
+- **Settings:** defaults stay in `config.h`; a versioned struct in NVS (Arduino `Preferences`) overrides them. Write NVS only when a value changes.
+- **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
+- **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
+- **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
+- **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
+- **Tests:** `[env:native]` unit tests for `lib/p914_can` and pure math (RPM, scaling, packing).
+- **Console:** rate-limited summaries only.
+
+## Implementation status
+
+| Part | Status |
+|---|---|
+| esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
+| Sensor registry, heartbeat | Done, pre-v1 interface (sensors pack their own frames) |
+| `lib/p914_can`, SignalStore, frame table, common heartbeat, watchdog, native tests, `docs/p914.dbc` | Next: foundation change (Prompt 2a) |
+| RPM sensor | After the foundation (Prompt 2b) |
+| SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |
