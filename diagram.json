@@ -12,12 +12,20 @@
         "flashSize": "16",
         "psramType": "octal"
       }
+    },
+    {
+      "type": "wokwi-clock-generator",
+      "id": "rpmgen",
+      "top": 0,
+      "left": -150,
+      "attrs": { "frequency": "100" }
     }
   ],
   "connections": [
     ["esp:TX", "$serialMonitor:RX", ""],
     ["esp:RX", "$serialMonitor:TX", ""],
-    ["esp:4", "esp:5", "orange", ["v0"]]
+    ["esp:4", "esp:5", "orange", ["v0"]],
+    ["rpmgen:CLK", "esp:21", "green", []]
   ],
   "dependencies": {},
   "serialMonitor": {

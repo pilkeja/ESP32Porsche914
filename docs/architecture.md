@@ -98,7 +98,7 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can` and pure math (RPM, scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ## Implementation status
@@ -107,5 +107,5 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 |---|---|
 | esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
 | `lib/p914_can`, SignalStore, sensor registry (v1 interface), frame table, common heartbeat, 0x1F0 node health, task watchdog, boot counter, native tests, `docs/p914.dbc` | Done (foundation change, Prompt 2a) |
-| RPM sensor | Next (Prompt 2b) |
+| RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |
