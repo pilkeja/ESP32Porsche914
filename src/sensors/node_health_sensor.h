@@ -1,12 +1,13 @@
 // node_health_sensor.h - Node health source: uptime, node state, reset
-// reason, boot counter, free heap, free PSRAM and the boot-time board check,
-// written as signals.
+// reason, boot counter, free heap, free PSRAM, SD logger state and the
+// boot-time board check, written as signals.
 //
 // The frame table packs these into the heartbeat (0x701) and the 0x1F0
 // diagnostics frame (index 0xFF node health, index 0xFE board check).
 //
 // Node state: board check failed -> fault (live operation blocked); a board
-// check warning or any sensor fault -> degraded; otherwise running.
+// check warning, any sensor fault or an SD logger error -> degraded; otherwise
+// running. (No card at all is reported as logger "not fitted", not degraded.)
 #pragma once
 
 #include <p914_can.h>

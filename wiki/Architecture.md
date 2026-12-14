@@ -31,7 +31,7 @@ This split means a message can go out before all of its sensors exist, and addin
 | CAN receive | As messages arrive | Reads the bus, prints a short summary once a second |
 | CAN health | Every 50 ms | Recovers the bus if it shuts down from errors, with pauses between attempts and a limit on retries |
 | Sensors | Every 10 ms | Reads sensors, then sends the messages that are due |
-| Logger | Every 100 ms | Writes to the SD card (coming in M4) |
+| Logger | Every 100 ms | Writes every message to the SD card and saves it once a second ([[SD Card Logging\|SD-Card-Logging]]) |
 
 A watchdog keeps an eye on every job and restarts the board if one hangs. Each boot is counted and the reason for the last reset is reported in the heartbeat message.
 
@@ -53,7 +53,7 @@ These were agreed on 14 Dec 2026:
 - One master disconnect, a single star ground point, and automotive-grade power supplies with surge protection.
 - The ignition signal is cleaned up through an optocoupler and a Schmitt trigger before it reaches the ESP32.
 - 0-5 V senders go through a voltage divider so the ESP32 sees about 0-2.9 V, which also lets us spot a sender stuck at its limit.
-- Thermocouples use ungrounded Type-K probes, each with its own MAX31855K converter chip, on a shared SPI bus. The SD card gets a separate bus so it can never hold up a temperature reading.
+- Thermocouples use ungrounded Type-K probes, each with its own MAX31855K converter chip, on a shared SPI bus. The SD card has a separate bus so it can never hold up a temperature reading.
 - The CAN bus is terminated at both ends.
 
 For the full detail see `docs/architecture.md` in the repository.

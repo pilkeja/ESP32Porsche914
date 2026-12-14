@@ -1,0 +1,50 @@
+# SD card logging
+
+Node A keeps a **black box** of the CAN bus on a microSD card: every message it sends and every message it hears, each with the time it happened. After a drive you pull the card (or, in the simulator, just stop it) and you have a complete record of what every sensor and node said, which you can replay or graph on a PC.
+
+## What gets recorded
+
+- Every message Node A puts on the bus (RPM, pressures, temperatures, diagnostics, heartbeat), marked **T** for "transmitted".
+- Every message Node A receives from the other nodes, marked **R** for "received". On the bench, where Node A hears its own messages through the loopback jumper, you'll see each message twice: once as T and once as R.
+- The time of each message, in seconds since the board started (to the microsecond). Real date and time will come once the GPS node (M8) shares the clock.
+
+It keeps recording even if the board self-test has blocked normal running, so the record of a faulty board's diagnostics isn't lost.
+
+## The files
+
+Everything goes into a folder called `P914` on the card:
+
+| File | What it is |
+|---|---|
+| `LOG00042.LOG` | The log itself, one line per CAN message. A new file every time the board starts, numbered one higher than the last. Very long drives roll over to the next number every 64 MB. |
+| `LOG00042.TXT` | A short note about that log: which boot it came from, why the board last restarted, the CAN protocol version, and whether it was on the bench or in the car. |
+
+A log line looks like this:
+
+```
+(0000000012.345678) can0 100#B80B640190011203 T
+```
+
+That reads as: 12.345678 seconds after start-up, message ID 0x100 (engine), these eight data bytes, sent by Node A. It's the standard text format of the Linux CAN tools (`candump`), so free tools can open it directly: **SavvyCAN**, **python-can**, **cantools** and `canplayer`. Load the project's CAN database (`docs/p914.dbc`) alongside it and the tools turn the bytes into RPM, psi and degrees for you.
+
+## Built to survive a car
+
+- **Never slows anything down.** Sensors and the CAN bus hand messages to the logger and move on. If the card ever falls behind, messages are dropped and counted rather than holding up the engine data.
+- **Saved every second.** The log is made safe on the card once a second, so if the power is cut (key off, a flat battery, a loose wire) you lose at most about the last second, and the file still opens fine. A proper "finish writing at key-off" circuit comes later.
+- **No card, no problem.** If there's no card, or it's pulled out while driving, everything else keeps running. Node A reports "no card" or "error" and keeps trying the card again by itself, a little less often each time (up to every 30 seconds). Put a card back in and a new log starts.
+- **Full card.** When the card gets down to its last 4 MB, the oldest log is deleted to make room. If there's nothing old left to delete, logging stops and Node A reports the card as full.
+
+## How Node A reports it
+
+- The **node health** diagnostics on the bus carry the logger state: logging, off (still starting), error, or no card. An error (card full, write failed) also marks Node A as "running with a problem" in its heartbeat. A missing card doesn't, because you may simply not have fitted one.
+- The serial console prints a `[LOG]` line every 5 seconds, and the `log` command shows the full story: current file, messages logged and dropped, bytes written and free space.
+
+## Hardware
+
+A bare 3.3 V microSD socket on its own SPI bus (GPIO 39-42, see [[Pin Map|Pin-Map]]), separate from the thermocouples so a slow card can never delay a temperature reading. Use a plain 3.3 V socket, not a 5 V Arduino module with a level shifter. Any normal microSD card formatted as FAT32 works.
+
+## In the simulator
+
+Wokwi has a pretend microSD card. When you stop the simulation, Wokwi copies the card's contents into the project folder `wokwi/sdcard/`, so you can open the log files right in VS Code. Step by step: [[Testing in Wokwi|Testing-in-Wokwi]], section 9.
+
+The technical detail (queue sizes, timings, file rules) is in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#sd-card-logger).
