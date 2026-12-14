@@ -1,0 +1,27 @@
+# Roadmap
+
+Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche914/milestones). A milestone is closed when everything in it is merged.
+
+| Milestone | What it delivers | Status |
+|---|---|---|
+| **M1 Foundation and RPM** | CAN driver with error recovery, architecture and CAN map, shared message library, SignalStore and frame table, heartbeat, RPM sensor | Done |
+| **M2 Board self-test** | A bring-up program flashed first on every new board, plus a quick check at every boot. A board that fails never runs live. | In progress (PR 6) |
+| **M3 Analog sensors** | Oil and fuel pressure, MAP, throttle, air/fuel ratio, battery and 5 V supply | Next |
+| **M4 SD card logging** | Full-bus black box on Node A, one file per drive | Planned |
+| **M5 Settings and slow channels** | Saved settings, plus fuel level and oil temperature via the ADS1115 | Planned |
+| **M6 Thermocouples** | Cylinder head and exhaust temperatures | Planned |
+| **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | Design in review |
+| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | Planned |
+| **M9 Chassis node (Node D)** | Suspension travel and knock | Future |
+
+## The hardware gate
+
+Nothing goes onto a real board, or into the car, until that board has passed the self-test from M2. Until then everything is tested in Wokwi and with the PC unit tests.
+
+## Done so far
+
+- **PR 1:** moved CAN to the current ESP-IDF driver and added safe bus-off recovery.
+- **PR 2:** wrote down the architecture and CAN map.
+- **PR 3:** built the foundation: shared CAN library, SignalStore, frame table, heartbeat, watchdog.
+- **PR 4:** RPM sensor on GPIO 21.
+- **PR 5:** made the board self-test a rule before any real hardware.

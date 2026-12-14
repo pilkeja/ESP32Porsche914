@@ -47,3 +47,4 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 
 ## Changes
 - One sensor or feature per change. Output only new or modified files plus `diagram.json` updates.
+- Update the affected pages in `wiki/` in the same PR (friendly language, no low-level detail; `docs/` stays the source of truth). A workflow publishes `wiki/` to the GitHub Wiki on merge.

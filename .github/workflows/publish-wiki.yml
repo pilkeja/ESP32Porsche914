@@ -1,0 +1,22 @@
+# Copies the wiki/ folder to the GitHub Wiki whenever it changes on main.
+# Edit the pages in wiki/ through a pull request, not in the Wiki web editor:
+# web edits are overwritten on the next publish.
+name: Publish wiki
+on:
+  push:
+    branches: [main]
+    paths:
+      - wiki/**
+      - .github/workflows/publish-wiki.yml
+  workflow_dispatch:
+concurrency:
+  group: publish-wiki
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  publish-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Andrew-Chen-Wang/github-wiki-action@v5
