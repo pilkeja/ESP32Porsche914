@@ -99,7 +99,7 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_dash` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -140,4 +140,5 @@ Not covered yet: the supply checks need the battery and 5 V dividers (battery se
 | RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
 | Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks wait for the battery sensor |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |
-| Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; `lib/p914_dash` logic can start on native, display code after the board self-test |
+| Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
+| Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |

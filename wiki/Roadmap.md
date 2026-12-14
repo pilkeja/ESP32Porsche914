@@ -10,7 +10,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M4 SD card logging** | Full-bus black box on Node A, one file per drive | Planned |
 | **M5 Settings and slow channels** | Saved settings, plus fuel level and oil temperature via the ADS1115 | Planned |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | Planned |
-| **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | Design approved ([[Dash Display|Dash-Display]]); logic can start before hardware |
+| **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light and security logic done and tested on the PC; screens wait for the board ([[Dash Display|Dash-Display]]) |
 | **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | Planned |
 | **M9 Chassis node (Node D)** | Suspension travel and knock | Future |
 
