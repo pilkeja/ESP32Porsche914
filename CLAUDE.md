@@ -44,6 +44,8 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 - No work on real hardware until a board self-test exists and has passed on that board. This covers flashing a physical board for the first time, every new board from the manufacturer, and running in the car. Until then, work stays in Wokwi and `pio test -e native`.
 - The self-test is a standalone bring-up firmware, flashed first on every new board, plus a short check at every boot. Together they cover flash and PSRAM, GPIO, ADC, the CAN transceiver, supply voltage and brownout, and reset reason.
 - A board that fails the self-test, or the boot check, must not run live: the firmware stays out of normal operation and reports the failure.
+- Bring-up: PlatformIO env `bringup` on a bare board (USB plus a GPIO4-GPIO5 jumper); `bringup_wokwi` for the simulator. Boot check: `board_checks::runBootCheck()` in `setup()`. Rules live in `lib/p914_selftest`; see docs/architecture.md "Board self-test".
+- A new GPIO goes in `pins::kBringUpGpioPins` (and `kBringUpAdcPins` for ADC1) so bring-up tests it.
 
 ## Changes
 - One sensor or feature per change. Output only new or modified files plus `diagram.json` updates.

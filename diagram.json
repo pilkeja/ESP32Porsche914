@@ -10,7 +10,8 @@
       "left": 0,
       "attrs": {
         "flashSize": "16",
-        "psramType": "octal"
+        "psramType": "octal",
+        "psramSize": "8"
       }
     },
     {

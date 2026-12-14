@@ -26,6 +26,7 @@ struct FrameDef {
   uint32_t period_ms;
   PackFn pack;
   const char* name;
+  bool diagnostic;  // still sent while live operation is blocked
 };
 
 // Number of frames in the table.
@@ -51,6 +52,9 @@ class FrameScheduler {
   // Pack and emit every frame that is due.
   void run(int64_t now_us, const SignalStore& store, FrameSink sink);
 
+  // Board check failed: send only the diagnostic frames (heartbeat, 0x1F0).
+  void setDiagnosticsOnly(bool on) { diagnostics_only_ = on; }
+
   const Stats& stats() const { return stats_; }
 
   static constexpr size_t kMaxFrames = 8;
@@ -59,4 +63,5 @@ class FrameScheduler {
   int64_t next_due_us_[kMaxFrames] = {};
   uint8_t seq_[kMaxFrames] = {};
   Stats stats_;
+  bool diagnostics_only_ = false;
 };

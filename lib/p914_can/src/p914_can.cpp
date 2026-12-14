@@ -134,6 +134,29 @@ bool decodeNodeHealth(const CanFrame& in, NodeHealth& out) {
   return true;
 }
 
+void packBoardCheck(const BoardCheck& in, CanFrame& out) {
+  Diag d;
+  d.index = kDiagIndexBoardCheck;
+  d.fault_flags = static_cast<uint8_t>(in.verdict);
+  d.raw = in.fail_mask;
+  // detail bytes: [u16 warn_mask][u8 reset_streak][u8 bringup_version]
+  d.detail = static_cast<uint32_t>(in.warn_mask) |
+             (static_cast<uint32_t>(in.reset_streak) << 16) |
+             (static_cast<uint32_t>(in.bringup_version) << 24);
+  packDiag(d, out);
+}
+
+bool decodeBoardCheck(const CanFrame& in, BoardCheck& out) {
+  Diag d;
+  if (!decodeDiag(in, d) || d.index != kDiagIndexBoardCheck) return false;
+  out.verdict = static_cast<BoardVerdict>(d.fault_flags);
+  out.fail_mask = d.raw;
+  out.warn_mask = static_cast<uint16_t>(d.detail & 0xFFFFu);
+  out.reset_streak = static_cast<uint8_t>((d.detail >> 16) & 0xFFu);
+  out.bringup_version = static_cast<uint8_t>((d.detail >> 24) & 0xFFu);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // 0x700 + node
 // ---------------------------------------------------------------------------

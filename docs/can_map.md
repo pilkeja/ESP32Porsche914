@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 1. This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 2 (2: board check record in 0x1F0, index 0xFE). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -33,7 +33,7 @@ Protocol version 1. This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change 
 | 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
 | 0x103 | A | 5 Hz | [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq] |
 | 0x104 | A | 2 Hz | [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq] |
-| 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one sensor per frame; index 0xFF = node health (free heap, free PSRAM, logger state) |
+| 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check |
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
 | 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
 | 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
@@ -49,7 +49,11 @@ Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (ab
 - **Heartbeat `reset_reason`:** the sender's own reset cause. ESP32 nodes send `esp_reset_reason_t` (0 unknown, 1 power-on, 3 software, 4 panic, 6 task watchdog, 9 brownout, ...). 0xFF = unknown.
 - **Heartbeat `node specific`:** Node A sends the low byte of its boot counter (kept in NVS).
 - **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
-- **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state: 0 off, 1 logging, 2 error, 0xFF not fitted][u8 rsv]. Until sensors report their own diagnostics, 0x1F0 carries only this record, once per second.
+- **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state: 0 off, 1 logging, 2 error, 0xFF not fitted][u8 rsv].
+- **0x1F0 index 0xFE (board check):** the result of Node A's boot-time board check (hardware gate). Byte 1 = verdict: 0 pass, 1 pass with warnings, 2 fail (live operation blocked), 0xFF not run. `raw` = u16 fail mask; `detail` = [u16 warn mask][u8 reset_streak: crash or brownout resets in a row, 0xFF = not available][u8 bringup_version: bring-up firmware version that passed on this board, 0 = never]. Mask bits: 0 chip, 1 flash size, 2 flash read/write, 3 PSRAM size, 4 PSRAM pattern, 5 internal RAM, 6 eFuse, 7 NVS, 8 GPIO, 9 ADC, 10 CAN loopback, 11 CAN bus, 12 5 V supply, 13 battery, 14 reset history, 15 bring-up record.
+- **0x1F0 rotation:** until sensors report their own diagnostics, 0x1F0 alternates node health (0xFF) and board check (0xFE), so each record repeats every 2 s.
+- **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
+- **0x681 self-test echo:** at boot Node A sends a few frames on its own reply ID 0x681 with `to_node` = 1 (itself) and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
 - **RPM stopped:** no ignition edge for 250 ms means the engine is stopped: 0x100 `rpm` = 0 with state OK (engine off is not a fault), `engine stopped` set, and `rpm_raw` = 0 and `period_us/10` = 0xFFFF in 0x101. Above 8500 rpm the value is still sent, with state fault and the out-of-range fault bit.
 - Values whose state is fault are still sent (for diagnostics); stale and not-fitted values are sent as the not-available sentinel.

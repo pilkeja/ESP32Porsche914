@@ -98,8 +98,38 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm` and other pure math (scaling, packing).
+- **Board self-test (hardware gate):** see the next section.
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
+
+### Board self-test (hardware gate)
+
+Required by CLAUDE.md before any real board is used. Two parts share the checks in `src/board_checks.*`; every pass/fail rule is pure code in `lib/p914_selftest` with native tests.
+
+1. **Bring-up firmware** (`src/bringup/`, PlatformIO env `bringup`). Flash it first on every new board, after any repair, and before moving a board to the car. Bare board: USB plus one GPIO4-GPIO5 jumper (or the CAN transceiver). It prints a PASS/FAIL line per check and writes the result to NVS (`bringup_ver`). `bringup_wokwi` is the same firmware for the simulator (`wokwi/bringup/`); it skips what Wokwi cannot model and never records a pass.
+2. **Boot check** in the main firmware, every boot, before CAN and the sensors start (about a second in Wokwi, much less on hardware).
+
+| Check | Bring-up | Boot | Wokwi | What it catches |
+|---|---|---|---|---|
+| chip | yes | yes | yes | Wrong chip, single-core part |
+| efuse | yes | | yes (fail shown as warn) | eFuse block 0 coding errors, bad MAC CRC |
+| flash_size | yes | yes | yes | Flash ID read fails or smaller than 16 MB (counterfeit or wrong module) |
+| flash_rw | yes | | yes | Erase/write/read-back of 4 sectors at each end of the unused `spiffs` partition |
+| psram_size | yes | yes | yes | PSRAM missing or under 8 MB |
+| psram_rw | all free PSRAM, 4 patterns | 256 KiB, 2 patterns | 1 MiB | Stuck bits, address faults, bridged data lines |
+| internal_ram | yes | yes | yes | Heap corruption, internal SRAM faults |
+| nvs | write/read/erase | boot counter saved | yes | NVS partition or flash faults |
+| gpio | yes | | no, real board only | Pins that do not follow their pulls, solder bridges between planned pins |
+| adc | yes | | no, real board only | ADC1 inputs that do not read their own pull-down and pull-up |
+| can_loopback | yes | yes | yes (jumper) | Controller, GPIO 4/5 and, when fitted, the transceiver: frames sent in self-test mode must echo back intact |
+| can_bus | yes | | warns (no other node) | Our frame not acknowledged although other nodes are heard (broken TX path) |
+| supply_batt, supply_5v | when fitted | when fitted | no | Battery outside 10.5-16 V, 5 V rail outside 4.75-5.25 V, open divider. `cfg::kSupplyMonitorFitted` is false until the battery sensor change |
+| reset_history | yes | yes | yes | 3 crash, watchdog or brownout resets in a row block live mode; 1-2 warn. The brownout detector stays on and NVS counts every brownout |
+| bringup_record | written | live mode | bench: skipped | In live mode (`kCanSelfTestLoopback` false) the board must have a bring-up pass |
+
+A failed boot check blocks live operation: no sensors start, only the heartbeat (`node_state` 3) and 0x1F0 are sent, with the board check record (index 0xFE) saying which checks failed, and the console repeats the reason every 5 s. If the CAN loopback failed the node stays off the bus. A warning sets `node_state` 2 (degraded) and the node runs.
+
+Not covered yet: the supply checks need the battery and 5 V dividers (battery sensor change); real-bus timing and EMI can only be judged in the car, through the CAN error counters, the reset history and the brownout count.
 
 ## Implementation status
 
@@ -108,5 +138,5 @@ Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33
 | esp_twai CAN driver, bus-off backoff, loopback self-test | Done (PR 1) |
 | `lib/p914_can`, SignalStore, sensor registry (v1 interface), frame table, common heartbeat, 0x1F0 node health, task watchdog, boot counter, native tests, `docs/p914.dbc` | Done (foundation change, Prompt 2a) |
 | RPM sensor on GPIO 21 (ISR period method, glitch rejection, stopped timeout, over-rev fault), pure math in `lib/p914_rpm` with native tests, Wokwi 100 Hz clock | Done (Prompt 2b) |
-| Board self-test: bring-up firmware plus boot check (flash/PSRAM, GPIO, ADC, CAN transceiver, supply/brownout, reset reason); required before any real hardware, see CLAUDE.md "Hardware gate" | Next, required before first hardware |
+| Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks wait for the battery sensor |
 | SD logger, NVS settings, ADS1115, thermocouples | Later, one per change |

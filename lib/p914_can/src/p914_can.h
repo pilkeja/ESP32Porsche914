@@ -16,7 +16,7 @@ namespace p914 {
 // ---------------------------------------------------------------------------
 // Protocol version (carried in every heartbeat)
 // ---------------------------------------------------------------------------
-constexpr uint8_t kProtocolVersion = 1;
+constexpr uint8_t kProtocolVersion = 2;  // 2: 0x1F0 board check record (index 0xFE)
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -209,7 +209,7 @@ struct RpmDetail {
 // ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
-// Index 0xFF = node health: raw = free internal heap KiB,
+// Index 0xFE = board check (below), index 0xFF = node health: raw = free internal heap KiB,
 // detail = [u16 free_psram_kib][u8 logger_state][u8 rsv].
 // ---------------------------------------------------------------------------
 constexpr uint8_t kDiagIndexNodeHealth = 0xFF;
@@ -233,6 +233,49 @@ struct NodeHealth {
   uint16_t free_heap_kib = kNaU16;
   uint16_t free_psram_kib = kNaU16;
   LoggerState logger_state = LoggerState::kNotFitted;
+};
+
+// ---------------------------------------------------------------------------
+// 0x1F0 index 0xFE: board check (hardware gate), sent alternately with node
+// health. [u8 index 0xFE][u8 verdict][u16 fail_mask]
+// [u16 warn_mask][u8 reset_streak][u8 bringup_version]
+// One bit per check in fail_mask and warn_mask (board_check::k*).
+// ---------------------------------------------------------------------------
+constexpr uint8_t kDiagIndexBoardCheck = 0xFE;
+
+namespace board_check {
+constexpr uint16_t kChip = 1u << 0;            // chip model and core count
+constexpr uint16_t kFlashSize = 1u << 1;       // physical flash size
+constexpr uint16_t kFlashRw = 1u << 2;         // erase/write/read a scratch area
+constexpr uint16_t kPsramSize = 1u << 3;       // PSRAM detected, expected size
+constexpr uint16_t kPsramRw = 1u << 4;         // PSRAM pattern test
+constexpr uint16_t kInternalRam = 1u << 5;     // heap integrity, internal RAM pattern
+constexpr uint16_t kEfuse = 1u << 6;           // eFuse coding errors, MAC CRC
+constexpr uint16_t kNvs = 1u << 7;             // NVS read/write
+constexpr uint16_t kGpio = 1u << 8;            // pull-up/down and pin-to-pin shorts
+constexpr uint16_t kAdc = 1u << 9;             // ADC1 channels read their pulls
+constexpr uint16_t kCanLoopback = 1u << 10;    // controller + pins (+ transceiver) echo
+constexpr uint16_t kCanBus = 1u << 11;         // another node acknowledged a frame
+constexpr uint16_t kSupply5v = 1u << 12;       // 5 V sensor supply in range
+constexpr uint16_t kSupplyBatt = 1u << 13;     // battery voltage in range
+constexpr uint16_t kResetHistory = 1u << 14;   // no run of crash or brownout resets
+constexpr uint16_t kBringUpRecord = 1u << 15;  // bring-up firmware passed on this board
+constexpr size_t kCount = 16;
+}  // namespace board_check
+
+enum class BoardVerdict : uint8_t {
+  kPass = 0,
+  kPassWithWarnings = 1,
+  kFail = 2,  // live operation blocked
+  kNotRun = 0xFF,
+};
+
+struct BoardCheck {
+  BoardVerdict verdict = BoardVerdict::kNotRun;
+  uint16_t fail_mask = 0;
+  uint16_t warn_mask = 0;
+  uint8_t reset_streak = kNaU8;  // consecutive crash/brownout resets, 0xFF = not available
+  uint8_t bringup_version = 0;   // bring-up firmware version that passed, 0 = never
 };
 
 // ---------------------------------------------------------------------------
@@ -271,6 +314,8 @@ void packDiag(const Diag& in, CanFrame& out);
 bool decodeDiag(const CanFrame& in, Diag& out);
 void packNodeHealth(const NodeHealth& in, CanFrame& out);
 bool decodeNodeHealth(const CanFrame& in, NodeHealth& out);  // false unless index 0xFF
+void packBoardCheck(const BoardCheck& in, CanFrame& out);
+bool decodeBoardCheck(const CanFrame& in, BoardCheck& out);  // false unless index 0xFE
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.
