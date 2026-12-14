@@ -4,7 +4,7 @@ Approved by James on 2026-12-14. This is the design for Node B, the dash display
 
 Node B is a read-only cockpit display. It listens to CAN, draws swipeable gauge screens on the 480x480 round touch screen, drives a 16-LED WS2812B shift light, and raises alerts. It never sends anything that can affect the engine.
 
-Wokwi cannot simulate this board, so display code on hardware waits for the board self-test (CLAUDE.md hardware gate). The pure logic (`lib/p914_dash`: alert rules, shift-light pattern, unit conversion, staleness, peaks) is built and unit-tested on `native` first.
+Wokwi cannot simulate this board, so display code on hardware waits for the board self-test (CLAUDE.md hardware gate). The pure logic (`lib/p914_dash`: alert rules, shift-light pattern, security icon, unit conversion, staleness) is built and unit-tested on `native` first.
 
 ## Decisions (2026-12-14)
 
@@ -13,13 +13,14 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | Board | Keep the Waveshare ESP32-S3-Touch-LCD-2.8C |
 | Node B pins | Node B exception to the reserved-pin rule: CAN TX/RX on GPIO 19/20, LED data on GPIO 0; schematic check before the build |
 | GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301 |
-| Screens | Order below, Home = RPM; no auto-return |
+| Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
 | Shift light | 16 LEDs, shift at 6000 RPM, over-rev at 6200 RPM |
 | Fuel system | Carburettors, regulator 2.5-2.8 psi; fuel pressure sender must be low range (0-15 psi) |
 | Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
 | Buzzer | Critical alerts only |
+| Security indicator | Small shield icon at the top of every screen showing whether the immobilizer on Node C is armed and working (James, 2026-12-14; states proposed below) |
 | Installed sensors | Each sensor has an installed flag, kept on Node A and switched from a Sensors screen on the dash. Not installed = hidden, no warning; installed and then lost = sensor-fault warning |
 
 ## Hardware and data sources
@@ -42,7 +43,7 @@ Node B reads only what other nodes already send ([can_map.md](can_map.md)):
 | 0x103 | 5 Hz | CHT1, CHT2, EGT1 |
 | 0x104 | 2 Hz | Battery voltage, fuel level, oil temperature |
 | 0x1F0 | 1 Hz | Node A sensor faults and health (diagnostics screen) |
-| 0x301 | 5 Hz | GPS speed, heading, satellites, fix type |
+| 0x301 | 5 Hz | GPS speed, heading, satellites, fix type, immobilizer state (security icon) |
 | 0x050 | 1 Hz | GPS time (sets the on-board RTC) |
 | 0x701, 0x703, 0x704 | 1 Hz | Heartbeats: node online, state, reset reason, protocol version |
 
@@ -54,25 +55,33 @@ The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free
 
 ## Screens and navigation
 
-Eight screens in a loop, plus a settings screen reached only when the car is stopped. Swiping left or right moves to the next or previous screen; dots along the bottom of the circle show where you are. Home is screen 1.
+Five screens in a loop, plus a settings screen reached only when the car is stopped. Swiping left or right moves to the next or previous screen; dots along the bottom of the circle show where you are. Home is screen 1. James cut the original eight screens to five on 2026-12-14 so that all the basics are on the first screen.
 
 | # | Screen | Main content | Small content | Frames |
 | --- | --- | --- | --- | --- |
-| 1 | Home: RPM | 270-degree RPM arc with shift zone, big digital RPM | MPH, oil pressure, hottest CHT | 0x100, 0x102, 0x103, 0x301 |
-| 2 | Speed | Big MPH | RPM, heading, satellites, GPS fix | 0x301, 0x100 |
-| 3 | Oil and fuel | Oil pressure arc, big number | Oil temp, fuel pressure, fuel level | 0x102, 0x104 |
-| 4 | Temperatures | Bars for CHT1, CHT2, EGT1, oil temp, with warning marks | Peak of each this drive | 0x103, 0x104 |
-| 5 | Mixture and load | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
-| 6 | Electrical and fuel | Battery volts, fuel level | Charging state (running vs not) | 0x104, 0x100 |
-| 7 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
-| 8 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version | Sensor fault list from 0x1F0, CAN error and frame counters | 0x1F0, 0x101, 0x70x |
-| S | Settings | Shift RPM, brightness, units, alert thresholds, Sensors screen (installed on/off) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| 1 | Home | 270-degree RPM arc with shift zone, big digital RPM | MPH, fuel level, battery volts with charging state | 0x100, 0x104, 0x301 |
+| 2 | Critical | Oil pressure, oil temp, fuel pressure, CHT, EGT (layout below) | Warning colours per tile | 0x102, 0x103, 0x104 |
+| 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
+| 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
+| 5 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x70x |
+| S | Settings | Shift RPM, brightness, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+
+### Layout of the busy screens
+
+The screen is a 480 px circle, about 71 mm across, and the outer 48 px is kept for the critical-alert ring, so the usable area is a circle about 380 px across (a square of about 270 px fits inside it).
+
+- **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (about 120 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). Tap swaps the big number between RPM and MPH.
+- **Critical (5 values, 6 readings):** a 2-3 layout. Top row, larger: oil pressure and oil temp (about 64 px digits, about 9 mm tall). Bottom row, smaller: fuel pressure, CHT and EGT (about 44 px digits, about 6.5 mm tall). CHT shows the hotter head with a small "1" or "2"; both heads are on the Peaks and Diagnostics screens. Each tile turns amber or red with its own alert, so a glance shows which value is the problem.
+- **Layout concern:** 44 px digits are readable when parked but small at a glance while driving. If they turn out too small on the real screen, the fallback is to move fuel pressure to the Engine tuning screen (it only matters when it is wrong, and its alert still takes over any screen).
+- Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted is skipped when swiping.
+
+The security icon sits at the top centre of every screen (see [Security indicator](#security-indicator)), and the amber warning banner sits just under it.
 
 ### Touch
 
 - **Swipe left/right:** next or previous screen, with wrap-around.
 - **Tap:** acknowledges an active alert. On screen 1, tap swaps the big number between RPM and MPH.
-- **Long-press 2 s:** reset peaks (screen 7), or open settings (screen 8) when stopped.
+- **Long-press 2 s:** reset peaks (screen 4), or open settings (screen 5) when stopped.
 - Targets are at least 80 px; nothing important sits in the outer 20 px of the circle.
 - The last screen used is saved in NVS (only when it changes) and restored at the next start.
 - No auto-return: the dash stays on the screen the driver picked.
@@ -84,7 +93,7 @@ The 16-LED WS2812B strip fills from the outside in as RPM rises, then flashes at
 | RPM band | LEDs |
 | --- | --- |
 | Below 4800 | Off |
-| 4800 to 6000 | Fill progressively: green, then yellow, then red |
+| 4800 to 6000 | Fill in pairs from both ends inwards, one pair per 150 RPM: 3 pairs green, 3 yellow, 2 red; full from 5850 |
 | 6000 (shift point) and above | All LEDs flash blue at 8 Hz |
 | Above 6200 (over-rev) | All LEDs solid red |
 
@@ -106,7 +115,7 @@ Starting values for the Type 4, adjustable in settings.
 | Low oil pressure | Critical | Engine running over 3 s and oil under 7 psi, or under 25 psi above 3000 RPM | 1 s | 3 psi above the limit |
 | High CHT (either head) | Warning / Critical | Over 450 F (232 C) / over 500 F (260 C) | 3 s | 20 F below |
 | High oil temperature | Warning / Critical | Over 230 F (110 C) / over 250 F (121 C) | 5 s | 10 F below |
-| Lean under load | Warning | AFR over 15.0 with MAP over 80 kPa | 0.5 s | AFR under 14.5 |
+| Lean under load | Warning | AFR over 15.0 with MAP over 80 kPa | 0.5 s | AFR under 14.5, or MAP back to 80 kPa or less |
 | High EGT | Warning | Over 1600 F (870 C); depends on probe position | 2 s | 50 F below |
 | Not charging | Warning | Engine running and battery under 13.0 V | 30 s | Over 13.3 V |
 | Overcharging | Critical | Battery over 15.0 V | 2 s | Under 14.7 V |
@@ -114,7 +123,7 @@ Starting values for the Type 4, adjustable in settings.
 | Low fuel pressure | Warning | Engine running and fuel pressure under 2.0 psi (carbs, regulator 2.5 to 2.8 psi); high warning over 3.5 psi, which can push past the float needles | 1 s | Back between 2.3 and 3.2 psi |
 | Over-rev | Warning | RPM over 6200 or 0x100 RPM fault | none | Under 6100 |
 | Node lost | Warning | No heartbeat from a fitted node for 3 s. Warning, not critical, because analog gauges back up everything critical. The amber banner names the node, e.g. "ENGINE NODE LOST", stays on screen until it returns, and the affected values show grey dashes | none | Heartbeat back |
-| Sensor fault | Warning | A signal goes to fault state | 1 s | State OK |
+| Sensor fault | Warning | A fitted signal goes to fault state or goes silent (stale). Not raised while its node is lost (the node-lost banner covers it) | 1 s | State OK |
 
 ### Behaviour
 
@@ -125,6 +134,23 @@ Starting values for the Type 4, adjustable in settings.
 - **Engine-off:** oil pressure, charging and fuel pressure alerts stay quiet while the engine is stopped (0x101 bit 0 or RPM 0), so key-on does not set them off.
 - **Display only:** Node B never asks any node to cut ignition or fuel.
 - **Shift light backup:** during a critical alert, all 16 LEDs flash red at 2 Hz (this takes priority over the shift pattern until acknowledged), so the alert is seen even when eyes are on the road.
+
+## Security indicator
+
+James asked on 2026-12-14 for a small, simple symbol showing that security is active and working. It is a shield icon, about 32 px, at the top centre of every screen, just inside the critical-alert ring so it stays visible during an alert. The amber warning banner sits under it.
+
+It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x301 ([can_map.md](can_map.md)). It is status only: the dash has no way to arm, disarm or trigger the immobilizer, and nothing on CAN can cut the engine (decision 1).
+
+| Icon | Meaning | When |
+| --- | --- | --- |
+| None | Security not fitted | Node C is not marked fitted in settings (same rule as not-installed sensors: hidden, no warning) |
+| Dim grey shield | Starting | Node C fitted but not heard yet (first 3 s), or still booting |
+| Green shield with tick | Armed and working | Armed, Node C running normally, cellular link up |
+| Grey outline shield | Disarmed | Security switched off |
+| Red shield with lock | Restart blocked | The immobilizer is holding the engine off |
+| Amber shield with "!" | Not confirmed working | Node C lost, faulted or degraded, protocol mismatch, no 0x301 for 3 periods, immobilizer fault, or armed with no cellular link |
+
+The Diagnostics screen shows the reason in words (for example "NO LINK" or "GPS NODE LOST"). Losing Node C also raises the usual "GPS NODE LOST" amber banner. The icon never flashes and never sounds the buzzer: it is a glanceable status, not an alert.
 
 ## Sensor states and startup
 
@@ -167,7 +193,13 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 ### Layout in the repo
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
-- `lib/p914_dash` (new, no Arduino or IDF headers): receive-side signal store with staleness, alert rules with hold and hysteresis, shift-light pattern, unit conversion, peak tracking. **Native-tested, buildable now.**
+- `lib/p914_dash` (no Arduino or IDF headers), native-tested:
+  - `dash_store`: receive-side store. Decodes 0x100-0x104, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
+  - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
+  - `security`: the security icon state.
+  - `units`: C to F, km/h to MPH, kPa to psi.
+  - Peak tracking is still to do.
 - `node_b/` (new PlatformIO env): `pins.h`, `config.h`, display and touch drivers, `ui/` with one file per screen (`create()` once at boot, `update(model)` each frame), `ui/theme` for colours and fonts.
 
 ### Tasks
@@ -180,7 +212,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 | ui | 2 | 10 ms | Copy a snapshot of the store, update widgets, run the LVGL timer handler; the only task that touches LVGL |
 | heartbeat | 1 | 1 s | Send 0x702 |
 
-All tasks feed the watchdog and use `vTaskDelayUntil`. The store is shared through a spinlock; the UI copies a snapshot instead of holding the lock while drawing.
+Fitted nodes (which of Node C and D the car has) are a Node B setting; until they exist only Node A is fitted. All tasks feed the watchdog and use `vTaskDelayUntil`. The store is shared through a spinlock; the UI copies a snapshot instead of holding the lock while drawing.
 
 ### Memory and drawing
 

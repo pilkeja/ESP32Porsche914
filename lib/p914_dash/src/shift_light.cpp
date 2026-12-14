@@ -1,0 +1,101 @@
+#include "shift_light.h"
+
+namespace dash {
+namespace {
+
+constexpr uint32_t kChannelFullMa = 20;
+constexpr uint32_t kIdleMa = 1;
+
+void fill(LedFrame& out, Rgb c) {
+  for (Rgb& led : out.led) led = c;
+}
+
+Rgb pairColour(const ShiftConfig& cfg, size_t pair) {
+  if (pair < cfg.green_pairs) return colour::kGreen;
+  if (pair < static_cast<size_t>(cfg.green_pairs) + cfg.yellow_pairs) return colour::kYellow;
+  return colour::kRed;
+}
+
+// Light pair k: LED k from the left end and LED k from the right end.
+void setPair(LedFrame& out, size_t pair, Rgb c) {
+  out.led[pair] = c;
+  out.led[kLedCount - 1 - pair] = c;
+}
+
+uint8_t scale(uint8_t v, uint32_t num, uint32_t den) {
+  return static_cast<uint8_t>((static_cast<uint32_t>(v) * num) / den);
+}
+
+}  // namespace
+
+void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, int64_t now_us, LedFrame& out) {
+  fill(out, colour::kOff);
+  if (!valid || !(rpm >= cfg.fill_start_rpm)) return;
+
+  if (rpm > cfg.over_rev_rpm) {
+    fill(out, colour::kRed);
+    return;
+  }
+  if (rpm >= cfg.shift_rpm) {
+    const int64_t half = cfg.shift_flash_half_us > 0 ? cfg.shift_flash_half_us : 1;
+    if ((now_us / half) % 2 == 0) fill(out, colour::kBlue);
+    return;
+  }
+  // The band is split into one step per pair: the first pair lights at the
+  // fill start, the strip is full for the last step before the shift point
+  // (150 rpm each with the defaults).
+  const float band = cfg.shift_rpm - cfg.fill_start_rpm;
+  size_t pairs = kLedPairs;
+  if (band > 0.0f) {
+    pairs = 1 + static_cast<size_t>((rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band);
+  }
+  if (pairs > kLedPairs) pairs = kLedPairs;
+  for (size_t k = 0; k < pairs; ++k) setPair(out, k, pairColour(cfg, k));
+}
+
+void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore& store,
+                int64_t now_us, LedFrame& out) {
+  if (alerts.leds_override) {
+    fill(out, alerts.leds_red ? colour::kRed : colour::kOff);
+    return;
+  }
+  const Reading rpm = store.read(Sig::kRpm, now_us);
+  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), now_us, out);
+}
+
+bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {
+  fill(out, colour::kOff);
+  if (elapsed_us < 0 || elapsed_us >= static_cast<int64_t>(cfg.boot_sweep_us)) return false;
+  // Fill pair by pair over the first half, hold full for the second half.
+  const int64_t half = static_cast<int64_t>(cfg.boot_sweep_us) / 2;
+  size_t pairs = kLedPairs;
+  if (half > 0 && elapsed_us < half) {
+    pairs = 1 + static_cast<size_t>(elapsed_us * static_cast<int64_t>(kLedPairs) / half);
+    if (pairs > kLedPairs) pairs = kLedPairs;
+  }
+  for (size_t k = 0; k < pairs; ++k) setPair(out, k, pairColour(cfg, k));
+  return true;
+}
+
+uint32_t estimateCurrentMa(const LedFrame& frame) {
+  uint32_t sum = 0;
+  for (const Rgb& c : frame.led) sum += static_cast<uint32_t>(c.r) + c.g + c.b;
+  return sum * kChannelFullMa / 255u + kIdleMa * kLedCount;
+}
+
+void applyBrightness(LedFrame& frame, uint8_t level, uint16_t max_ma) {
+  for (Rgb& c : frame.led) c = Rgb{scale(c.r, level, 255), scale(c.g, level, 255), scale(c.b, level, 255)};
+  const uint32_t idle = kIdleMa * kLedCount;
+  if (max_ma <= idle) {
+    for (Rgb& c : frame.led) c = colour::kOff;
+    return;
+  }
+  const uint32_t ma = estimateCurrentMa(frame);
+  if (ma <= max_ma) return;
+  // Scale the colour current (everything above idle) to fit.
+  const uint32_t budget = max_ma - idle;
+  const uint32_t used = ma - idle;
+  for (Rgb& c : frame.led) c = Rgb{scale(c.r, budget, used), scale(c.g, budget, used), scale(c.b, budget, used)};
+}
+
+}  // namespace dash

@@ -1,0 +1,72 @@
+#include "security.h"
+
+namespace dash {
+
+SecurityStatus securityStatus(const DashStore& store, int64_t now_us) {
+  using p914::ImmobilizerMode;
+  using p914::NodeState;
+  constexpr uint8_t kNode = p914::kNodeGps;
+
+  SecurityStatus s;
+  if (!store.nodeFitted(kNode)) return s;  // hidden
+
+  auto attention = [&s](SecurityIssue why) {
+    s.icon = SecurityIcon::kAttention;
+    s.issue = why;
+    return s;
+  };
+
+  if (store.nodeLost(kNode, now_us)) return attention(SecurityIssue::kNodeLost);
+  if (!store.heartbeatSeen(kNode) ||
+      store.heartbeat(kNode).node_state == NodeState::kBooting) {
+    s.icon = SecurityIcon::kWaiting;
+    return s;
+  }
+  if (store.protocolMismatch(kNode)) return attention(SecurityIssue::kProtocolMismatch);
+  if (store.heartbeat(kNode).node_state == NodeState::kFault) {
+    return attention(SecurityIssue::kNodeFault);
+  }
+  if (!store.gpsStatusFresh(now_us)) return attention(SecurityIssue::kNoStatus);
+
+  const uint8_t state = store.gpsStatus().immobilizer_state;
+  switch (p914::immobilizerMode(state)) {
+    case ImmobilizerMode::kImmobilized:
+      s.icon = SecurityIcon::kImmobilized;
+      return s;
+    case ImmobilizerMode::kDisarmed:
+      s.icon = SecurityIcon::kDisarmed;
+      return s;
+    case ImmobilizerMode::kArmed:
+      if (store.heartbeat(kNode).node_state != NodeState::kRunning) {
+        return attention(SecurityIssue::kNodeFault);
+      }
+      if (!p914::immobilizerLinkUp(state)) return attention(SecurityIssue::kNoLink);
+      s.icon = SecurityIcon::kArmed;
+      return s;
+    default:
+      return attention(SecurityIssue::kImmobilizerFault);
+  }
+}
+
+const char* securityLabel(const SecurityStatus& s) {
+  switch (s.icon) {
+    case SecurityIcon::kHidden: return "NOT FITTED";
+    case SecurityIcon::kWaiting: return "STARTING";
+    case SecurityIcon::kArmed: return "ARMED";
+    case SecurityIcon::kDisarmed: return "DISARMED";
+    case SecurityIcon::kImmobilized: return "RESTART BLOCKED";
+    case SecurityIcon::kAttention: break;
+  }
+  switch (s.issue) {
+    case SecurityIssue::kNodeLost: return "GPS NODE LOST";
+    case SecurityIssue::kNodeFault: return "NODE FAULT";
+    case SecurityIssue::kProtocolMismatch: return "PROTOCOL MISMATCH";
+    case SecurityIssue::kNoStatus: return "NO STATUS";
+    case SecurityIssue::kImmobilizerFault: return "IMMOBILIZER FAULT";
+    case SecurityIssue::kNoLink: return "NO LINK";
+    case SecurityIssue::kNone: break;
+  }
+  return "CHECK";
+}
+
+}  // namespace dash

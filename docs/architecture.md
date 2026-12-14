@@ -123,7 +123,7 @@ A fault resets the filter, so a recovered sender reads its true value at once.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_dash` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -165,4 +165,5 @@ Not covered yet: real-bus timing and EMI can only be judged in the car, through 
 | Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks run once the battery / 5 V channels are installed |
 | Analog senders: one `AnalogSensor` class for oil and fuel pressure, MAP, TPS, wideband AFR, battery and the 5 V supply; maths in `lib/p914_analog` with native tests; NVS settings (installed flags, calibration); serial console; 0x102, 0x104 and the 0x1F0 sensor setup record (protocol 3); one Wokwi slider per channel | Done (analog sensors change) |
 | SD logger, ADS1115, thermocouples, CAN "set sensor installed" command (with Node B) | Later, one per change |
-| Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; `lib/p914_dash` logic can start on native, display code after the board self-test |
+| Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
+| Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |

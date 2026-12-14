@@ -4,18 +4,17 @@ Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-
 
 ## Screens
 
-Swipe left or right to move between screens. Dots along the bottom show where you are.
+Five screens, so everything you need while driving is close at hand. Swipe left or right to move between them. Dots along the bottom show where you are.
 
 | # | Screen | Shows |
 |---|---|---|
-| 1 | Home | Big RPM gauge, plus MPH, oil pressure and hottest cylinder head. Tap to swap RPM and MPH. |
-| 2 | Speed | Big MPH, heading, GPS satellites |
-| 3 | Oil and fuel | Oil pressure, oil temperature, fuel pressure, fuel level |
-| 4 | Temperatures | Both cylinder heads, exhaust and oil temperature, with this drive's peaks |
-| 5 | Mixture | Air/fuel ratio, manifold pressure, throttle |
-| 6 | Electrical | Battery voltage and charging, fuel level |
-| 7 | Peaks | Highest RPM and temperatures, lowest oil pressure. Hold 2 s to reset. |
-| 8 | Diagnostics | Which nodes are online, faults, CAN counters |
+| 1 | Home | Big RPM gauge, MPH, fuel level and battery (with whether it's charging). Tap to swap RPM and MPH. |
+| 2 | Critical | Oil pressure, oil temperature, fuel pressure, cylinder head temperature (the hotter head) and exhaust temperature |
+| 3 | Engine tuning | Air/fuel ratio, manifold pressure, throttle position |
+| 4 | Peaks | Highest RPM and temperatures, lowest oil pressure. Hold 2 s to reset. |
+| 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
+
+The Critical screen is the busiest: five values on a small round screen. Oil pressure and oil temperature get the bigger numbers, the other three are smaller. If those turn out too small to read at a glance on the real screen, fuel pressure can move to the Engine tuning screen. Its alert still pops up on any screen either way.
 
 Settings (shift point, brightness, units, alert limits) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
 
@@ -25,7 +24,7 @@ Not every sensor will be there on day one, and that's fine. Each sensor has an *
 
 ## Shift light
 
-The LEDs start filling at 4800 RPM (green, then yellow, then red), flash blue at the 6000 RPM shift point, and go solid red above 6200 RPM.
+The LEDs start filling from both ends at 4800 RPM (green, then yellow, then red), are full by 5850, flash blue at the 6000 RPM shift point, and go solid red above 6200 RPM. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
 
 ## Alerts
 
@@ -34,10 +33,25 @@ The LEDs start filling at 4800 RPM (green, then yellow, then red), flash blue at
 - A broken or missing sensor shows grey dashes, never a believable but wrong number, and never sets off a false alarm.
 - If the engine node goes quiet, the banner says so and stays up. The car's analog gauges remain the backup for everything critical.
 
+## Security indicator
+
+A small shield at the top of every screen tells you at a glance whether the immobilizer is on guard:
+
+| Shield | Meaning |
+|---|---|
+| Green with a tick | Armed and working: the security node is healthy and connected |
+| Grey outline | Disarmed |
+| Red with a lock | The immobilizer is blocking a restart |
+| Amber with "!" | Security can't be confirmed: the security node has gone quiet, reports a problem, or has lost its phone connection |
+| Dim grey | The security node is still starting up |
+| No shield | No security node fitted yet |
+
+It only shows status. The dash can't arm, disarm or trigger the immobilizer, and it never stops the engine. The security node (Node C) isn't built yet, so for now the shield stays hidden.
+
 ## Speed (MPH)
 
 Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built, MPH shows dashes.
 
 ## When it gets built
 
-The alert and shift-light logic can be written and tested on the PC now. The display itself can't run in Wokwi, so it waits until the board has passed its self-test.
+The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield and the unit conversions. They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way. The screen drawing itself can't run in Wokwi, so it waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.
