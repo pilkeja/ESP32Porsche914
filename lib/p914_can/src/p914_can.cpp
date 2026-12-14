@@ -94,6 +94,102 @@ bool decodeRpmDetail(const CanFrame& in, RpmDetail& out) {
 }
 
 // ---------------------------------------------------------------------------
+// 0x102
+// ---------------------------------------------------------------------------
+void packFluids(const Fluids& in, CanFrame& out) {
+  startFrame(kIdFluids, out);
+  putU16(&out.data[0], in.oil_psi_x10);
+  putU16(&out.data[2], in.fuel_psi_x10);
+  putU16(&out.data[4], in.afr_x100);
+  out.data[6] = statusByte(in.oil_state, in.fuel_state, in.afr_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeFluids(const CanFrame& in, Fluids& out) {
+  if (!matches(in, kIdFluids)) return false;
+  out.oil_psi_x10 = getU16(&in.data[0]);
+  out.fuel_psi_x10 = getU16(&in.data[2]);
+  out.afr_x100 = getU16(&in.data[4]);
+  out.oil_state = statusAt(in.data[6], 0);
+  out.fuel_state = statusAt(in.data[6], 1);
+  out.afr_state = statusAt(in.data[6], 2);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x103
+// ---------------------------------------------------------------------------
+void packTemps(const Temps& in, CanFrame& out) {
+  startFrame(kIdTemps, out);
+  putI16(&out.data[0], in.cht1_c);
+  putI16(&out.data[2], in.cht2_c);
+  putI16(&out.data[4], in.egt1_c);
+  out.data[6] = statusByte(in.cht1_state, in.cht2_state, in.egt1_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeTemps(const CanFrame& in, Temps& out) {
+  if (!matches(in, kIdTemps)) return false;
+  out.cht1_c = getI16(&in.data[0]);
+  out.cht2_c = getI16(&in.data[2]);
+  out.egt1_c = getI16(&in.data[4]);
+  out.cht1_state = statusAt(in.data[6], 0);
+  out.cht2_state = statusAt(in.data[6], 1);
+  out.egt1_state = statusAt(in.data[6], 2);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x104
+// ---------------------------------------------------------------------------
+void packSlow(const Slow& in, CanFrame& out) {
+  startFrame(kIdSlow, out);
+  putU16(&out.data[0], in.batt_mv);
+  putU16(&out.data[2], in.fuel_lvl_x10);
+  putI16(&out.data[4], in.oil_temp_c_x10);
+  out.data[6] = statusByte(in.batt_state, in.fuel_state, in.oil_temp_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeSlow(const CanFrame& in, Slow& out) {
+  if (!matches(in, kIdSlow)) return false;
+  out.batt_mv = getU16(&in.data[0]);
+  out.fuel_lvl_x10 = getU16(&in.data[2]);
+  out.oil_temp_c_x10 = getI16(&in.data[4]);
+  out.batt_state = statusAt(in.data[6], 0);
+  out.fuel_state = statusAt(in.data[6], 1);
+  out.oil_temp_state = statusAt(in.data[6], 2);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// 0x301
+// ---------------------------------------------------------------------------
+void packGpsStatus(const GpsStatus& in, CanFrame& out) {
+  startFrame(kIdGpsStatus, out);
+  putU16(&out.data[0], in.speed_kph_x10);
+  putU16(&out.data[2], in.heading_x10);
+  out.data[4] = in.sats;
+  out.data[5] = in.fix_type;
+  out.data[6] = in.immobilizer_state;
+  out.data[7] = in.seq;
+}
+
+bool decodeGpsStatus(const CanFrame& in, GpsStatus& out) {
+  if (!matches(in, kIdGpsStatus)) return false;
+  out.speed_kph_x10 = getU16(&in.data[0]);
+  out.heading_x10 = getU16(&in.data[2]);
+  out.sats = in.data[4];
+  out.fix_type = in.data[5];
+  out.immobilizer_state = in.data[6];
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 0x1F0
 // ---------------------------------------------------------------------------
 void packDiag(const Diag& in, CanFrame& out) {
