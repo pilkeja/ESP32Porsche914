@@ -42,11 +42,12 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 At start-up, a short banner like:
 
 ```
-=== P914 Telemetry Node A - RPM, analog sensors, thermocouples / CAN Loopback ===
+=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level / CAN Loopback ===
 Protocol version 4, node 1
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
-Sensors: 12/12 initialized
+Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
+Sensors: 13/13 initialized
 ```
 
 Then, once a second, one summary line per message received, for example:
@@ -66,7 +67,7 @@ Stop the simulator, click the clock generator in the diagram and change its freq
 
 The diagram has one slider per analog sensor, to the right of the board: from top to bottom **5 V supply, throttle (TPS), MAP, oil pressure, fuel pressure, air/fuel ratio, battery**. Hover over a slider to see its name. All sensors start switched off, so first switch them on: click in the serial monitor, type `install all on` and press Enter. This is saved, so you only do it once per simulator (it survives restarts). Type `sensors` at any time to see every channel at once.
 
-The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). The simulator's analog readings are not perfectly exact, so expect a few percent either way. Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
+The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). Left untouched, the sliders read about: 5 V supply 5000 mV (OK), throttle 10 %, MAP 35 kPa, oil 40 psi, fuel 2.7 psi, AFR 14.7, battery 13800 mV. The simulator's analog readings are not perfectly exact, so expect a few percent either way. (Wokwi's analog input reads about 13 % higher than the slider position suggests, so the slider starting points are set to match what Wokwi actually reads.) Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
 
 ## 8. Try the thermocouples
 
@@ -79,5 +80,15 @@ Wokwi has no thermocouple chip, so the project brings its own pretend MAX31855: 
 5. Push CHT1 above 350 C, or a chip's own temperature above 125 C: that is a fault too (the CHT value is still shown).
 
 Every fourth second a `THERMO_DIAG` line shows one thermocouple's details. The pretend chip is perfect, so it can't show real-world problems like ignition noise or a slightly inaccurate probe: those get checked on the real board.
+
+## 9. Try oil temperature and fuel level
+
+Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below the thermocouples, to the left of the board. Instead of real senders it has sliders for the senders' resistance.
+
+1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on` and `install fuellevel on`.
+2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, or type `sensors`.
+3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)** and **Fault**.
+4. Oil: 38.5 ohms reads 100 C, 291.5 ohms reads 40 C, 11.4 ohms reads 150 C. Fuel: 10 ohms is empty (0 %), 180 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
+5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
 
 ## Things that are normal in Wokwi

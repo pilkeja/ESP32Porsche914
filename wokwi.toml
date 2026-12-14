@@ -8,3 +8,9 @@ elf = ".pio/build/esp32-s3-devkitc-1/firmware.elf"
 [[chip]]
 name = 'max31855'  # used in diagram.json as "chip-max31855"
 binary = 'wokwi/chips/max31855.chip.wasm'
+
+# ADS1115 slow-sender board model (oil temperature and fuel level senders).
+# Source and build steps: wokwi/chips/README.md
+[[chip]]
+name = 'ads1115'  # used in diagram.json as "chip-ads1115"
+binary = 'wokwi/chips/ads1115.chip.wasm'

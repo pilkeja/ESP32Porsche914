@@ -80,6 +80,14 @@ constexpr uint8_t kCsCht2 = 15;
 constexpr uint8_t kCsEgt1 = 16;
 
 // ---------------------------------------------------------------------------
+// I2C bus (I2C0): ADS1115 16-bit ADC for the slow resistive senders (oil
+// temperature, fuel level, AIN2 = their pull-up reference rail, AIN3 spare),
+// and later a barometer or IMU. 3.3 V, with pull-ups on the ADS1115 board.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kI2cSda = 17;
+constexpr uint8_t kI2cScl = 18;
+
+// ---------------------------------------------------------------------------
 // Bring-up self-test pin lists (bare board, nothing fitted but USB and the
 // GPIO4-GPIO5 CAN jumper). CAN TX/RX are left out: the CAN loopback check
 // tests them, and the jumper would look like a short.
@@ -180,5 +188,16 @@ static_assert(noneIn(kThermoPins, sizeof(kThermoPins), kAnalogPins, sizeof(kAnal
               "Thermocouple pin clashes with an analog input");
 static_assert(allIn(kThermoPins, sizeof(kThermoPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every thermocouple pin must be in kBringUpGpioPins");
+
+// I2C bus: usable pins, no clash with anything else, tested by bring-up.
+constexpr uint8_t kI2cPins[] = {kI2cSda, kI2cScl};
+static_assert(listIsUsable(kI2cPins, sizeof(kI2cPins)), "I2C pins: reserved, LED, CAN or duplicate pin");
+static_assert(!contains(kI2cPins, sizeof(kI2cPins), kRpmIn), "I2C pin clashes with RPM");
+static_assert(noneIn(kI2cPins, sizeof(kI2cPins), kAnalogPins, sizeof(kAnalogPins)),
+              "I2C pin clashes with an analog input");
+static_assert(noneIn(kI2cPins, sizeof(kI2cPins), kThermoPins, sizeof(kThermoPins)),
+              "I2C pin clashes with the thermocouple bus");
+static_assert(allIn(kI2cPins, sizeof(kI2cPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every I2C pin must be in kBringUpGpioPins");
 
 }  // namespace pins

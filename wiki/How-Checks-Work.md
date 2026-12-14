@@ -9,10 +9,16 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build esp32-s3-devkitc-1** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
 | **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
 | **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
-| **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, dash logic) | Catches logic mistakes without any hardware |
+| **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, dash logic) | Catches logic mistakes without any hardware |
 | **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
 
 The checks run on every PR, every time new commits are pushed to it, and on every merge into `main`. A full run takes a few minutes; the first run after a toolchain change takes longer because GitHub has to download the ESP32 tools again.
+
+## The Testing panel in VS Code
+
+The unit tests are PC tests: they run on your computer, not on the ESP32. In VS Code's **Testing** panel (the flask icon) they now appear only under **native**; the board setups skip them, so you won't see a wall of red failures there any more.
+
+To run them on your own PC you need a C++ compiler for Windows (**MinGW-w64**), which isn't installed yet, so on your PC they will fail with a "gcc not found" style error. That's expected and harmless. **GitHub's checks are the source of truth**: they run the same tests on every PR, so you don't need to run them locally.
 
 ## Where to see the result
 
