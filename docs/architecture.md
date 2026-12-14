@@ -31,7 +31,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 ## Safety and security
 
 - Remote kill never stops a moving car (decision 1). It is decided locally on Node C; CAN carries only its status.
-- SMS sender IDs can be spoofed. Remote commands need a changing code (counter plus shared secret, HOTP-style), a confirmation reply, and a lockout after 3 bad codes.
+- SMS sender IDs can be spoofed. Remote commands need allow-listed numbers, a passphrase (James's choice 2026-12-14, stored only as a salted hash on Node C), a confirmation reply carrying a fresh random number, and a lockout after 3 bad tries. See [node_c.md](node_c.md#authentication).
 - CAN has no authentication. Nothing received over CAN may cut ignition or fuel.
 
 ## Electrical notes

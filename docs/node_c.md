@@ -11,7 +11,7 @@ Node C is a stand-alone node on the shared CAN bus. It owns the GPS (speed, posi
 | Kill behaviour | Immobilizer only: block a restart, or cut only when RPM is 0 and GPS speed is under 3 km/h for 10 s. Never stop a moving car | architecture.md decision 1 |
 | Node C failure | The car still runs: relay de-energized = normal | architecture.md decision 2 |
 | Who decides | The immobilizer is decided locally on Node C. Nothing received over CAN may cut ignition or fuel | architecture.md, CLAUDE.md |
-| SMS security | Sender numbers can be spoofed, so commands need a changing code, a confirmation reply, and a lockout after 3 bad codes | architecture.md |
+| SMS security | Sender numbers can be spoofed, so commands need a changing code, a confirmation reply, and a lockout after 3 bad codes. James chose a fixed passphrase (C5, 2026-12-14), so the changing element is the confirmation number Node C sends back | architecture.md, C5 below |
 | GPS | Beitian BN-220 on Node C, re-configured to 115200 baud / 10 Hz on every boot | node_b_ui.md |
 | CAN frames | 0x050 time, 0x300 position, 0x301 speed and immobilizer state, 0x703 heartbeat | can_map.md |
 | Dash | Shows the immobilizer as a shield icon; it can never arm, disarm or trigger it | node_b_ui.md |
@@ -79,7 +79,7 @@ Free for later: 5 (strapping, output only after boot), plus what is freed if the
 | Mode | What it means | 0x301 `immobilizer_state` | Dash shield |
 |---|---|---|---|
 | Disarmed | Security off (workshop, valet, development). KILL is refused. The relay never energizes | 0 | Grey outline |
-| Armed | Security on. A KILL from an allowed phone with a valid code can block the car | 1 | Green tick (amber "!" if no cell link) |
+| Armed | Security on. A confirmed KILL from an allowed phone with the passphrase can block the car | 1 | Green tick (amber "!" if no cell link) |
 | Block pending (new) | A KILL was accepted, but the car is running or moving. Nothing happens to the engine. The block starts at the next safe moment | 4 (proposed, see [CAN changes](#can-changes)) | Red lock with "!" (proposed) |
 | Immobilized | The restart is blocked: the relay opens the ignition circuit whenever the key is on | 2 | Red lock |
 | Fault | Relay feedback disagrees with the command, or the board check failed. The relay is held off, so the car runs | 3 | Amber "!" |
@@ -106,7 +106,7 @@ What the relay never does:
 
 Release always makes the car drivable, so it is always allowed at once, whatever the speed: the relay de-energizes and the mode returns to Armed. Ways to release:
 
-- **SMS** `RELEASE <code>` from an allowed number.
+- **SMS** `RELEASE <passphrase>` from an allowed number, then the YES reply.
 - **Hidden button** (choice C10): with the key on, press a short tap code (for example 4 digits as groups of taps). 3 wrong codes lock the button out for 15 minutes and send an SMS alert.
 - **USB console** on the bench (`immob release`), for development.
 
@@ -128,22 +128,24 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 SMS sender numbers can be faked, so a command needs all of these:
 
 1. **Allowed number:** the sender must be on a short list (up to 3 numbers) kept in NVS. Texts from other numbers are ignored silently: no reply (no hint to an attacker, no SMS cost), only a counter.
-2. **A one-time code:** a 6-digit code from an authenticator app on James's phone (choice C5). Each code works once; a used code is rejected even if it is still valid.
-3. **Confirmation for KILL:** Node C replies "Confirm KILL: reply YES 4821 within 5 min", with a fresh random number. Only that reply from the same number arms the block. This catches typos and texts sent to the wrong person. RELEASE and DISARM need no confirmation (they only make the car drivable).
-4. **Lockout:** 3 bad codes in a row lock out all remote commands for 1 hour, and every allowed number gets an alert. The hidden button still works during a lockout.
+2. **The passphrase** (choice C5, James's decision): a fixed passphrase that James chooses, in the text after the command word. Matching ignores case and extra spaces.
+3. **Confirmation for every command that changes something:** Node C replies "Confirm KILL: reply YES 4821 within 5 min", with a fresh random number, **to the allowed number**. Only that reply, from that number, within 5 minutes, carries the command out. A faked sender never sees the reply (it goes to the real phone), so knowing the passphrase alone is not enough. This also catches typos and texts sent to the wrong person.
+4. **Lockout:** 3 wrong passphrases or wrong YES numbers in a row lock out all remote commands for 1 hour, and every allowed number gets an alert. The hidden button still works during a lockout.
 
-The shared secret for the codes is set once over USB (`secret new` prints it to type into the authenticator app) and is never sent over SMS or CAN. Choice C9 covers encrypting it in flash.
+**The passphrase is a secret.** It is never written in the repo, the docs, the wiki, a PR, a log, the serial console output or on CAN. It is set on the device over USB (`secret set`, typed without echo), and Node C stores only a salted hash (SHA-256 with a random per-board salt) in NVS, never the passphrase itself. Choice C9 covers encrypting NVS before the car.
+
+**Trade-off of a fixed passphrase:** unlike a one-time code, a passphrase that someone sees (on your phone screen, in your sent messages, or intercepted from the cellular network, where SMS is not strongly encrypted) can be reused. The allowed numbers, the YES confirmation to your real phone and the lockout make that much harder to exploit, because an attacker would also need to receive texts sent to your number. Delete the command texts from your phone after use. One-time codes from an authenticator app can be added later without changing anything else (choice C5b).
 
 ### SMS commands (proposed)
 
-| Text | Needs code | Reply |
+| Text | Needs passphrase | Reply |
 |---|---|---|
 | `STATUS` | No (allowed numbers only, choice C8) | Mode, GPS fix and speed, battery volts, signal strength |
-| `LOCATE <code>` | Yes | A map link with the last position and its age |
-| `ARM <code>` | Yes | "Armed" |
-| `DISARM <code>` | Yes | "Disarmed" (also releases a block) |
-| `KILL <code>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized" |
-| `RELEASE <code>` | Yes | "Released, car can start" |
+| `LOCATE <passphrase>` | Yes | A map link with the last position and its age |
+| `ARM <passphrase>` | Yes, plus YES reply | "Armed" |
+| `DISARM <passphrase>` | Yes, plus YES reply | "Disarmed" (also releases a block) |
+| `KILL <passphrase>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized" |
+| `RELEASE <passphrase>` | Yes, plus YES reply | "Released, car can start" |
 
 Commands are not case-sensitive. Node C also sends alerts (choice C11): key turned on while Armed or Immobilized, a restart blocked, a fault, a lockout, and a boot after a power loss.
 
@@ -162,7 +164,7 @@ Commands are not case-sensitive. Node C also sends alerts (choice C11): key turn
 | 0x050 | 1 Hz | GPS time (time source 1), or none (0) before a fix |
 | 0x300 | 10 Hz | Latitude, longitude (unchanged layout) |
 | 0x301 | 5 Hz | Speed, heading, satellites, fix type, immobilizer state (unchanged layout; new mode value 4 proposed) |
-| 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad codes), GPS setup result, relay feedback, 12 V supply, board check |
+| 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad passphrases), GPS setup result, relay feedback, 12 V supply, board check |
 | 0x703 | 1 Hz | Heartbeat. `node specific` = cellular signal strength (0-31, 0xFF unknown), proposed |
 
 In this phase Node C receives only heartbeats, to know which nodes are online. It sends no commands.
@@ -175,7 +177,7 @@ The layouts of 0x300 and 0x301 stay as they are. If James approves, the build ad
 
 - New PlatformIO envs: `node_c` (classic ESP32, same pinned `espressif32 @ 9.0.0` platform, WROVER board with PSRAM), `node_c_bringup` and `node_c_bringup_wokwi`. All three join the CI matrix.
 - Sources in `node_c/` (own `pins.h` with `static_assert`s against the classic ESP32 reserved list, `config.h` with `namespace cfg`), selected per env with `build_src_filter`, the same approach planned for `node_b/`.
-- Shared code: `lib/p914_can` (frames), `lib/p914_selftest` (pass/fail rules, with classic ESP32 limits added). New pure libraries with native tests: `lib/p914_gps` (UBX parse and setup), `lib/p914_immob` (the mode state machine and the relay rule above, fed with key, speed and time), `lib/p914_auth` (one-time codes, replay and lockout, SMS command parsing).
+- Shared code: `lib/p914_can` (frames), `lib/p914_selftest` (pass/fail rules, with classic ESP32 limits added). New pure libraries with native tests: `lib/p914_gps` (UBX parse and setup), `lib/p914_immob` (the mode state machine and the relay rule above, fed with key, speed and time), `lib/p914_auth` (salted passphrase check, YES confirmation numbers, lockout, SMS command parsing).
 - Tasks follow the Node A rules: `vTaskDelayUntil`, every task on the task watchdog, no heap after setup, rate-limited serial, CAN bus-off backoff with a cap. The modem talks over AT commands on UART1 in its own task; a fault there never touches the immobilizer task.
 - Hardware gate: Node C is a new board type, so it gets its own bring-up firmware and boot check before it is flashed for real, covering flash and PSRAM, GPIO, ADC, CAN loopback (jumper 21-22), the 12 V monitor, reset history and the modem answering `AT`. A failed boot check keeps the relay off.
 
@@ -196,7 +198,7 @@ The layouts of 0x300 and 0x301 stay as they are. If James approves, the build ad
 | SIM7000G modem | **No** | Not simulated. In Wokwi a "fake modem" build reads SMS lines typed in the serial monitor (for example `sms +44... KILL 123456`) and prints replies, so the command and authentication flow can be tested end to end. The real modem is tested only on the bench, after the bring-up has passed |
 | Ignition, relay, feedback, button | Yes | Slide switch (key), relay module with an LED as the "ignition circuit", push button |
 | CAN | To confirm in step 1 whether Wokwi models the classic ESP32's CAN controller. If not, CAN is covered by native tests and the bench | |
-| One-time codes, state machine, GPS parsing | n/a | `pio test -e native` |
+| Passphrase check, confirmation, lockout, state machine, GPS parsing | n/a | `pio test -e native` |
 
 Bench and car tests that only real hardware can do: modem registration and SMS on James's SIM and carrier, current draw while parked, relay timing at key-on (must open within 100 ms), GPS reception in the car, and EMI from the ignition.
 
@@ -206,17 +208,18 @@ Each has a recommendation. Tick or change, then the spec is updated and approved
 
 **Relay and wiring**
 
-- [ ] **C1 What the relay interrupts.** Recommended: the ignition feed (PerTronix Ignitor and coil +). Alternatives: the fuel pump feed, the starter (terminal 50), or ignition and starter with a second relay.
+- [x] **C1 What the relay interrupts.** Decided by James (2026-12-14): the ignition coil feed (coil +, which also powers the PerTronix Ignitor).
 - [ ] **C2 Relay coil supply.** Recommended: from the switched ignition line, so no battery drain while parked and no way for the relay to be on with the key off. Alternative: permanent 12 V.
 - [ ] **C3 Also block after a stall?** Recommended: no, block only at a fresh key-on. Alternative: also block when the key is on, the engine has stopped (local RPM sense on Node C, plus Node A's RPM as an extra condition) and the car is stationary for 10 s. Needs a second ignition input on Node C.
 - [ ] **C4 No GPS fix at key-on.** Recommended: block if the key was off for at least 2 minutes and the last good fix was stationary. Stricter alternative: only block with a fresh stationary fix (a car parked indoors without a fix could then still be started; the block stays pending).
 
 **Authentication and commands**
 
-- [ ] **C5 Code type.** Recommended: 6-digit time-based codes (TOTP) from an authenticator app, using GPS or cellular network time, each code usable once. Alternative: counter-based codes (HOTP), which need no clock but fewer apps support them.
+- [x] **C5 Code type.** Decided by James (2026-12-14): a fixed passphrase that he chooses, set on the device over USB and stored only as a salted hash. Kept with it: allowed numbers, YES confirmation for every change, lockout. See the trade-off under Authentication.
+- [ ] **C5b One-time codes later?** Recommended: optional later change, adding authenticator-app codes on top of the passphrase.
 - [ ] **C6 Allowed numbers.** Which phone numbers (up to 3)? They are stored on Node C only, entered over USB, never in the repo.
-- [ ] **C7 Lockout.** Recommended: 3 bad codes lock remote commands for 1 hour, with an alert.
-- [ ] **C8 STATUS without a code?** Recommended: yes, from allowed numbers only (it reveals the mode but not the location).
+- [ ] **C7 Lockout.** Recommended: 3 wrong passphrases or YES numbers lock remote commands for 1 hour, with an alert.
+- [ ] **C8 STATUS without the passphrase?** Recommended: yes, from allowed numbers only (it reveals the mode but not the location).
 - [ ] **C9 Protecting the secret.** Recommended: plain NVS during development; turn on ESP32 flash and NVS encryption before the car (one-way eFuse step, done once per board, separate PR).
 
 **Alerts and local release**
@@ -226,7 +229,7 @@ Each has a recommendation. Tick or change, then the spec is updated and approved
 
 **Power and service**
 
-- [ ] **C12 SIM and carrier.** Which country and carrier? The SIM must support Cat-M1 (or 2G) and SMS. Many IoT-only SIMs do not support SMS.
+- [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (or 2G) and SMS. Many IoT-only SIMs do not support SMS.
 - [ ] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
 - [ ] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (5 V input or battery terminals) chosen after the schematic check.
 - [ ] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope.

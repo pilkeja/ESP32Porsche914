@@ -24,18 +24,18 @@ The immobilizer is built around one rule: **it never stops a running or moving c
 You text the car from your own phone. Because a text's sender can be faked, a command needs three things:
 
 - it comes from one of your allowed numbers (others are ignored without a reply),
-- it includes a one-time code from an authenticator app on your phone,
-- and for the stop command, you confirm with a second text ("reply YES 4821").
+- it includes your secret passphrase (you set it on the board over USB; it's never written down anywhere in the project),
+- and you confirm with a second text ("reply YES 4821"). That reply goes to your real phone, so someone faking your number never sees it.
 
-Three wrong codes lock out remote commands for an hour and alert you. To release the block you can text `RELEASE` with a code, or (if chosen) use a hidden button with a tap code, so you're never stranded somewhere without signal.
+Three wrong tries lock out remote commands for an hour and alert you. To release the block you can text `RELEASE` with your passphrase, or (if chosen) use a hidden button with a tap code, so you're never stranded somewhere without signal.
 
 | Text | What it does |
 |---|---|
 | `STATUS` | Tells you whether security is on, GPS, battery and signal |
-| `LOCATE` + code | Sends you a map link to the car |
-| `ARM` / `DISARM` + code | Turns security on or off (off for the workshop or valet) |
-| `KILL` + code | Blocks the next restart, once it is safe |
-| `RELEASE` + code | Lets the car start again |
+| `LOCATE` + passphrase | Sends you a map link to the car |
+| `ARM` / `DISARM` + passphrase | Turns security on or off (off for the workshop or valet) |
+| `KILL` + passphrase | Blocks the next restart, once it is safe |
+| `RELEASE` + passphrase | Lets the car start again |
 
 On the dash, the shield icon at the top shows the state: green when armed and working, a red lock when the restart is blocked, amber when something needs a look.
 
@@ -45,4 +45,4 @@ Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom
 
 ## Status
 
-The spec is waiting for James's choices (what the relay cuts, code type, alerts, SIM card and so on). Once approved it's built in four steps: board bring-up, GPS, immobilizer logic, then modem and SMS.
+Decided so far: the relay cuts the ignition coil feed, and commands use a passphrase. Still open: alerts, the hidden button, power details and the SIM card. Once approved it's built in four steps: board bring-up, GPS, immobilizer logic, then modem and SMS.
