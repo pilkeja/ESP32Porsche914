@@ -23,7 +23,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
 | B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
-| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer |
+| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer. Spec (approved 2026-12-14): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A), TPIC8101 knock |
 
 All nodes use the shared `lib/p914_can` library so each layout is defined once.
@@ -31,7 +31,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 ## Safety and security
 
 - Remote kill never stops a moving car (decision 1). It is decided locally on Node C; CAN carries only its status.
-- SMS sender IDs can be spoofed. Remote commands need a changing code (counter plus shared secret, HOTP-style), a confirmation reply, and a lockout after 3 bad codes.
+- SMS sender IDs can be spoofed. Remote commands need allow-listed numbers, a passphrase (James's choice 2026-12-14, stored only as a salted hash on Node C), a confirmation reply carrying a fresh random number, and a lockout after 3 bad tries. See [node_c.md](node_c.md#authentication).
 - CAN has no authentication. Nothing received over CAN may cut ignition or fuel.
 
 ## Electrical notes
@@ -192,3 +192,4 @@ Not covered yet: real-bus timing and EMI can only be judged in the car, through 
 | SD logger, ADS1115, CAN "set sensor installed" command (with Node B) | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
+| Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14; firmware next, in four steps |
