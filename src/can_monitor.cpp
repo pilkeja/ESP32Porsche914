@@ -6,6 +6,8 @@
 
 #include <algorithm>
 
+#include <selftest.h>
+
 #include "boot_info.h"
 
 namespace {
@@ -78,6 +80,7 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::EngineFast ef;
   p914::RpmDetail rd;
   p914::NodeHealth nh;
+  p914::BoardCheck bc;
   p914::Diag dg;
   p914::Heartbeat hb;
   uint8_t node = 0;
@@ -111,6 +114,10 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.add(" NODE_HEALTH faults=0x%02X heap=%uKiB psram=%uKiB logger=%u", nh.fault_flags,
              static_cast<unsigned>(nh.free_heap_kib), static_cast<unsigned>(nh.free_psram_kib),
              static_cast<unsigned>(static_cast<uint8_t>(nh.logger_state)));
+  } else if (p914::decodeBoardCheck(f, bc)) {
+    line.add(" BOARD_CHECK %s fail=0x%04X warn=0x%04X reset_streak=%u bringup=v%u",
+             selftest::verdictName(bc.verdict), static_cast<unsigned>(bc.fail_mask),
+             static_cast<unsigned>(bc.warn_mask), bc.reset_streak, bc.bringup_version);
   } else if (p914::decodeDiag(f, dg)) {
     line.add(" DIAG index=%u faults=0x%02X raw=%u detail=0x%08lX", dg.index, dg.fault_flags,
              static_cast<unsigned>(dg.raw), static_cast<unsigned long>(dg.detail));

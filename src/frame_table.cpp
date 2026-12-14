@@ -48,9 +48,30 @@ void packRpmDetail(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanF
   p914::packRpmDetail(f, out);
 }
 
-// 0x1F0 rotates over sensors once they report diagnostics; for now it only
-// carries the node-health record (index 0xFF).
-void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t, p914::CanFrame& out) {
+uint16_t maskOf(const SignalReading& r) {
+  if (!hasValue(r) || !(r.value >= 0.0f) || r.value > 65535.0f) return 0;
+  return static_cast<uint16_t>(r.value);
+}
+
+void packBoardCheck(const SignalStore& s, int64_t now_us, p914::CanFrame& out) {
+  p914::BoardCheck b;
+  b.verdict = static_cast<p914::BoardVerdict>(
+      u8Of(s.get(SignalId::kBoardVerdict, now_us), static_cast<uint8_t>(p914::BoardVerdict::kNotRun)));
+  b.fail_mask = maskOf(s.get(SignalId::kBoardFailMask, now_us));
+  b.warn_mask = maskOf(s.get(SignalId::kBoardWarnMask, now_us));
+  b.reset_streak = u8Of(s.get(SignalId::kResetStreak, now_us), p914::kNaU8);
+  b.bringup_version = u8Of(s.get(SignalId::kBringUpVersion, now_us), 0);
+  p914::packBoardCheck(b, out);
+}
+
+// 0x1F0 alternates the node-health record (index 0xFF, even counts) and the
+// board check record (index 0xFE, odd counts); it will rotate over sensors
+// too once they report diagnostics. `count` is the frame's send counter.
+void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::CanFrame& out) {
+  if (count & 1u) {
+    packBoardCheck(s, now_us, out);
+    return;
+  }
   p914::NodeHealth h;
   h.fault_flags = u8Of(s.get(SignalId::kNodeFaults, now_us), p914::fault::kNone);
   h.free_heap_kib = u16Of(s.get(SignalId::kFreeHeapKib, now_us), 1.0f);
@@ -77,10 +98,10 @@ void packHeartbeat(const SignalStore& s, int64_t now_us, uint8_t, p914::CanFrame
 }
 
 constexpr FrameDef kFrames[] = {
-    {p914::kIdEngineFast, cfg::kFrameEngineFastPeriodMs, &packEngineFast, "engine_fast"},
-    {p914::kIdRpmDetail, cfg::kFrameRpmDetailPeriodMs, &packRpmDetail, "rpm_detail"},
-    {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag"},
-    {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat"},
+    {p914::kIdEngineFast, cfg::kFrameEngineFastPeriodMs, &packEngineFast, "engine_fast", false},
+    {p914::kIdRpmDetail, cfg::kFrameRpmDetailPeriodMs, &packRpmDetail, "rpm_detail", false},
+    {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},
+    {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat", true},
 };
 
 constexpr size_t kFrameCount = sizeof(kFrames) / sizeof(kFrames[0]);
@@ -115,6 +136,10 @@ void FrameScheduler::run(int64_t now_us, const SignalStore& store, FrameSink sin
   for (size_t i = 0; i < n && i < kMaxFrames; ++i) {
     if (now_us < next_due_us_[i]) continue;
     const frame_table::FrameDef& def = frame_table::frame(i);
+    if (diagnostics_only_ && !def.diagnostic) {
+      next_due_us_[i] = now_us + static_cast<int64_t>(def.period_ms) * 1000;
+      continue;
+    }
 
     const int64_t period_us = static_cast<int64_t>(def.period_ms) * 1000;
     // Fixed grid to avoid drift; resync if we fell far behind.

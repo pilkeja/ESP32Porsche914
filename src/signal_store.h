@@ -43,6 +43,12 @@ enum class SignalId : uint8_t {
   kBootCount,     // boots since NVS was erased
   kFreeHeapKib,   // free internal RAM
   kFreePsramKib,  // free PSRAM
+  // Board check (0x1F0 index 0xFE)
+  kBoardVerdict,   // p914::BoardVerdict
+  kBoardFailMask,  // p914::board_check bits that failed
+  kBoardWarnMask,  // p914::board_check bits that warned
+  kResetStreak,    // abnormal resets in a row
+  kBringUpVersion, // bring-up firmware version that passed, 0 = never
   kCount
 };
 

@@ -97,6 +97,10 @@ constexpr uint32_t kSensorTaskPrio = 3;
 // ---------------------------------------------------------------------------
 constexpr const char* kNvsNamespace = "p914";
 constexpr const char* kNvsKeyBootCount = "boot_count";
+constexpr const char* kNvsKeyResetStreak = "rst_streak";    // u8, abnormal resets in a row
+constexpr const char* kNvsKeyBrownouts = "brownouts";       // u32, brownout resets ever
+constexpr const char* kNvsKeyBringUpVer = "bringup_ver";    // u8, 0 = never passed
+constexpr const char* kNvsKeyProbe = "st_probe";            // bring-up NVS write test
 
 // ---------------------------------------------------------------------------
 // RPM sensor (src/sensors/rpm_sensor.*, math in lib/p914_rpm)
@@ -128,6 +132,80 @@ static_assert(kRpmGlitchWindowSamples >= 1 && kRpmGlitchWindowSamples <= 16,
 // The highest valid rpm must be well clear of the glitch cut-off.
 static_assert(60.0e6f / (kRpmMaxValid * kRpmPulsesPerRev) > kRpmMinEdgeGapUs,
               "kRpmMinEdgeGapUs would reject real edges below kRpmMaxValid");
+
+// ---------------------------------------------------------------------------
+// Board self-test (hardware gate): src/board_checks.*, logic in
+// lib/p914_selftest. See docs/architecture.md "Board self-test".
+// ---------------------------------------------------------------------------
+// Live mode is the car: CAN in normal mode. Bench mode (loopback) is Wokwi and
+// the desk. In live mode a board must carry a bring-up pass record in NVS.
+constexpr bool kLiveMode = !kCanSelfTestLoopback;
+constexpr bool kRequireBringUpPass = kLiveMode;
+
+// Version of the bring-up firmware; it writes this to NVS when the board
+// passes. Raise both when the bring-up gains a check every board must redo.
+constexpr uint8_t kBringUpVersion = 1;
+constexpr uint8_t kBringUpMinVersion = 1;
+static_assert(kBringUpVersion >= kBringUpMinVersion && kBringUpMinVersion >= 1,
+              "Bring-up version must be at least the required minimum (and not 0)");
+
+// N16R8 module.
+constexpr uint32_t kExpectedFlashBytes = 16u * 1024u * 1024u;
+constexpr uint32_t kExpectedPsramBytes = 8u * 1024u * 1024u;
+
+// Memory pattern tests. The boot check tests a PSRAM block bigger than the
+// 64 KiB data cache, so the read-back comes from the chip and not the cache.
+// Bring-up tests the largest free block (in Wokwi, which runs slowly, 1 MiB).
+constexpr uint32_t kBootPsramTestBytes = 256u * 1024u;
+constexpr uint32_t kBringUpPsramSimBytes = 1024u * 1024u;
+constexpr uint32_t kInternalRamTestBytes = 16u * 1024u;
+constexpr uint32_t kMemTestChunkBytes = 256u * 1024u;  // watchdog fed between chunks
+
+// Bring-up flash test: erase, write, read back this many 4 KiB sectors at the
+// start and at the end of the (unused) "spiffs" data partition.
+constexpr uint32_t kFlashTestSectors = 4;
+
+// CAN checks. Loopback: frames sent in self-test mode must come back intact
+// (bare board: jumper GPIO4-GPIO5; with a transceiver: through it). They use
+// Node A's own reply ID 0x681 addressed to node A, cmd 0 (see can_map.md).
+constexpr uint32_t kCanCheckFrames = 4;
+constexpr uint32_t kCanCheckTimeoutMs = 50;
+// Bring-up bus check: listen this long for other nodes' heartbeats.
+constexpr uint32_t kCanBusListenMs = 1500;
+
+// Reset history: this many crash, watchdog or brownout resets in a row with
+// no clean power-on between them blocks live operation; fewer is a warning.
+constexpr uint8_t kResetStreakFail = 3;
+
+// Supply monitors on pins::kBatterySense / kSensorSupplySense. Not fitted
+// yet: the battery sensor change sets this true and confirms the ratios.
+constexpr bool kSupplyMonitorFitted = false;
+constexpr float kBatteryDividerRatio = 6.0f;       // battery V = pin V x ratio
+constexpr float kSensorSupplyDividerRatio = 21.0f / 11.0f;  // 10k / 11k divider
+constexpr float kBatteryMinMv = 10500.0f;          // a weak battery at key-on
+constexpr float kBatteryMaxMv = 16000.0f;          // regulator failure / load dump
+constexpr float kSensorSupplyMinMv = 4750.0f;
+constexpr float kSensorSupplyMaxMv = 5250.0f;
+constexpr float kSupplyOpenBelowPinMv = 150.0f;    // pin this low = divider open
+constexpr uint32_t kAdcSamples = 8;                // averaged per reading
+
+// Bring-up ADC check on a bare board, using the pin's internal pulls.
+constexpr float kAdcPullLowMaxMv = 400.0f;
+constexpr float kAdcPullHighMinMv = 1500.0f;
+constexpr uint32_t kPinSettleMs = 2;  // after changing a pull or driving a pin
+
+// Bring-up and blocked-mode console reminders.
+constexpr uint32_t kBoardReportIntervalMs = 10000;
+constexpr uint32_t kBringUpTaskStack = 4096;
+constexpr uint32_t kBringUpTaskPrio = 1;
+
+// Set by the [env:bringup_wokwi] build: skip checks Wokwi cannot model, and
+// never record a pass (a simulator pass says nothing about a real board).
+#if defined(P914_BRINGUP_WOKWI)
+constexpr bool kSimulator = true;
+#else
+constexpr bool kSimulator = false;
+#endif
 
 // ---------------------------------------------------------------------------
 // Sensor registry

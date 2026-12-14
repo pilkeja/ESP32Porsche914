@@ -1,19 +1,26 @@
 // node_health_sensor.h - Node health source: uptime, node state, reset
-// reason, boot counter, free heap and free PSRAM, written as signals.
+// reason, boot counter, free heap, free PSRAM and the boot-time board check,
+// written as signals.
 //
 // The frame table packs these into the heartbeat (0x701) and the 0x1F0
-// node-health diagnostics frame (index 0xFF).
+// diagnostics frame (index 0xFF node health, index 0xFE board check).
+//
+// Node state: board check failed -> fault (live operation blocked); a board
+// check warning or any sensor fault -> degraded; otherwise running.
 #pragma once
+
+#include <p914_can.h>
 
 #include "../sensor_registry.h"
 #include "../sensor_types.h"
 
 class NodeHealthSensor final : public ISensor {
  public:
-  // `registry` supplies the node-wide fault summary; `reset_reason` and
-  // `boot_count` are read once at boot.
-  NodeHealthSensor(const SensorRegistry& registry, uint8_t reset_reason, uint32_t boot_count)
-      : registry_(registry), reset_reason_(reset_reason), boot_count_(boot_count) {}
+  // `registry` supplies the node-wide fault summary; `reset_reason`,
+  // `boot_count` and `board` (the boot-time board check) are read once at boot.
+  NodeHealthSensor(const SensorRegistry& registry, uint8_t reset_reason, uint32_t boot_count,
+                   const p914::BoardCheck& board)
+      : registry_(registry), reset_reason_(reset_reason), boot_count_(boot_count), board_(board) {}
 
   const char* name() const override { return "node_health"; }
   bool init() override { return true; }
@@ -25,4 +32,5 @@ class NodeHealthSensor final : public ISensor {
   const SensorRegistry& registry_;
   const uint8_t reset_reason_;
   const uint32_t boot_count_;
+  const p914::BoardCheck board_;
 };

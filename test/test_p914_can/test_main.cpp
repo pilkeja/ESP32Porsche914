@@ -227,6 +227,51 @@ void test_diag_other_index_is_not_node_health() {
   TEST_ASSERT_EQUAL_HEX32(0xDEADBEEFu, out.detail);
 }
 
+void test_board_check_round_trip_and_layout() {
+  p914::BoardCheck in;
+  in.verdict = p914::BoardVerdict::kFail;
+  in.fail_mask = p914::board_check::kPsramRw | p914::board_check::kCanLoopback;
+  in.warn_mask = p914::board_check::kResetHistory;
+  in.reset_streak = 2;
+  in.bringup_version = 1;
+
+  CanFrame f;
+  p914::packBoardCheck(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x1F0, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0xFE, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(2, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x10, f.data[2]);  // fail_mask 0x0410, little-endian
+  TEST_ASSERT_EQUAL_HEX8(0x04, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[4]);  // warn_mask 0x4000
+  TEST_ASSERT_EQUAL_HEX8(0x40, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(2, f.data[6]);
+  TEST_ASSERT_EQUAL_HEX8(1, f.data[7]);
+
+  p914::BoardCheck out;
+  TEST_ASSERT_TRUE(p914::decodeBoardCheck(f, out));
+  TEST_ASSERT_EQUAL(p914::BoardVerdict::kFail, out.verdict);
+  TEST_ASSERT_EQUAL_HEX16(in.fail_mask, out.fail_mask);
+  TEST_ASSERT_EQUAL_HEX16(in.warn_mask, out.warn_mask);
+  TEST_ASSERT_EQUAL_UINT8(2, out.reset_streak);
+  TEST_ASSERT_EQUAL_UINT8(1, out.bringup_version);
+
+  // Not node health, and node health is not a board check.
+  p914::NodeHealth nh;
+  TEST_ASSERT_FALSE(p914::decodeNodeHealth(f, nh));
+  p914::packNodeHealth(nh, f);
+  TEST_ASSERT_FALSE(p914::decodeBoardCheck(f, out));
+}
+
+void test_board_check_defaults_and_bits() {
+  const p914::BoardCheck d;
+  TEST_ASSERT_EQUAL(p914::BoardVerdict::kNotRun, d.verdict);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
+  TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
+  TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
+  TEST_ASSERT_EQUAL_UINT8(2, p914::kProtocolVersion);
+}
+
 // ---------------------------------------------------------------------------
 // Heartbeat
 // ---------------------------------------------------------------------------
@@ -305,6 +350,8 @@ int main() {
   RUN_TEST(test_rpm_detail_round_trip);
   RUN_TEST(test_node_health_round_trip);
   RUN_TEST(test_diag_other_index_is_not_node_health);
+  RUN_TEST(test_board_check_round_trip_and_layout);
+  RUN_TEST(test_board_check_defaults_and_bits);
   RUN_TEST(test_heartbeat_round_trip);
   RUN_TEST(test_heartbeat_decode_node_range);
   RUN_TEST(test_ids_match_can_map);

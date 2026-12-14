@@ -3,6 +3,11 @@
 // Data flow: sensors -> SignalStore -> frame table -> CAN (and later the
 // logger). See docs/architecture.md.
 //
+// Hardware gate: setup() runs the board check first. If it fails, live
+// operation is blocked: no sensors start, only the heartbeat (state 3 fault)
+// and the 0x1F0 diagnostics go out, and the console repeats why. If the CAN
+// loopback itself failed, the node stays off the bus.
+//
 // Tasks (all periodic work uses vTaskDelayUntil; no delay()). Each one
 // subscribes to the task watchdog and feeds it once per loop.
 //   sensorTask    - sensor registry, then the frame scheduler
@@ -13,6 +18,7 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 
+#include "board_checks.h"
 #include "boot_info.h"
 #include "can_bus.h"
 #include "can_monitor.h"
@@ -33,6 +39,10 @@ SignalStore g_store;
 FrameScheduler g_scheduler;
 BootInfo g_boot;
 RpmSensor g_rpm;
+
+// Board check result, written once in setup() before the tasks start.
+bool g_blocked = false;
+char g_board_summary[96] = {};
 
 // Frame sink fan-out: CAN now, the SD logger queue later.
 bool emitFrame(const p914::CanFrame& frame) { return can_bus::transmit(frame); }
@@ -105,6 +115,11 @@ void canHealthTask(void*) {
         static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(f.frames_sent),
         static_cast<unsigned long>(f.frames_dropped), static_cast<unsigned long>(s.samples_ok),
         static_cast<unsigned long>(s.samples_failed));
+    if (g_blocked) {
+      Serial.printf("[BOARD] check FAILED (%s): live operation blocked. Fix the board, then "
+                    "re-run the bring-up firmware.\r\n",
+                    g_board_summary);
+    }
   }
 }
 
@@ -143,25 +158,52 @@ void setup() {
                 static_cast<unsigned long>(g_boot.boot_count),
                 resetReasonName(g_boot.reset_reason), g_boot.reset_reason,
                 g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
-  Serial.printf("Protocol version %u, node %u\r\n", p914::kProtocolVersion, cfg::kNodeId);
+  Serial.printf("Protocol version %u, node %u, %s mode\r\n", p914::kProtocolVersion, cfg::kNodeId,
+                cfg::kLiveMode ? "live" : "bench");
 
-  const bool can_ok = can_bus::begin();
-  Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\r\n", can_ok ? "started" : "FAILED",
-                static_cast<unsigned long>(cfg::kCanBitrate), pins::kCanTx, pins::kCanRx,
-                cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
+  // Board check before anything touches the bus or the sensors. The loop
+  // task is subscribed to the watchdog while it runs.
+  esp_task_wdt_add(nullptr);
+  const selftest::Report board = board_checks::runBootCheck(g_boot);
+  esp_task_wdt_delete(nullptr);
+  g_blocked = board.blocksLiveOperation();
+  board_checks::listChecks(g_blocked ? board.failMask() : board.warnMask(), g_board_summary,
+                           sizeof(g_board_summary));
+  const bool can_hw_ok = (board.failMask() & p914::board_check::kCanLoopback) == 0;
+
+  bool can_ok = false;
+  if (can_hw_ok) {
+    can_ok = can_bus::begin();
+    Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\r\n",
+                  can_ok ? "started" : "FAILED", static_cast<unsigned long>(cfg::kCanBitrate),
+                  pins::kCanTx, pins::kCanRx,
+                  cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
+  } else {
+    Serial.println("CAN: NOT started - loopback check failed, staying off the bus");
+  }
 
   // Built once here because it needs the boot info; lives for the whole run.
-  static NodeHealthSensor health(g_registry, g_boot.reset_reason, g_boot.boot_count);
+  static NodeHealthSensor health(g_registry, g_boot.reset_reason, g_boot.boot_count,
+                                 board_checks::toCan(board, g_boot));
   g_registry.add(&health);
-  g_registry.add(&g_rpm);
+  if (g_blocked) {
+    Serial.printf("LIVE OPERATION BLOCKED by the board check (%s). Sensors not started; only "
+                  "the heartbeat (state 3 = fault) and 0x1F0 diagnostics are sent.\r\n",
+                  g_board_summary);
+  } else {
+    g_registry.add(&g_rpm);
+  }
 
   const int64_t now_us = esp_timer_get_time();
   const size_t ready = g_registry.initAll(now_us);
   Serial.printf("Sensors: %u/%u initialized\r\n", static_cast<unsigned>(ready),
                 static_cast<unsigned>(g_registry.count()));
-  Serial.printf("RPM: GPIO%u, %.1f pulses/rev, stopped after %lu ms without a pulse\r\n",
-                pins::kRpmIn, static_cast<double>(cfg::kRpmPulsesPerRev),
-                static_cast<unsigned long>(cfg::kRpmZeroTimeoutMs));
+  if (!g_blocked) {
+    Serial.printf("RPM: GPIO%u, %.1f pulses/rev, stopped after %lu ms without a pulse\r\n",
+                  pins::kRpmIn, static_cast<double>(cfg::kRpmPulsesPerRev),
+                  static_cast<unsigned long>(cfg::kRpmZeroTimeoutMs));
+  }
+  g_scheduler.setDiagnosticsOnly(g_blocked);
   g_scheduler.begin(now_us);
   Serial.printf("Frame table: %u frames\r\n", static_cast<unsigned>(frame_table::frameCount()));
 
