@@ -23,7 +23,8 @@ enum class State : uint8_t {
 struct Counters {
   uint32_t tx_queued;       // frames accepted by the driver
   uint32_t tx_errors;       // frames rejected (no free slot, bad frame, bus-off)
-  uint32_t tx_failed;       // frames the driver reported as not sent
+  uint32_t tx_failed;       // frames not sent: driver said so and a bus error was seen
+  uint32_t tx_unconfirmed;  // driver said not sent, but no bus error was seen
   uint32_t rx_frames;       // frames pulled from the RX queue
   uint32_t rx_dropped;      // frames lost because the RX queue was full
   uint32_t bus_errors;      // bus errors (bit/stuff/form/ACK/arbitration)

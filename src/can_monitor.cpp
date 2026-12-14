@@ -1,22 +1,48 @@
 #include "can_monitor.h"
 
 #include <Arduino.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+#include <algorithm>
 
 #include "boot_info.h"
 
 namespace {
 
-// Print a scaled u16 value, or "--" when not available.
-void printU16(const char* label, uint16_t raw, uint16_t div, p914::SignalState st) {
-  if (raw == p914::kNaU16) {
-    Serial.printf(" %s=--(%s)", label, p914::stateName(st));
-  } else if (div <= 1) {
-    Serial.printf(" %s=%u(%s)", label, static_cast<unsigned>(raw), p914::stateName(st));
-  } else {
-    Serial.printf(" %s=%u.%0*u(%s)", label, static_cast<unsigned>(raw / div), div == 10 ? 1 : 2,
-                  static_cast<unsigned>(raw % div), p914::stateName(st));
+// Builds one console line in a fixed buffer so it reaches Serial in a single
+// write and cannot interleave with lines from other tasks.
+class Line {
+ public:
+  void add(const char* fmt, ...) __attribute__((format(printf, 2, 3))) {
+    if (len_ >= sizeof(buf_) - 1) return;
+    va_list args;
+    va_start(args, fmt);
+    const int n = vsnprintf(buf_ + len_, sizeof(buf_) - len_, fmt, args);
+    va_end(args);
+    if (n > 0) len_ = std::min(sizeof(buf_) - 1, len_ + static_cast<size_t>(n));
   }
-}
+  // Scaled u16 value with its state, or "--" when not available.
+  void addU16(const char* label, uint16_t raw, uint16_t div, p914::SignalState st) {
+    if (raw == p914::kNaU16) {
+      add(" %s=--(%s)", label, p914::stateName(st));
+    } else if (div <= 1) {
+      add(" %s=%u(%s)", label, static_cast<unsigned>(raw), p914::stateName(st));
+    } else {
+      add(" %s=%u.%u(%s)", label, static_cast<unsigned>(raw / div),
+          static_cast<unsigned>(raw % div), p914::stateName(st));
+    }
+  }
+  // Ends the line with CR LF (plain LF makes some terminals stair-step).
+  void emit() {
+    add("\r\n");
+    Serial.write(reinterpret_cast<const uint8_t*>(buf_), len_);
+  }
+
+ private:
+  char buf_[cfg::kConsoleLineMax] = {};
+  size_t len_ = 0;
+};
 
 }  // namespace
 
@@ -45,8 +71,9 @@ void CanMonitor::onFrame(const p914::CanFrame& frame, int64_t now_us) {
 }
 
 void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
-  Serial.printf("[RX] 0x%0*lX x%lu", f.extended ? 8 : 3, static_cast<unsigned long>(f.id),
-                static_cast<unsigned long>(count));
+  Line line;
+  line.add("[RX] 0x%0*lX x%lu", f.extended ? 8 : 3, static_cast<unsigned long>(f.id),
+           static_cast<unsigned long>(count));
 
   p914::EngineFast ef;
   p914::RpmDetail rd;
@@ -56,47 +83,45 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   uint8_t node = 0;
 
   if (p914::decodeEngineFast(f, ef)) {
-    Serial.print(" ENGINE");
-    printU16("rpm", ef.rpm, 1, ef.rpm_state);
-    printU16("tps%", ef.tps_x10, 10, ef.tps_state);
-    printU16("map_kpa", ef.map_kpa_x10, 10, ef.map_state);
-    Serial.printf(" seq=%u\n", ef.seq);
+    line.add(" ENGINE");
+    line.addU16("rpm", ef.rpm, 1, ef.rpm_state);
+    line.addU16("tps%", ef.tps_x10, 10, ef.tps_state);
+    line.addU16("map_kpa", ef.map_kpa_x10, 10, ef.map_state);
+    line.add(" seq=%u", ef.seq);
   } else if (p914::decodeRpmDetail(f, rd)) {
-    Serial.print(" RPM_DETAIL");
+    line.add(" RPM_DETAIL");
     if (rd.rpm_raw == p914::kNaU16) {
-      Serial.print(" raw=--");
+      line.add(" raw=--");
     } else {
-      Serial.printf(" raw=%u", static_cast<unsigned>(rd.rpm_raw));
+      line.add(" raw=%u", static_cast<unsigned>(rd.rpm_raw));
     }
     if (rd.period_us_div10 == p914::kNaU16) {
-      Serial.print(" period=--");
+      line.add(" period=--");
     } else {
-      Serial.printf(" period=%luus", static_cast<unsigned long>(rd.period_us_div10) * 10ul);
+      line.add(" period=%luus", static_cast<unsigned long>(rd.period_us_div10) * 10ul);
     }
-    Serial.printf(" stopped=%u glitch=%u", (rd.bits & p914::rpm_bits::kEngineStopped) ? 1u : 0u,
-                  (rd.bits & p914::rpm_bits::kGlitchSeen) ? 1u : 0u);
+    line.add(" stopped=%u glitch=%u", (rd.bits & p914::rpm_bits::kEngineStopped) ? 1u : 0u,
+             (rd.bits & p914::rpm_bits::kGlitchSeen) ? 1u : 0u);
     if (rd.glitches == p914::kNaU8) {
-      Serial.printf(" glitches=-- seq=%u\n", rd.seq);
+      line.add(" glitches=-- seq=%u", rd.seq);
     } else {
-      Serial.printf(" glitches=%u seq=%u\n", rd.glitches, rd.seq);
+      line.add(" glitches=%u seq=%u", rd.glitches, rd.seq);
     }
   } else if (p914::decodeNodeHealth(f, nh)) {
-    Serial.printf(" NODE_HEALTH faults=0x%02X heap=%uKiB psram=%uKiB logger=%u\n",
-                  nh.fault_flags, static_cast<unsigned>(nh.free_heap_kib),
-                  static_cast<unsigned>(nh.free_psram_kib),
-                  static_cast<unsigned>(static_cast<uint8_t>(nh.logger_state)));
+    line.add(" NODE_HEALTH faults=0x%02X heap=%uKiB psram=%uKiB logger=%u", nh.fault_flags,
+             static_cast<unsigned>(nh.free_heap_kib), static_cast<unsigned>(nh.free_psram_kib),
+             static_cast<unsigned>(static_cast<uint8_t>(nh.logger_state)));
   } else if (p914::decodeDiag(f, dg)) {
-    Serial.printf(" DIAG index=%u faults=0x%02X raw=%u detail=0x%08lX\n", dg.index,
-                  dg.fault_flags, static_cast<unsigned>(dg.raw),
-                  static_cast<unsigned long>(dg.detail));
+    line.add(" DIAG index=%u faults=0x%02X raw=%u detail=0x%08lX", dg.index, dg.fault_flags,
+             static_cast<unsigned>(dg.raw), static_cast<unsigned long>(dg.detail));
   } else if (p914::decodeHeartbeat(f, node, hb)) {
-    Serial.printf(" HEARTBEAT node=%u uptime=%lus state=%u reset=%s proto=%u boot#=%u\n", node,
-                  static_cast<unsigned long>(hb.uptime_s),
-                  static_cast<unsigned>(static_cast<uint8_t>(hb.node_state)),
-                  resetReasonName(hb.reset_reason), hb.protocol_version, hb.node_specific);
+    line.add(" HEARTBEAT node=%u uptime=%lus state=%u reset=%s proto=%u boot#=%u", node,
+             static_cast<unsigned long>(hb.uptime_s),
+             static_cast<unsigned>(static_cast<uint8_t>(hb.node_state)),
+             resetReasonName(hb.reset_reason), hb.protocol_version, hb.node_specific);
   } else {
-    Serial.printf(" %s dlc=%u :", f.rtr ? "RTR" : "DATA", f.dlc);
-    for (uint8_t i = 0; i < f.dlc && !f.rtr; ++i) Serial.printf(" %02X", f.data[i]);
-    Serial.println();
+    line.add(" %s dlc=%u :", f.rtr ? "RTR" : "DATA", f.dlc);
+    for (uint8_t i = 0; i < f.dlc && !f.rtr; ++i) line.add(" %02X", f.data[i]);
   }
+  line.emit();
 }

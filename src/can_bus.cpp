@@ -46,9 +46,13 @@ std::atomic<bool> g_enabled{false};
 std::atomic<uint32_t> g_tx_queued{0};
 std::atomic<uint32_t> g_tx_errors{0};
 std::atomic<uint32_t> g_tx_failed{0};
+std::atomic<uint32_t> g_tx_unconfirmed{0};
 std::atomic<uint32_t> g_rx_frames{0};
 std::atomic<uint32_t> g_rx_dropped{0};
 std::atomic<uint32_t> g_bus_errors{0};
+// Set by onError, cleared by onTxDone: was there a bus error while the
+// current frame was being sent? Both callbacks run in the TWAI ISR.
+std::atomic<bool> g_error_since_tx_done{false};
 std::atomic<uint32_t> g_bus_off_events{0};
 std::atomic<uint32_t> g_recoveries{0};
 
@@ -75,7 +79,21 @@ void releaseSlot(uint8_t idx, BaseType_t* woken) {
 // Driver callbacks (ISR context: no logging, no blocking calls)
 // ---------------------------------------------------------------------------
 bool IRAM_ATTR onTxDone(twai_node_handle_t, const twai_tx_done_event_data_t* e, void*) {
-  if (!e->is_tx_success) ++g_tx_failed;
+  // is_tx_success comes from the controller's "transmission complete" status
+  // bit. A real failure (with retransmit-until-sent it can only end in an
+  // abort or bus-off) always comes with bus errors, which on_error reports.
+  // Some setups (seen in the Wokwi simulator in self-test loopback) report
+  // not-successful with no error at all although the frame was sent and
+  // received back; count those separately so they never hide or fake a
+  // real failure.
+  const bool had_error = g_error_since_tx_done.exchange(false);
+  if (!e->is_tx_success) {
+    if (had_error) {
+      ++g_tx_failed;
+    } else {
+      ++g_tx_unconfirmed;
+    }
+  }
   const TxSlot* slot = reinterpret_cast<const TxSlot*>(e->done_tx_frame);
   BaseType_t woken = pdFALSE;
   releaseSlot(static_cast<uint8_t>(slot - g_tx_slots), &woken);
@@ -119,6 +137,7 @@ bool IRAM_ATTR onStateChange(twai_node_handle_t, const twai_state_change_event_d
 
 bool IRAM_ATTR onError(twai_node_handle_t, const twai_error_event_data_t*, void*) {
   ++g_bus_errors;
+  g_error_since_tx_done = true;
   return false;
 }
 
@@ -348,6 +367,7 @@ Counters counters() {
   c.tx_queued = g_tx_queued;
   c.tx_errors = g_tx_errors;
   c.tx_failed = g_tx_failed;
+  c.tx_unconfirmed = g_tx_unconfirmed;
   c.rx_frames = g_rx_frames;
   c.rx_dropped = g_rx_dropped;
   c.bus_errors = g_bus_errors;

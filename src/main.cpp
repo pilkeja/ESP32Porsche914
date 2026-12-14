@@ -38,7 +38,7 @@ bool emitFrame(const p914::CanFrame& frame) { return can_bus::transmit(frame); }
 void subscribeWatchdog(const char* task_name) {
   const esp_err_t err = esp_task_wdt_add(nullptr);
   if (err != ESP_OK) {
-    Serial.printf("WARNING: task '%s' could not subscribe to the watchdog: %s\n", task_name,
+    Serial.printf("WARNING: task '%s' could not subscribe to the watchdog: %s\r\n", task_name,
                   esp_err_to_name(err));
   }
 }
@@ -91,11 +91,12 @@ void canHealthTask(void*) {
     const SensorRegistry::Stats s = g_registry.stats();
     const FrameScheduler::Stats f = g_scheduler.stats();
     Serial.printf(
-        "[CAN] state=%s tx=%lu tx_err=%lu tx_fail=%lu rx=%lu rx_drop=%lu | bus_off=%lu "
-        "recovered=%lu | TEC=%lu REC=%lu bus_err=%lu | frames sent=%lu dropped=%lu | "
-        "samples ok=%lu fail=%lu\n",
+        "[CAN] state=%s tx=%lu tx_err=%lu tx_fail=%lu tx_unconf=%lu rx=%lu rx_drop=%lu | "
+        "bus_off=%lu recovered=%lu | TEC=%lu REC=%lu bus_err=%lu | frames sent=%lu dropped=%lu | "
+        "samples ok=%lu fail=%lu\r\n",
         can_bus::stateName(c.state), static_cast<unsigned long>(c.tx_queued),
         static_cast<unsigned long>(c.tx_errors), static_cast<unsigned long>(c.tx_failed),
+        static_cast<unsigned long>(c.tx_unconfirmed),
         static_cast<unsigned long>(c.rx_frames), static_cast<unsigned long>(c.rx_dropped),
         static_cast<unsigned long>(c.bus_off_events), static_cast<unsigned long>(c.recoveries),
         static_cast<unsigned long>(c.tec), static_cast<unsigned long>(c.rec),
@@ -109,7 +110,7 @@ void initPsram() {
   // psramInit() is idempotent: the core already brings PSRAM up when
   // BOARD_HAS_PSRAM is set; this confirms it and reports the result.
   if (psramInit()) {
-    Serial.printf("PSRAM OK: total=%lu free=%lu bytes\n",
+    Serial.printf("PSRAM OK: total=%lu free=%lu bytes\r\n",
                   static_cast<unsigned long>(ESP.getPsramSize()),
                   static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
   } else {
@@ -120,7 +121,7 @@ void initPsram() {
 void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t prio) {
   if (xTaskCreatePinnedToCore(fn, name, stack, nullptr, prio, nullptr, ARDUINO_RUNNING_CORE) !=
       pdPASS) {
-    Serial.printf("FATAL: could not create task '%s'\n", name);
+    Serial.printf("FATAL: could not create task '%s'\r\n", name);
   }
 }
 
@@ -130,20 +131,20 @@ void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
   Serial.println("=== P914 Telemetry Node A - Foundation / CAN Loopback ===");
-  Serial.printf("Chip: %s rev %d | Flash: %lu bytes\n", ESP.getChipModel(),
+  Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
   initPsram();
 
   g_boot = readBootInfo();
-  Serial.printf("Boot #%lu, reset reason: %s (%u)%s\n",
+  Serial.printf("Boot #%lu, reset reason: %s (%u)%s\r\n",
                 static_cast<unsigned long>(g_boot.boot_count),
                 resetReasonName(g_boot.reset_reason), g_boot.reset_reason,
                 g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
-  Serial.printf("Protocol version %u, node %u\n", p914::kProtocolVersion, cfg::kNodeId);
+  Serial.printf("Protocol version %u, node %u\r\n", p914::kProtocolVersion, cfg::kNodeId);
 
   const bool can_ok = can_bus::begin();
-  Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\n", can_ok ? "started" : "FAILED",
+  Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, %s)\r\n", can_ok ? "started" : "FAILED",
                 static_cast<unsigned long>(cfg::kCanBitrate), pins::kCanTx, pins::kCanRx,
                 cfg::kCanSelfTestLoopback ? "self-test loopback" : "normal");
 
@@ -153,10 +154,10 @@ void setup() {
 
   const int64_t now_us = esp_timer_get_time();
   const size_t ready = g_registry.initAll(now_us);
-  Serial.printf("Sensors: %u/%u initialized\n", static_cast<unsigned>(ready),
+  Serial.printf("Sensors: %u/%u initialized\r\n", static_cast<unsigned>(ready),
                 static_cast<unsigned>(g_registry.count()));
   g_scheduler.begin(now_us);
-  Serial.printf("Frame table: %u frames\n", static_cast<unsigned>(frame_table::frameCount()));
+  Serial.printf("Frame table: %u frames\r\n", static_cast<unsigned>(frame_table::frameCount()));
 
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
