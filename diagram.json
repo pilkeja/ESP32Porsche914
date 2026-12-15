@@ -15,11 +15,25 @@
       }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_node_a",
+      "top": -20,
+      "left": 110,
+      "attrs": { "text": "Node A - ESP32-S3" }
+    },
+    {
       "type": "wokwi-clock-generator",
       "id": "rpmgen",
       "top": 0,
       "left": -150,
       "attrs": { "frequency": "100" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_rpm",
+      "top": -20,
+      "left": -150,
+      "attrs": { "text": "RPM clock" }
     },
     {
       "type": "wokwi-slide-switch",
@@ -29,11 +43,25 @@
       "attrs": { "value": "", "bounce": "0" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_engine",
+      "top": -90,
+      "left": -150,
+      "attrs": { "text": "Engine running" }
+    },
+    {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_supply",
       "top": -40,
       "left": 260,
       "attrs": { "travelLength": "30", "value": "719" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_supply",
+      "top": -32,
+      "left": 410,
+      "attrs": { "text": "Supply voltage" }
     },
     {
       "type": "wokwi-slide-potentiometer",
@@ -43,11 +71,25 @@
       "attrs": { "travelLength": "30", "value": "123" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_tps",
+      "top": 43,
+      "left": 410,
+      "attrs": { "text": "Throttle position" }
+    },
+    {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_map",
       "top": 110,
       "left": 260,
       "attrs": { "travelLength": "30", "value": "215" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_map",
+      "top": 118,
+      "left": 410,
+      "attrs": { "text": "Manifold pressure" }
     },
     {
       "type": "wokwi-slide-potentiometer",
@@ -57,11 +99,25 @@
       "attrs": { "travelLength": "30", "value": "294" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_oil",
+      "top": 193,
+      "left": 410,
+      "attrs": { "text": "Oil temperature" }
+    },
+    {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_fuel",
       "top": 260,
       "left": 260,
       "attrs": { "travelLength": "30", "value": "168" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_fuel",
+      "top": 268,
+      "left": 410,
+      "attrs": { "text": "Fuel level" }
     },
     {
       "type": "wokwi-slide-potentiometer",
@@ -71,11 +127,25 @@
       "attrs": { "travelLength": "30", "value": "330" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_afr",
+      "top": 343,
+      "left": 410,
+      "attrs": { "text": "Air-fuel ratio" }
+    },
+    {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_batt",
       "top": 410,
       "left": 260,
       "attrs": { "travelLength": "30", "value": "628" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_battery",
+      "top": 418,
+      "left": 410,
+      "attrs": { "text": "Battery voltage" }
     },
     {
       "type": "chip-max31855",
@@ -85,11 +155,25 @@
       "attrs": { "temperature": "185", "coldJunction": "35", "fault": "0" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_cht1",
+      "top": 90,
+      "left": -190,
+      "attrs": { "text": "CHT 1" }
+    },
+    {
       "type": "chip-max31855",
       "id": "tc_cht2",
       "top": 200,
       "left": -190,
       "attrs": { "temperature": "195", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_cht2",
+      "top": 180,
+      "left": -190,
+      "attrs": { "text": "CHT 2" }
     },
     {
       "type": "chip-max31855",
@@ -99,11 +183,25 @@
       "attrs": { "temperature": "650", "coldJunction": "35", "fault": "0" }
     },
     {
+      "type": "wokwi-text",
+      "id": "label_egt1",
+      "top": 270,
+      "left": -190,
+      "attrs": { "text": "EGT 1" }
+    },
+    {
       "type": "chip-ads1115",
       "id": "ads_slow",
       "top": 380,
       "left": -190,
       "attrs": { "oilOhms": "243", "fuelOhms": "136", "fault": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_ads",
+      "top": 360,
+      "left": -190,
+      "attrs": { "text": "ADS1115 - oil/fuel" }
     },
     {
       "type": "wokwi-microsd-card",
@@ -112,6 +210,13 @@
       "left": -190,
       "rotate": 0,
       "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_sd",
+      "top": 480,
+      "left": -190,
+      "attrs": { "text": "microSD logger" }
     }
   ],
   "connections": [
