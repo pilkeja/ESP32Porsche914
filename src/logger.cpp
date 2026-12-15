@@ -56,6 +56,10 @@ std::atomic<uint32_t> g_write_errors{0};
 std::atomic<uint32_t> g_files_deleted{0};
 std::atomic<uint32_t> g_free_kib{0};
 std::atomic<uint32_t> g_mounts{0};
+// Key-off (power_hold): false = close the file and stop recording; the card
+// stays mounted so the garage page can still read it.
+std::atomic<bool> g_want_recording{false};  // the power task decides (key on)
+std::atomic<bool> g_file_open{false};
 
 // --- Owned by whoever holds the SD bus lock (the logger task, or the garage
 // Wi-Fi task during a download) ----------------------------------------------
@@ -111,6 +115,7 @@ bool scanDir() {
 void fail(Detail d, int64_t now_us) {
   if (g_reader) g_reader.close();
   if (g_file) g_file.close();
+  g_file_open = false;
   if (g_mounted) SD.end();
   g_mounted = false;
   g_len = 0;
@@ -265,12 +270,14 @@ bool writeInfoFile(uint32_t number, int64_t now_us) {
 
 bool openNewFile(int64_t now_us) {
   if (g_file) g_file.close();
+  g_file_open = false;
   const uint32_t number = canlog::nextLogNumber(g_scan.highest);
   char path[kPathMax];
   if (!logPath(number, false, path, sizeof(path))) return false;
   if (!writeInfoFile(number, now_us)) return false;
   g_file = SD.open(path, FILE_WRITE);
   if (!g_file) return false;
+  g_file_open = true;
   char name[canlog::kNameLen + 1];
   canlog::formatLogName(number, false, name, sizeof(name));
   g_scan.add(name);
@@ -280,6 +287,8 @@ bool openNewFile(int64_t now_us) {
                 static_cast<unsigned long>(g_free_kib.load()));
   return true;
 }
+
+void startRecording(int64_t now_us);  // below: needs the write helpers
 
 void mount(int64_t now_us, SpiBus::Lock& lock) {
   ++g_mounts;
@@ -305,20 +314,12 @@ void mount(int64_t now_us, SpiBus::Lock& lock) {
   g_max_file_bytes = canlog::maxFileBytes(SD.totalBytes(), cfg::kLogMaxFileBytes);
   printCardLayout();
   checkCard();
-  if (!ensureSpace()) {
-    fail(Detail::kCardFull, now_us);
-    return;
-  }
-  if (!openNewFile(now_us)) {
-    fail(Detail::kFileError, now_us);
-    return;
-  }
   g_retry = 0;
-  g_len = 0;
-  g_since_space_check = 0;
-  g_last_write_us = now_us;
-  g_last_flush_us = now_us;
-  setState(LoggerState::kLogging, Detail::kLogging);
+  if (!g_want_recording) {
+    setState(LoggerState::kOff, Detail::kKeyOff);
+    return;
+  }
+  startRecording(now_us);
 }
 
 // Move queued frames into the text buffer while it has room for a line.
@@ -392,6 +393,43 @@ void logCycle(int64_t now_us) {
   }
 }
 
+// Open a new log file on a mounted card and start taking frames.
+void startRecording(int64_t now_us) {
+  if (!ensureSpace()) {
+    fail(Detail::kCardFull, now_us);
+    return;
+  }
+  if (!openNewFile(now_us)) {
+    fail(Detail::kFileError, now_us);
+    return;
+  }
+  g_len = 0;
+  g_since_space_check = 0;
+  g_last_write_us = now_us;
+  g_last_flush_us = now_us;
+  setState(LoggerState::kLogging, Detail::kLogging);
+}
+
+// Key-off: stop taking frames, write what is queued, commit and close the
+// file. The card stays mounted.
+void stopRecording(int64_t now_us) {
+  g_accepting = false;
+  drainQueue();
+  if (g_len > 0) writeBuffer(now_us);
+  if (!g_mounted) return;  // the last write failed: fail() closed everything
+  // Frames that arrived after the buffer was full are lost and counted.
+  g_frames_dropped += static_cast<uint32_t>(uxQueueMessagesWaiting(g_queue));
+  xQueueReset(g_queue);
+  if (g_file) {
+    g_file.flush();
+    g_file.close();
+  }
+  g_file_open = false;
+  Serial.printf("[LOG] key off: LOG%05lu.LOG closed\r\n",
+                static_cast<unsigned long>(g_file_number.load()));
+  setState(LoggerState::kOff, Detail::kKeyOff);
+}
+
 }  // namespace
 
 bool begin(uint32_t boot_count, uint8_t reset_reason, const char* reset_name) {
@@ -432,15 +470,22 @@ void task(void*) {
     esp_task_wdt_reset();
     if (!usable) continue;
     const int64_t now_us = esp_timer_get_time();
-    if (!g_accepting && now_us < g_next_mount_us) continue;
+    if (!g_accepting && !g_mounted && now_us < g_next_mount_us) continue;
+    if (!g_accepting && g_mounted && !g_want_recording) continue;  // stopped at key-off
 
     // Every call into the SD library runs with the SD bus held.
     SpiBus::Lock lock(g_bus, cfg::kSdLockTimeoutMs);
     if (!lock.held()) continue;
     if (g_accepting) {
-      logCycle(now_us);
-    } else {
+      if (g_want_recording) {
+        logCycle(now_us);
+      } else {
+        stopRecording(now_us);
+      }
+    } else if (!g_mounted) {
       mount(now_us, lock);
+    } else if (g_want_recording) {
+      startRecording(now_us);  // key on again after a key-off stop
     }
   }
 }
@@ -559,6 +604,10 @@ const char* accessName(CardAccess a) {
   return "?";
 }
 
+void setRecording(bool on) { g_want_recording = on; }
+
+bool fileClosed() { return !g_file_open; }
+
 LoggerState state() { return static_cast<LoggerState>(g_state.load()); }
 
 Stats stats() {
@@ -596,6 +645,7 @@ const char* detailName(Detail d) {
     case Detail::kFileError: return "could not create the log file";
     case Detail::kNoMemory: return "out of memory at boot";
     case Detail::kBusError: return "SD bus did not start";
+    case Detail::kKeyOff: return "stopped at key-off (file closed)";
   }
   return "?";
 }

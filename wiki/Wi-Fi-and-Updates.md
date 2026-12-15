@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 and 2 are built: a garage session and log download on Node A, and signed firmware updates for Node A. You can try both in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 and 15). The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 3 are built: a garage session and log download on Node A, signed firmware updates for Node A, and the key-off power handling. You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The power board itself gets built and checked on the bench after the board self-test. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -49,6 +49,17 @@ On the page you'll see every log on the card (newest first, the one being record
 
 To go back to an older version on purpose, type `ota allow-downgrade` over USB first; it counts for the next update only. `ota status` shows which build is running, from which slot, and whether it's still waiting to be confirmed.
 
+## Power with the key off
+
+Today the telemetry nodes are fed from the switched ignition, so they go dark the moment you turn the key off. Step 3 adds a **latched supply** for Nodes A, B and E:
+
+- **Key on** powers them as before, whatever the firmware does.
+- **Key off:** Node A sees it on its ignition sense wire, finishes writing the SD card log and closes the file, then lets the power go. That takes a second or two.
+- **Garage session or update:** if you asked for Wi-Fi, Node A keeps the power on for the session (up to an hour), and after a firmware update it keeps it on until the new firmware has proven itself.
+- **Safety nets:** a small timer chip on the power board cuts the hold about 75 minutes after key-off whatever happens, so a stuck node can never flatten the battery. And the held power can never leak back into the ignition line, so the coil and the Ignitor stay off with the key off.
+
+Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008), because all of its own pins are already in use. Type `power` on the console to see the key, what the hold is doing and why it last let go. The full circuit is in `docs/wifi_service.md` in the repository.
+
 ## The other nodes
 
 - **Dash (Node B) and knock node (Node E):** later, you'd still only connect to Node A. You upload their firmware there, and Node A hands it to them. Each node checks your signature itself before installing.
@@ -66,7 +77,7 @@ To go back to an older version on purpose, type `ota allow-downgrade` over USB f
 
 1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
 2. Signed firmware updates for Node A. **Built.**
-3. The latched power supply and ignition sense (needed before it works in the car).
+3. The latched power supply and ignition sense (needed before it works in the car). **Built in the firmware;** the power board is next on the bench.
 4. The dash's Garage Wi-Fi switch and Wi-Fi icon.
 5. Updates for the dash and knock node through Node A.
 

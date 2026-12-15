@@ -55,3 +55,31 @@ bool I2cBus::readReg16(uint8_t addr, uint8_t reg, uint16_t& value, uint32_t lock
   if (!ok) errors_ = errors_ + 1;
   return ok;
 }
+
+bool I2cBus::writeReg8(uint8_t addr, uint8_t reg, uint8_t value, uint32_t lock_timeout_ms) {
+  if (!lock(lock_timeout_ms)) return false;
+  wire_.beginTransmission(addr);
+  wire_.write(reg);
+  wire_.write(value);
+  const bool ok = wire_.endTransmission(true) == 0;
+  unlock();
+  if (!ok) errors_ = errors_ + 1;
+  return ok;
+}
+
+bool I2cBus::readReg8(uint8_t addr, uint8_t reg, uint8_t& value, uint32_t lock_timeout_ms) {
+  if (!lock(lock_timeout_ms)) return false;
+  bool ok = false;
+  wire_.beginTransmission(addr);
+  wire_.write(reg);
+  if (wire_.endTransmission(false) == 0 && wire_.requestFrom(addr, static_cast<size_t>(1), true) == 1) {
+    const int b = wire_.read();
+    if (b >= 0) {
+      value = static_cast<uint8_t>(b);
+      ok = true;
+    }
+  }
+  unlock();
+  if (!ok) errors_ = errors_ + 1;
+  return ok;
+}

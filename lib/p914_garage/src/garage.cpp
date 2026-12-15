@@ -51,14 +51,14 @@ bool Session::update(const Inputs& in) {
     end(Reason::kBoardFailed);
   } else if (!in.credentials_set) {
     end(Reason::kNoPasswords);
-  } else if (in.live_mode && !in.ignition_fitted) {
+  } else if (in.key_rule && !in.ignition_fitted) {
     end(Reason::kIgnitionNotFitted);
   } else if (!in.rpm_installed) {
     end(Reason::kRpmNotInstalled);
   } else {
     // What stops the radio right now.
     Reason block = Reason::kNone;
-    if (in.live_mode && in.key_on) {
+    if (in.key_rule && in.key_on) {
       block = Reason::kKeyOn;
     } else if (in.engine_turning) {
       block = Reason::kEngineTurning;
@@ -78,7 +78,7 @@ bool Session::update(const Inputs& in) {
     } else {  // waiting
       if (block == Reason::kNone) {
         const bool key_settled =
-            !in.live_mode || (key_off_seen_ && now - key_off_since_ms_ >= limits_.key_off_settle_ms);
+            !in.key_rule || (key_off_seen_ && now - key_off_since_ms_ >= limits_.key_off_settle_ms);
         const bool engine_settled =
             stopped_seen_ && now - stopped_since_ms_ >= limits_.engine_stopped_ms;
         if (!key_settled || !engine_settled) block = Reason::kSettling;

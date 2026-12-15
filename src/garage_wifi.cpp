@@ -19,6 +19,7 @@
 #include "config.h"
 #include "logger.h"
 #include "ota_update.h"
+#include "power_hold.h"
 #include "settings.h"
 
 namespace garage_wifi {
@@ -706,11 +707,14 @@ void task(void*) {
 
     garage::Inputs in;
     in.now_ms = now;
-    in.live_mode = cfg::kLiveMode;
+    // The key rule applies on the bench too now that the ignition sense
+    // exists: a bare board reads "key off" (pull-up), and Wokwi has a key
+    // switch.
+    in.key_rule = true;
     in.board_ok = g_board_ok;
     in.credentials_set = credentialsFor(g_network);
-    in.ignition_fitted = false;  // ignition sense input: build step 3
-    in.key_on = false;
+    in.ignition_fitted = true;
+    in.key_on = power_hold::keyOn();
     in.rpm_installed = settings::installed(p914::sensor_channel::kRpm);
     in.engine_turning = g_engine_turning != nullptr && g_engine_turning();
     in.moving = gpsMoving(now);

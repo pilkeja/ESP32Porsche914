@@ -20,17 +20,17 @@ using garage::State;
 garage::Inputs bench(uint32_t now_ms) {
   garage::Inputs in;
   in.now_ms = now_ms;
-  in.live_mode = false;
+  in.key_rule = false;
   in.board_ok = true;
   in.credentials_set = true;
   in.rpm_installed = true;
   return in;
 }
 
-// Live inputs with the ignition sense fitted and the key off.
+// Inputs with the key rule on, the ignition sense fitted and the key off.
 garage::Inputs live(uint32_t now_ms) {
   garage::Inputs in = bench(now_ms);
-  in.live_mode = true;
+  in.key_rule = true;
   in.ignition_fitted = true;
   in.key_on = false;
   return in;
@@ -168,7 +168,7 @@ void test_permanent_blockers_end_a_request() {
     TEST_ASSERT_EQUAL(Reason::kRpmNotInstalled, s.reason());
   }
   {
-    // Live mode without the ignition sense input never starts.
+    // The key rule without the ignition sense input never starts.
     Session s;
     s.request(0);
     garage::Inputs in = live(0);
@@ -219,7 +219,7 @@ void test_bench_ignores_key() {
   Session s;
   auto key_on_bench = [](uint32_t t) {
     garage::Inputs in = bench(t);
-    in.key_on = true;  // not read in bench mode
+    in.key_on = true;  // not read without the key rule
     return in;
   };
   run(s, 0, 6000, key_on_bench);

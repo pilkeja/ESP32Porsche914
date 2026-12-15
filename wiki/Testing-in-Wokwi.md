@@ -234,21 +234,21 @@ What the codes mean: `0x0001` RPM, `0x0008` oil pressure, `0x1FFF` everything. T
 
 Wokwi can't make a Wi-Fi hotspot, so in the simulator Node A joins Wokwi's own pretend network instead, and Wokwi passes its web page through to your PC at `http://localhost:8180/`. This uses the normal Node A setup (env **esp32-s3-devkitc-1** and the top-level `wokwi.toml`). Make sure the simulator has run at least once before, so there are a few logs on the pretend SD card.
 
-There's now a small **slide switch** above the clock generator. Left = engine running (3000 RPM, as before), right = engine stopped.
+There's a small **slide switch** above the clock generator: left = engine running (3000 RPM, as before), right = engine stopped. Next to it is the **key switch**: left = key on (the default), right = key off. A session needs both the engine stopped and the key off.
 
 1. Start the simulator and type `wifi status`. You should see `Garage Wi-Fi: off` and `passwords Wi-Fi NOT SET, web page NOT SET`.
 2. Type `wifi webpass set`, press Enter, then type a password of 8 or more characters (it isn't shown) and press Enter. You should see `Web password saved (only a salted hash is kept).` It's remembered after a restart.
-3. Type `wifi on wokwi`. Because the engine is "running", you should see `[WIFI] session waiting: engine turning`. Wi-Fi stays off.
-4. Slide the switch to the **right** (engine stopped). About 5 seconds later: `[WIFI] session on`, `[WIFI] joining Wokwi-GUEST (Wokwi)...`, then `[WIFI] joined Wokwi-GUEST as 10.13.37.2. In Wokwi open http://localhost:8180/ on your PC` (the number may differ).
+3. Type `wifi on wokwi`. Because the key is on, you should see `[WIFI] session waiting: key on`. Wi-Fi stays off.
+4. Slide the engine switch to the **right** (engine stopped). Nothing changes yet: the key is still on. Now slide the key switch to the **right** (key off): `[PWR] key off`, `[LOG] key off: LOG000nn.LOG closed` and `[PWR] key off, garage Wi-Fi: supply held` (the green **Supply held** LED stays on). About 5 seconds later: `[WIFI] session on`, `[WIFI] joining Wokwi-GUEST (Wokwi)...`, then `[WIFI] joined Wokwi-GUEST as 10.13.37.2. In Wokwi open http://localhost:8180/ on your PC` (the number may differ).
 5. Open `http://localhost:8180/` in your browser. You get a login page. Try a wrong password first: `Wrong password.` Then the right one: a list of logs, newest first, with sizes. The newest says `recording`.
-6. Click a `.LOG` name: it downloads. Open it in VS Code: candump lines like `(0000000012.345678) can0 100#... T`. Click `.TXT` for the note. The console shows `[WIFI] download LOG000nn.LOG (... bytes)`.
+6. Click a `.LOG` name: it downloads (the newest log is no longer marked `recording`, because it was closed at key-off). Open it in VS Code: candump lines like `(0000000012.345678) can0 100#... T`. Click `.TXT` for the note. The console shows `[WIFI] download LOG000nn.LOG (... bytes)`.
 7. Click **Delete** next to an older log and confirm: `Deleted LOG000nn.LOG.` The `recording` one has no Delete button.
-8. Slide the switch back to the **left** (engine running). Straight away: `[WIFI] session off: engine turning` and `[WIFI] radio off`. Reloading the page fails. That's the safety rule: Wi-Fi never stays on with the engine turning.
+8. Slide the **engine** switch back to the **left** (engine running). Straight away: `[WIFI] session off: engine turning` and `[WIFI] radio off`. Reloading the page fails. That's the safety rule: Wi-Fi never stays on with the engine turning. A second later `[PWR] supply released (garage session ended)` and the green LED goes out. Slide the key switch back to the left (key on) and a new log starts.
 9. Type `wifi status` again: it shows how many sessions, downloads and wrong passwords there were since boot.
 
 Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: switched off`); or leave the page alone for 15 minutes with the engine stopped and the session closes by itself (`no device for 15 min`).
 
-**What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car, Wi-Fi also needs the key off, which needs the ignition sense wiring (a later step), so on a live board `wifi on` currently answers `ignition sense not fitted yet`.
+**What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car it also needs the power board (built after the board self-test).
 
 ## 15. Try a signed firmware update over Wi-Fi
 
@@ -259,13 +259,25 @@ This uses the same setup as section 14 (env **esp32-s3-devkitc-1**, the top-leve
 Don't rebuild while the simulator runs in the steps below: Wokwi restarts with the new build and you lose the test.
 
 1. Start the simulator. Near the top of the console: `[OTA] running p914-node-a build 2026-12-.. ..:.. UTC from app0`. (If it says `no signing key built in`, the key step above didn't run before the build.)
-2. Type `wifi on wokwi`, slide the switch to the **right** (engine stopped), wait for `[WIFI] joined Wokwi-GUEST`, open `http://localhost:8180/` and log in.
+2. Type `wifi on wokwi`, slide both switches to the **right** (engine stopped, key off), wait for `[WIFI] joined Wokwi-GUEST`, open `http://localhost:8180/` and log in.
 3. Under **Firmware**, choose `firmware_signed.bin` from your project's `.pio\build\esp32-s3-devkitc-1\` folder and press **Upload**. It's the same build that's already running, so after the upload you should see `Not installed: not newer than the running firmware (ota allow-downgrade to allow).` That's the "no accidental downgrades" rule working. The console shows `[OTA] refused: ...`.
 4. In the console type `ota allow-downgrade`, then upload `firmware_signed.bin` again. The console counts up (`[OTA] 262144 of ... bytes` and so on; it can take a minute in the simulator) and ends with `[OTA] installed build ..., signature OK. It starts at the next restart.` The page shows a **Restart now** button.
-5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot.
-6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`. Type `ota status` to see it confirmed.
-7. Now try a file without your signature: type `ota allow-downgrade`, start Wi-Fi again (`wifi on wokwi`, switch right, log in) and upload plain `firmware.bin` from the same folder. You should get `Not installed: bad signature: not signed with your key, or the file was changed.` Nothing is installed.
+5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot. Also `Power: ... hold already on (kept through the restart)` and `[PWR] key off, new firmware confirming: supply held`: the green LED never goes out.
+6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`, then `[PWR] supply released (new firmware confirmed)` and the LED goes out. Type `ota status` to see it confirmed.
+7. Now try a file without your signature: type `ota allow-downgrade`, start Wi-Fi again (`wifi on wokwi`, both switches still right, log in) and upload plain `firmware.bin` from the same folder. You should get `Not installed: bad signature: not signed with your key, or the file was changed.` Nothing is installed.
 
 **What Wokwi can't show:** a real crash after an update rolling back to the old firmware (that's tested on a real board after its self-test), and real upload speed.
+
+## 16. Try key-off power handling
+
+This uses the normal Node A setup again. There's a **key switch** (left = key on, the default) and a green **Supply held** LED on the MCP23008 expander chip below the SD card. Wokwi can't really switch the power off, so the LED shows what would happen in the car.
+
+1. Start the simulator with the key switch on the **left**. You should see `Power: ignition sense GPIO47 (low = key on), supply hold expander MCP23008 at 0x20 found`, then `[PWR] key on` and `[PWR] key on: supply held`. The LED is on and the logger writes `[LOG] writing /P914/LOG000nn.LOG`.
+2. Type `power`: `Power: key on, key on for .. s, supply hold on` and `expander MCP23008 at 0x20 answering, 0 errors`.
+3. Slide the key switch to the **right** (key off). Within a fraction of a second: `[PWR] key off`, `[LOG] key off: LOG000nn.LOG closed`, then `[PWR] supply released (log closed). In the car the telemetry nodes switch off now; on the bench Node A keeps running.` The LED goes out.
+4. Slide it back to the **left**: `[PWR] key on`, the LED comes on and a new log file starts (`[LOG] writing ...` with the next number).
+5. Click the expander chip and set **Fault** to 1 (no answer). Within a second or two: `[PWR] supply hold expander (MCP23008 at 0x20) NOT answering: the supply follows the key`. Set it back to 0: `... answering`. Nothing else stops: missing power board = no hold, nothing worse.
+
+**What Wokwi can't show:** the real power board, the relay, the 75-minute safety timer and real ignition noise. Those get checked on the bench once the board has passed its self-test.
 
 ## Things that are normal in Wokwi

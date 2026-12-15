@@ -33,6 +33,7 @@ enum class Detail : uint8_t {
   kFileError,   // could not create the log directory or file
   kNoMemory,    // the queue or buffer could not be allocated at boot (never retried)
   kBusError,    // the SD SPI bus did not start at boot (never retried)
+  kKeyOff,      // key off: file closed, card still mounted (state off)
 };
 
 struct Stats {
@@ -61,6 +62,14 @@ bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us);
 
 p914::LoggerState state();
 Stats stats();
+
+// Key-off (src/power_hold.*): false makes the logger task write what is
+// queued, commit and close the file, and stop taking frames; the card stays
+// mounted for the garage page. true opens a new log file. Any task.
+void setRecording(bool on);
+// No log file is open (closed at key-off, or no card / card error). The
+// power task waits for this before letting the supply switch off.
+bool fileClosed();
 
 // --- Card access for the garage Wi-Fi log download (docs/wifi_service.md) ---
 // Called from the garage Wi-Fi task. Each call takes the SD bus lock for at
