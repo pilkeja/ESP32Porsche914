@@ -222,11 +222,16 @@ class CanProbe {
     return true;
   }
 
+  // Why the last send() returned false.
+  enum class SendFail : uint8_t { kNone, kRefused, kNoTxDone };
+  SendFail lastFail() const { return last_fail_; }
+
   // Send one frame and wait for the driver to finish with it. Returns true
   // if the frame was queued; `acked` says whether the controller reported
   // success (in normal mode that means another node acknowledged it).
   bool send(const p914::CanFrame& f, bool& acked) {
     acked = false;
+    last_fail_ = SendFail::kNone;
     const uint32_t done_before = g_probe_tx_done;
     const uint32_t ok_before = g_probe_tx_ok;
     g_probe_tx = twai_frame_t{};
@@ -237,6 +242,7 @@ class CanProbe {
     g_probe_tx.buffer_len = f.dlc;
     if (twai_node_transmit(node_, &g_probe_tx, static_cast<int>(cfg::kCanCheckTimeoutMs)) !=
         ESP_OK) {
+      last_fail_ = SendFail::kRefused;
       return false;
     }
     // The driver holds &g_probe_tx until on_tx_done; wait for it (bounded).
@@ -247,6 +253,7 @@ class CanProbe {
     if (g_probe_tx_done == done_before) {
       // Never completed: stop the node so the driver lets go of the frame.
       if (enabled_ && twai_node_disable(node_) == ESP_OK) enabled_ = false;
+      last_fail_ = SendFail::kNoTxDone;
       return false;
     }
     acked = g_probe_tx_ok != ok_before;
@@ -268,6 +275,7 @@ class CanProbe {
  private:
   twai_node_handle_t node_ = nullptr;
   bool enabled_ = false;
+  SendFail last_fail_ = SendFail::kNone;
 };
 
 // Loopback test frame: this node's own reply ID (0x683), addressed to itself, cmd 0
@@ -589,12 +597,22 @@ void canLoopback(Report& r) {
   }
   uint32_t echoed = 0;
   uint32_t corrupted = 0;
+  uint32_t sent_ok = 0;  // the controller finished sending (TX done)
+  const char* stage = "";  // where it stopped, for the console
   for (uint8_t i = 0; i < cfg::kCanCheckFrames; ++i) {
     const p914::CanFrame sent = loopbackFrame(i);
     bool acked = false;  // self-test mode needs no ACK: judged by the echo
-    if (!probe.send(sent, acked)) break;
+    if (!probe.send(sent, acked)) {
+      stage = probe.lastFail() == CanProbe::SendFail::kRefused ? ", transmit refused"
+                                                               : ", transmit never completed";
+      break;
+    }
+    ++sent_ok;
     p914::CanFrame got;
-    if (!probe.receive(got, cfg::kCanCheckTimeoutMs)) continue;
+    if (!probe.receive(got, cfg::kCanCheckTimeoutMs)) {
+      stage = ", sent but nothing received";
+      continue;
+    }
     if (sameFrame(sent, got)) {
       ++echoed;
     } else {
@@ -610,10 +628,18 @@ void canLoopback(Report& r) {
   } else if (errors > 0) {
     o = Outcome::kWarn;
   }
-  emit(r, bc::kCanLoopback, o, "%lu/%lu frames echoed, %lu corrupted, %lu bus errors%s",
+  // Wokwi models the classic ESP32's TWAI only in part: there a failure is
+  // shown as a warning so the rest of the firmware can still be tried.
+  const char* hint = "";
+  if (o == Outcome::kFail) {
+    hint = cfg::kSimulator ? " - simulator: classic ESP32 CAN not fully modelled"
+                           : " - check the GPIO22-GPIO21 jumper or the transceiver";
+  }
+  emit(r, bc::kCanLoopback, simTolerant(o),
+       "%lu/%lu frames echoed (%lu sent), %lu corrupted, %lu bus errors%s%s",
        static_cast<unsigned long>(echoed), static_cast<unsigned long>(cfg::kCanCheckFrames),
-       static_cast<unsigned long>(corrupted), static_cast<unsigned long>(errors),
-       o == Outcome::kFail ? " - check the GPIO22-GPIO21 jumper or the transceiver" : "");
+       static_cast<unsigned long>(sent_ok), static_cast<unsigned long>(corrupted),
+       static_cast<unsigned long>(errors), echoed < cfg::kCanCheckFrames ? stage : "", hint);
 }
 
 void canBus(Report& r) {
