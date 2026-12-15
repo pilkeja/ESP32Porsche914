@@ -214,6 +214,7 @@ In Wokwi the card is a `wokwi-microsd-card` part (SPI only). `wokwi.toml` loads 
 Required by CLAUDE.md before any real board is used. Two parts share the checks in `src/board_checks.*`; every pass/fail rule is pure code in `lib/p914_selftest` with native tests.
 
 1. **Bring-up firmware** (`src/bringup/`, PlatformIO env `bringup`). Flash it first on every new board, after any repair, and before moving a board to the car. Bare board: USB plus one GPIO4-GPIO5 jumper (or the CAN transceiver). It prints a PASS/FAIL line per check and writes the result to NVS (`bringup_ver`). `bringup_wokwi` is the same firmware for the simulator (`wokwi/bringup/`); it skips what Wokwi cannot model and never records a pass.
+   Node B (dash) and Node C have their own bring-up firmware for their boards: `env:node_b_bringup` (docs/node_b_ui.md "Board bring-up") and `env:node_c_bringup` (docs/node_c.md).
 2. **Boot check** in the main firmware, every boot, before CAN and the sensors start (about a second in Wokwi, much less on hardware).
 
 | Check | Bring-up | Boot | Wokwi | What it catches |

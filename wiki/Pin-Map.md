@@ -64,6 +64,20 @@ Off-limits on Node C: 1 and 3 (USB serial), 6-11 (flash), 16 and 17 (PSRAM), and
 For the Node C self-test, three jumper wires connect 22 to 21, 23 to 34 and 32 to 39 on a bare board, so the self-test can check each of those pins.
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, and three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes.
 
+# Pin map (Node B, dash)
+
+Node B is the Waveshare ESP32-S3-Touch-LCD-2.8C: the round touch screen and the ESP32-S3 come on one board. The screen, touch panel and memory card use almost every pin, so only three are ours, all on the board's 12-pin header. Its pins live in `src/node_b/pins.h`; the board check is in `docs/node_b_ui.md`.
+
+| GPIO | Header label | Connected to |
+|---|---|---|
+| 19 / 20 | D- / D+ | CAN transmit / receive (to the CAN transceiver) |
+| 0 | IO0 | Shift-light LED data (through the 74AHCT125 buffer). Also the BOOT button |
+| 15 / 7 | SDA / SCL | The board's own chips: touch, I/O expander, clock, motion sensor |
+
+GPIO 19 and 20 are also the chip's own USB port, the USB-C socket that is *not* marked UART. Because Node B uses them for CAN, always plug the cable into the **UART** socket to flash it or watch its messages, and never use the other one.
+
+For the Node B self-test, one jumper wire on the 12-pin header connects D- (19) to D+ (20).
+
 # Pin map (Node E, knock)
 
 Node E is the same kind of board as Node A, and it reuses pins Node A's plan already has, so the same bring-up self-test checks it. The knock chip runs on 5 V, so its wires go through a small level-shifter chip (and a resistor divider on the one coming back), because 5 V would damage the ESP32.

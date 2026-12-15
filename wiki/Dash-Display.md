@@ -92,4 +92,16 @@ Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). What's left is the part that talks to the real board: the display and touch drivers, the shift-light LEDs and the buzzer. That waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). What's left is the part that talks to the real board: running the screens on the display, the shift-light LEDs and the CAN connection. The details are in `docs/node_b_ui.md`.
+
+## Testing the board (self-test)
+
+Like every board, the dash gets a self-test before anything else runs on it. It's a small separate firmware, `node_b_bringup`, that checks the chip, its memory, the pins we use, the CAN controller, the board's own chips (touch, clock, motion sensor, I/O expander), and then asks you to help with the parts only a person can judge:
+
+1. **Look:** the screen fades in showing red, green, blue and white bands.
+2. **Listen:** two short beeps.
+3. **Tap:** a yellow square appears in the middle; tap it.
+
+At the end the screen turns **green** (pass) or **red** (fail), and you can draw on it with a finger to try the touch everywhere. The same result is printed on the serial monitor every 10 seconds and saved on the board.
+
+You need the board on its own, the USB-C cable in the socket marked **UART**, and one jumper wire on the 12-pin header from **D-** to **D+**. Step-by-step instructions are in `docs/node_b_ui.md` ("Board bring-up").

@@ -9,6 +9,7 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build esp32-s3-devkitc-1** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
 | **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
 | **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
+| **Build node_b_bringup** | Builds the dash board's self-test | The dash board can't be simulated, so this proves its self-test is ready to flash |
 | **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |
 | **Dash screens** | Draws every dash screen to a picture, using the real dash code and pretend car data, and attaches the pictures to the run | The simulator can't run the dash display, so this is how you see the screens before the hardware arrives |
 | **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
