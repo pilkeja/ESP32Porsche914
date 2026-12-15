@@ -229,7 +229,7 @@ Required by CLAUDE.md before any real board is used. Two parts share the checks 
 | nvs | write/read/erase | boot counter saved | yes | NVS partition or flash faults |
 | gpio | yes | | no, real board only | Pins that do not follow their pulls, solder bridges between planned pins |
 | adc | yes | | no, real board only | ADC1 inputs that do not read their own pull-down and pull-up |
-| can_loopback | yes | yes | yes (jumper) | Controller, GPIO 4/5 and, when fitted, the transceiver: frames sent in self-test mode must echo back intact |
+| can_loopback | yes | yes | yes (jumper) | Controller, GPIO 4/5 and, when fitted, the transceiver: frames sent in self-test mode must echo back intact (other nodes' frames on a live bus are skipped) |
 | can_bus | yes | | warns (no other node) | Our frame not acknowledged although other nodes are heard (broken TX path) |
 | supply_batt, supply_5v | when installed | when installed | no | Run only while the battery or 5 V supply channel is installed (NVS settings). Battery outside 10.5-16 V warns (a weak battery or a cranking dip is not a board defect); 5 V rail outside 4.75-5.25 V or an open divider fails |
 | reset_history | yes | yes | yes | 3 crash, watchdog or brownout resets in a row block live mode; 1-2 warn. The brownout detector stays on and NVS counts every brownout |
