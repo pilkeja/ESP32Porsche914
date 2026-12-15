@@ -15,13 +15,37 @@ constexpr uint8_t kCycle[cfg::kSlowAdcInputs] = {cfg::kAdsInputReference, cfg::k
 
 bool refInRange(float mv) { return mv >= cfg::kSenderRefMinMv && mv <= cfg::kSenderRefMaxMv; }
 
+// Fixed table presets used until applySender() loads the chosen preset at the
+// first poll (and if a saved choice could not be built).
+const resistive::ChannelConfig& fallbackConfig(size_t i) {
+  return i == 0 ? cfg::kOilBoschSender : cfg::kFuel240Sender;
+}
+
 }  // namespace
 
 ResistiveSensor::ResistiveSensor(I2cBus& bus)
-    : bus_(bus),
-      processors_{resistive::Processor(*kResistiveChannels[0].sender),
-                  resistive::Processor(*kResistiveChannels[1].sender)} {
+    : bus_(bus), processors_{resistive::Processor(fallbackConfig(0)),
+                             resistive::Processor(fallbackConfig(1))} {
   static_assert(kResistiveChannelCount == 2, "One processor per resistive channel");
+}
+
+void ResistiveSensor::applySender(size_t i) {
+  const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+  const SenderChoice want = settings::resistiveSender(ch);
+  const SenderChoice& have = senders_[i];
+  if (sender_loaded_[i] && have.preset == want.preset && have.r25 == want.r25 &&
+      have.beta == want.beta) {
+    return;
+  }
+  resistive::ChannelConfig conf{};
+  // settings only stores valid choices; fall back to the default regardless.
+  if (!senderConfig(ch, want, beta_tables_[i], conf) &&
+      !senderConfig(ch, defaultSender(ch), beta_tables_[i], conf)) {
+    conf = fallbackConfig(i);
+  }
+  processors_[i].configure(conf);
+  senders_[i] = want;
+  sender_loaded_[i] = true;
 }
 
 bool ResistiveSensor::init() {
@@ -72,6 +96,7 @@ void ResistiveSensor::processChannel(size_t i, float mv, int64_t now_us, SignalS
   snap.sender_mv = mv;
   snap.ref_mv = ref_mv_;
 
+  applySender(i);
   resistive::Result r;
   if (!snap.read_ok) {
     r = p.updateBad(SensorFault::kCommError);

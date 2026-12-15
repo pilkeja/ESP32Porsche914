@@ -96,7 +96,7 @@
       "id": "ads_slow",
       "top": 380,
       "left": -190,
-      "attrs": { "oilOhms": "51", "fuelOhms": "95", "fault": "0" }
+      "attrs": { "oilOhms": "243", "fuelOhms": "136", "fault": "0" }
     },
     {
       "type": "wokwi-microsd-card",

@@ -123,7 +123,7 @@ CM_ SG_ 258 Afr "Wideband air-fuel ratio. 0xFFFF = not available (also while the
 CM_ BO_ 260 "Slow values, 2 Hz. Missing values are 0xFFFF / 0x7FFF with state 3 (not fitted).";
 CM_ SG_ 260 BattMv "Battery voltage. 0xFFFF = not available.";
 CM_ SG_ 260 FuelLevelPct "Fuel level, 0 empty to 100 full (resistive float sender on the ADS1115, smoothed). 0xFFFF = not available.";
-CM_ SG_ 260 OilTempC "Oil temperature (VDO 150 C NTC sender on the ADS1115). 0x7FFF = not available.";
+CM_ SG_ 260 OilTempC "Oil temperature (NTC sender on the ADS1115). 0x7FFF = not available.";
 CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 0x7FFF with state 3 (not fitted); a probe fault is 0x7FFF with state 2 (fault), details in 0x1F0 index 6-8.";
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";

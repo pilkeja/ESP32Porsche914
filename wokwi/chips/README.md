@@ -26,8 +26,10 @@ Click a chip while the simulation runs:
 
 ## ADS1115 sliders
 
-- **Oil temp sender (ohms)**: 51 = about 90 C (the default), 38.5 = 100 C, 291.5 = 40 C, 11.4 = 150 C.
-- **Fuel sender (ohms)**: 10 = empty, 95 = half (the default), 180 = full.
+- **Oil temp sender (ohms)**: with the firmware's default `bosch` preset, 243 = about 90 C (the default), 186 = 100 C,
+  1175 = 40 C, 2500 = 20 C.
+- **Fuel sender (ohms)**: with the default `240-33` preset, 240 = empty, 136 = half (the default), 33 = full. With
+  `sender fuellevel 0-90`: 0 = empty, 45 = half, 90 = full.
 - **Fault**: 0 none, 1 oil sender open, 2 oil sender shorted, 3 fuel sender open, 4 fuel sender shorted,
   5 no answer (the chip does not acknowledge on I2C, like a missing board).
 
