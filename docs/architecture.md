@@ -1,6 +1,6 @@
 # P914 telemetry architecture v1
 
-Decentralized telemetry and control for a 1972 Porsche 914 (2.34 L Type 4 flat-four, PerTronix Ignitor). Four ESP32 nodes share one 500 kbit/s CAN bus. Each CAN ID has exactly one sender, and every node can run alone: losing a node only loses that node's signals.
+Decentralized telemetry and control for a 1972 Porsche 914 (2.34 L Type 4 flat-four, 103 mm bore, PerTronix Ignitor). Five ESP32 nodes share one 500 kbit/s CAN bus. Each CAN ID has exactly one sender, and every node can run alone: losing a node only loses that node's signals.
 
 The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.md](../CLAUDE.md).
 
@@ -16,6 +16,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | 6 | Extra analog inputs | ADS1115 on I2C for slow channels (fuel level, oil temp); CAN stays on GPIO 4/5 |
 | 7 | RPM input pin | GPIO 21, so every ADC1 pin stays analog |
 | 8 | Node B board | Keep the Waveshare 2.8C. It exposes only reserved pins, so Node B has its own exception: CAN on GPIO 19/20, LED data on GPIO 0 (approved 2026-12-14, schematic check before the build). See [node_b_ui.md](node_b_ui.md) |
+| 9 | Knock sensing | Its own node, Node E (approved 2026-12-14), not Node A (no free GPIOs left) and not Node D (suspension, much later). Monitor only: it never changes timing. See [Node E](#node-e-knock-monitor) |
 
 ## Nodes
 
@@ -24,7 +25,8 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
 | B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
 | C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer |
-| D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A), TPIC8101 knock |
+| D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
+| E: Knock monitor | ESP32-S3-N16R8 (same board as Node A) | TPIC8101 knock interface, two piezo knock sensors, its own ignition input |
 
 All nodes use the shared `lib/p914_can` library so each layout is defined once.
 
@@ -147,7 +149,7 @@ In Wokwi each chip is a custom chip model (`wokwi/chips/max31855.chip.*`, Wokwi 
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_dash` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_dash`, `lib/p914_knock` and other pure math (scaling, packing).
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -179,6 +181,75 @@ A failed boot check blocks live operation: no sensors start, only the heartbeat 
 
 Not covered yet: real-bus timing and EMI can only be judged in the car, through the CAN error counters, the reset history and the brownout count.
 
+## Node E: knock monitor
+
+Knock (detonation) makes the cylinder ring at its first circumferential resonance. A piezo knock sensor on the engine hears it; a TPIC8101 filters, rectifies and integrates the sensor signal inside a short window after each spark, and Node E compares each result with what that engine normally sounds like at that speed. Node E only reports: nothing on it, and nothing it sends, changes timing or cuts anything.
+
+### Why its own node
+
+Node A's pin plan uses every free GPIO, and knock needs at least two more (chip select and INT/HOLD) with exact timing from the ignition signal. A second DevKitC-1 N16R8 costs about $15, runs the same bring-up firmware and boot check unchanged, keeps the knock timing away from SD writes and other SPI traffic, and lets knock be built and tested on its own. Node D stays the future suspension node.
+
+### Hardware
+
+| Part | Choice | Notes |
+|---|---|---|
+| Board | ESP32-S3 DevKitC-1 N16R8 | Same as Node A, same `bringup` firmware first |
+| Knock sensors | 2 x Bosch broadband piezo, 0 261 231 006 type | One per bank: bank 1 = cylinders 1-2, bank 2 = cylinders 3-4. M8 bolt to a flat, solid, bare-metal spot on the case near each pair (about 20 Nm, no washer). Shielded twisted pair, shield grounded at Node E only |
+| Knock interface | TPIC8101 (5 V) | Use the data sheet's application circuit for the sensor inputs. The ESP32 drives its XIN with 8 MHz from LEDC, so no crystal |
+| Level shifting | 74HCT245 (5 V) for SCK, SI, CS, INT/HOLD and XIN; 10k/20k divider on SO | The TPIC8101 is a 5 V part and the ESP32 is not 5 V tolerant |
+| Ignition input | Optocoupler and Schmitt trigger, the same circuit as Node A's RPM input | Its own opto on the coil signal, so the two nodes share no ground through it |
+| CAN | SN65HVD230 | Like every node |
+
+Pins (`pins::knock_node` in `src/pins.h`), all from Node A's bring-up list so the same bring-up firmware tests a Node E board:
+
+| GPIO | Use |
+|---|---|
+| 4 / 5 | CAN TX / RX |
+| 21 | Ignition (spark) pulse |
+| 11 / 12 / 13 | SPI2 MOSI (TPIC SI) / SCK / MISO (TPIC SO) |
+| 14 | TPIC8101 CS |
+| 15 | TPIC8101 INT/HOLD (high = listening window) |
+| 16 | TPIC8101 XIN, 8 MHz |
+
+### How it works
+
+1. The ignition ISR (GPIO 21) records the spark time with the RPM edge logic from `lib/p914_rpm` (glitch rejection, stopped after 250 ms) and wakes the knock task. It does nothing else.
+2. The knock task (priority 6) reads the previous window's 10-bit result from the TPIC8101 and, in the same SPI exchange, selects the sensor and integrator time constant for the next window. Banks alternate spark by spark (a bank that is not fitted is skipped).
+3. It hands the result to `knock::Monitor` (`lib/p914_knock`, pure code, native tests), then arms the next window on INT/HOLD with the RMT peripheral: low until `start` crank degrees after the spark, high until `end` degrees. The degrees are converted with the current spark period, so the window follows the engine speed. A window that would open in under 100 us, or that is still open at the next spark, is skipped and counted.
+4. Each bank learns its background noise separately in 500 rpm bins (8 readings to learn a bin, then a slow filter that knock readings never raise). A reading at or above `threshold x background` is a knock event. The knock level is: knock = any event in the last second; heavy = at least 3 events a second for 2 seconds, cleared after 1 second below that.
+5. A frame task sends 0x110 (20 Hz: loudest ratio per bank in the last 50 ms, event counters, level, threshold, status), 0x111 (2 Hz: backgrounds, rpm, diagnostic bits) and the heartbeat 0x705. See [can_map.md](can_map.md).
+
+| Setting | Default | Console | Why |
+|---|---|---|---|
+| Sensors fitted | both | `install 1 off` | |
+| Window | 20-80 crank degrees after the spark | `window 20 80` | Knock happens after TDC; the spark leads TDC by roughly 10-35 degrees |
+| Band-pass | 5.48 kHz | `filter 5.48` or `bore 103` | f = 1.841 x c / (pi x bore), c = 950 m/s: about 5.4 kHz for a 103 mm bore; 5.48 kHz is the nearest chip setting |
+| Gain | 1.0 | `gain 1.0` | Raise it if quiet readings sit near zero, lower it if loud ones hit 1023 |
+| Threshold | 2.0 x background | `threshold 2.0` | |
+| Monitoring range | 1500-7000 rpm | `rpm 1500 7000` | Below 1500 there is little load; above 7000 the window gets very short |
+| Integrator time constant | from the window length | automatic | TC = window / (2 x pi x 5 V) |
+
+Settings are checked (window inside 0-170 degrees and at least 10 long, threshold 1.2-10, rpm 1000-9000, gain 0.111-2, filter 1.2-20 kHz), saved in NVS (key `knock`) and used at once.
+
+### Faults
+
+| Fault | How it is found | What is sent |
+|---|---|---|
+| Chip not answering | No 0x8E echo to the advanced-mode command at init and every second, or 3 bad reads in a row | Both banks fault, 0x111 bit 0. Retried every 2 s |
+| Sensor silent (wire off, sensor dead) | 100 readings in a row below 4 counts | That bank fault, 0x111 bit 1 or 2 |
+| Window missed | Task too late, or a window still open at the next spark | 0x111 bit 3, counted |
+| Clock or RMT did not start | Driver start-up | Node degraded, 0x111 bit 6 |
+| Board check failed | Boot check, as on Node A | Heartbeat state 3 only, knock monitor not started |
+
+A bank that is fitted reads stale (not ready) while the engine is stopped, outside the rpm range or while its current rpm bin is still learning.
+
+### Limits
+
+- It reports which side knocked, not which cylinder: that needs a cylinder 1 (cam) reference.
+- The window is placed from the spark, not from TDC, so it moves with ignition advance. 20-80 degrees after the spark covers the usual knock angles across the advance range.
+- The filter frequency, gain, window and threshold are starting values: they get tuned in the car from logged 0x110/0x111 data.
+- In Wokwi the TPIC8101 is a custom chip model (`wokwi/chips/tpic8101.chip.*`) whose results come from sliders. It checks the SPI protocol, the window timing, detection, levels, faults and frames, but not the filter, gain, real engine noise or sensor mounting.
+
 ## Implementation status
 
 | Part | Status |
@@ -192,3 +263,5 @@ Not covered yet: real-bus timing and EMI can only be judged in the car, through 
 | SD logger, ADS1115, CAN "set sensor installed" command (with Node B) | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
+| Node E knock monitor: `env:knock` / `env:knock_wokwi`, TPIC8101 driver, ignition input, RMT window, `lib/p914_knock` with native tests, 0x110 / 0x111 / 0x705 (protocol 5), console settings in NVS, Wokwi chip model | Built (knock change, M9). Real-board and in-car tuning still to do |
+| Dash: knock bars, KNOCK / HEAVY KNOCK alerts, peaks | Next (M9), in `lib/p914_dash` |

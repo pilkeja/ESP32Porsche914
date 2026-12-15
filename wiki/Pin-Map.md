@@ -41,3 +41,16 @@ This plan uses every free pin, so any extra inputs later will go on I2C or SPI e
 ## In the simulator
 
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, and three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes.
+
+## Node E (knock)
+
+Node E is the same kind of board as Node A, and it reuses pins Node A's plan already has, so the same bring-up self-test checks it. The knock chip runs on 5 V, so its wires go through a small level-shifter chip (and a resistor divider on the one coming back), because 5 V would damage the ESP32.
+
+| GPIO | Connected to |
+|---|---|
+| 4 / 5 | CAN transmit / receive |
+| 21 | Spark signal from the ignition (same circuit as Node A's RPM input) |
+| 11 / 12 / 13 | Knock chip data bus (SPI): 11 data to the chip, 12 clock, 13 data from the chip |
+| 14 | Knock chip select |
+| 15 | Knock chip "listen now" line (INT/HOLD) |
+| 16 | 8 MHz clock for the knock chip |

@@ -201,7 +201,9 @@ void setup() {
   // Board check before anything touches the bus or the sensors. The loop
   // task is subscribed to the watchdog while it runs.
   esp_task_wdt_add(nullptr);
-  const selftest::Report board = board_checks::runBootCheck(g_boot);
+  const selftest::Report board =
+      board_checks::runBootCheck(g_boot, settings::installed(p914::sensor_channel::kBattery),
+                                 settings::installed(p914::sensor_channel::kSensorSupply));
   esp_task_wdt_delete(nullptr);
   g_blocked = board.blocksLiveOperation();
   board_checks::listChecks(g_blocked ? board.failMask() : board.warnMask(), g_board_summary,

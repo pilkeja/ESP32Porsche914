@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **4** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **5** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node).
 
 ## Ground rules
 
@@ -17,7 +17,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | Range | Used for |
 |---|---|
 | 0x0xx | System (clock sync) |
-| 0x1xx | Engine (Node A) |
+| 0x1xx | Engine (Node A; 0x110-0x11F knock, Node E) |
 | 0x2xx | Chassis (Node D) |
 | 0x3xx | GPS (Node C) |
 | 0x6xx | Commands between nodes and their replies |
@@ -33,13 +33,15 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
 | 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Battery live (M3); fuel level and oil temp in M5 |
+| 0x110 | E | 20 per second | Knock on each side: how loud compared with normal, knock counts, knock level (none, knock, heavy) | Built (M9) |
+| 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
 | 0x300 | C | 10 per second | GPS latitude and longitude | Planned (M8) |
 | 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state | Planned (M8) |
 | 0x600 + node | B, C, D | When needed | Commands (reset peaks, set shift RPM, settings) | Planned |
 | 0x680 + node | Any | Reply | Answers to commands | Planned |
-| 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live |
+| 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Node E built |
 
 The whole bus is expected to run at about 6% of its capacity, so there is plenty of room to grow.
 
@@ -52,3 +54,4 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2 and EGT in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
 - **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
 - **Not installed vs broken:** a sensor that is switched off is sent as "not fitted" with no warning. One that is switched on but broken is sent as "fault".
+- **Knock:** Node E only reports. A knock level of 1 means it heard knock in the last second; 2 means repeated, heavy knock. A side that is still learning, or the engine outside 1500-7000 RPM, shows as "stale", not as a fault.

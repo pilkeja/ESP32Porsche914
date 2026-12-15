@@ -14,6 +14,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 - `src/sensor_types.h`: shared types, fault flags, `ISensor`.
 - `lib/p914_can/`: CAN IDs, layouts, pack/decode, shared by all nodes. No Arduino or IDF headers; must build on native.
 - Sensors never touch CAN. They write to the SignalStore; `src/frame_table.*` packs frames.
+- Node E (knock monitor) lives in `src/node_e/` and builds with `env:knock` / `env:knock_wokwi`; it shares the CAN driver and board self-test. Its pins are `pins::knock_node` in `src/pins.h` and must stay inside `kBringUpGpioPins`, so one bring-up firmware tests both boards. Knock logic lives in `lib/p914_knock` (native tests).
 
 ## Reserved GPIOs (ESP32-S3 N16R8)
 0, 3, 45, 46 strapping; 19, 20 USB; 26-32 flash; 33-37 Octal PSRAM; 43, 44 UART0 console. Avoid 38 and 48 (on-board RGB LED).

@@ -53,8 +53,11 @@ void resetHistory(selftest::Report& r, const BootInfo& boot);
 void bringUpRecord(selftest::Report& r, const BootInfo& boot, bool required);
 void skip(selftest::Report& r, uint16_t check, const char* why);
 
-// The short check run at every boot of the main firmware.
-selftest::Report runBootCheck(const BootInfo& boot);
+// The short check run at every boot of the main firmware. The supply checks
+// run only for the monitors that are installed (Node A's NVS settings; Node
+// E has none).
+selftest::Report runBootCheck(const BootInfo& boot, bool battery_installed,
+                              bool supply_installed);
 
 // "psram_rw can_loopback" (failed checks, else warned checks, else "none").
 void listChecks(uint16_t mask, char* buf, size_t len);

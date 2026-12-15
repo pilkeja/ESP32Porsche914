@@ -122,8 +122,19 @@ Starting values for the Type 4, adjustable in settings.
 | Low fuel | Warning | Fuel level under 12 % | 10 s | Over 15 % |
 | Low fuel pressure | Warning | Engine running and fuel pressure under 2.0 psi (carbs, regulator 2.5 to 2.8 psi); high warning over 3.5 psi, which can push past the float needles | 1 s | Back between 2.3 and 3.2 psi |
 | Over-rev | Warning | RPM over 6200 or 0x100 RPM fault | none | Under 6100 |
+| Knock | Warning | 0x110 `level` = 1 (a knock event in the last second). The banner names the side: "KNOCK CYL 1-2", "KNOCK CYL 3-4" or "KNOCK" when both | none (Node E already debounces) | `level` back to 0 |
+| Heavy knock | Critical | 0x110 `level` = 2 (3 or more events a second for 2 s). The ring shows "HEAVY KNOCK" and the side | none | `level` below 2 |
 | Node lost | Warning | No heartbeat from a fitted node for 3 s. Warning, not critical, because analog gauges back up everything critical. The amber banner names the node, e.g. "ENGINE NODE LOST", stays on screen until it returns, and the affected values show grey dashes | none | Heartbeat back |
 | Sensor fault | Warning | A fitted signal goes to fault state or goes silent (stale). Not raised while its node is lost (the node-lost banner covers it) | 1 s | State OK |
+
+### Knock display
+
+Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md#node-e-knock-monitor)); built in the dash knock change, after Node E.
+
+- **Tuning screen:** one bar per bank (cyl 1-2, cyl 3-4), 0 to 2x the threshold, from 0x110 `ratioN_x10` / `threshold_x10`. The bar holds its peak for 1 s. Under 50 % of the threshold it is green, up to the threshold amber, above it red. A bank that is not fitted is hidden; stale shows grey dashes.
+- **Alerts:** as in the table above. Node E lost is a node-lost warning ("KNOCK NODE LOST"); a bank in fault is a sensor fault ("SENSOR FAULT KNOCK 1-2").
+- **Peaks screen:** the highest ratio per bank and the number of knock events per bank since the last peak reset (counted from the wrapping 0x110 counters).
+- **Log:** nothing extra: the SD black box on Node A records 0x110 and 0x111 like every frame.
 
 ### Behaviour
 

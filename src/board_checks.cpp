@@ -28,7 +28,6 @@
 
 #include "config.h"
 #include "pins.h"
-#include "settings.h"
 
 namespace board_checks {
 
@@ -266,7 +265,8 @@ class CanProbe {
   bool enabled_ = false;
 };
 
-// Loopback test frame: Node A's own reply ID, addressed to Node A, cmd 0
+// Loopback test frame: this node's own reply ID (0x681 on Node A, 0x685 on
+// Node E), addressed to itself, cmd 0
 // ("self-test echo", ignored by every receiver; see docs/can_map.md).
 p914::CanFrame loopbackFrame(uint8_t index) {
   p914::CanFrame f;
@@ -690,7 +690,7 @@ void skip(Report& r, uint16_t check, const char* why) { emit(r, check, Outcome::
 // ---------------------------------------------------------------------------
 // Boot check
 // ---------------------------------------------------------------------------
-Report runBootCheck(const BootInfo& boot) {
+Report runBootCheck(const BootInfo& boot, bool battery_installed, bool supply_installed) {
   Report r;
   Serial.println("--- Board check (every boot) ---");
   const int64_t t0 = esp_timer_get_time();
@@ -701,8 +701,7 @@ Report runBootCheck(const BootInfo& boot) {
   internalRam(r);
   nvsFromBoot(r, boot);
   canLoopback(r);
-  supply(r, settings::installed(p914::sensor_channel::kBattery),
-         settings::installed(p914::sensor_channel::kSensorSupply));
+  supply(r, battery_installed, supply_installed);
   resetHistory(r, boot);
   bringUpRecord(r, boot, cfg::kRequireBringUpPass);
   Serial.printf("Board check: %s (%u pass, %u warn, %u fail, %u skipped) in %lu ms\r\n",
