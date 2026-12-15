@@ -14,25 +14,30 @@ constexpr uint32_t kPeriodFluidsMs = 50;       // 0x102
 constexpr uint32_t kPeriodTempsMs = 200;       // 0x103
 constexpr uint32_t kPeriodSlowMs = 500;        // 0x104
 constexpr uint32_t kPeriodGpsStatusMs = 200;   // 0x301
+constexpr uint32_t kPeriodKnockMs = 50;        // 0x110
 
 struct SigInfo {
   const char* name;
   uint32_t period_ms;
+  uint8_t node;
+  bool stale_is_normal;
 };
 
 constexpr SigInfo kSigInfo[kSigCount] = {
-    {"RPM", kPeriodEngineFastMs},
-    {"THROTTLE", kPeriodEngineFastMs},
-    {"MAP", kPeriodEngineFastMs},
-    {"OIL PRESSURE", kPeriodFluidsMs},
-    {"FUEL PRESSURE", kPeriodFluidsMs},
-    {"AFR", kPeriodFluidsMs},
-    {"CHT 1", kPeriodTempsMs},
-    {"CHT 2", kPeriodTempsMs},
-    {"EGT", kPeriodTempsMs},
-    {"BATTERY", kPeriodSlowMs},
-    {"FUEL LEVEL", kPeriodSlowMs},
-    {"OIL TEMP", kPeriodSlowMs},
+    {"RPM", kPeriodEngineFastMs, p914::kNodeEngine, false},
+    {"THROTTLE", kPeriodEngineFastMs, p914::kNodeEngine, false},
+    {"MAP", kPeriodEngineFastMs, p914::kNodeEngine, false},
+    {"OIL PRESSURE", kPeriodFluidsMs, p914::kNodeEngine, false},
+    {"FUEL PRESSURE", kPeriodFluidsMs, p914::kNodeEngine, false},
+    {"AFR", kPeriodFluidsMs, p914::kNodeEngine, false},
+    {"CHT 1", kPeriodTempsMs, p914::kNodeEngine, false},
+    {"CHT 2", kPeriodTempsMs, p914::kNodeEngine, false},
+    {"EGT", kPeriodTempsMs, p914::kNodeEngine, false},
+    {"BATTERY", kPeriodSlowMs, p914::kNodeEngine, false},
+    {"FUEL LEVEL", kPeriodSlowMs, p914::kNodeEngine, false},
+    {"OIL TEMP", kPeriodSlowMs, p914::kNodeEngine, false},
+    {"KNOCK 1-2", kPeriodKnockMs, p914::kNodeKnock, true},
+    {"KNOCK 3-4", kPeriodKnockMs, p914::kNodeKnock, true},
 };
 
 constexpr size_t idx(Sig s) { return static_cast<size_t>(s); }
@@ -41,7 +46,11 @@ constexpr size_t idx(Sig s) { return static_cast<size_t>(s); }
 
 const char* sigName(Sig s) { return idx(s) < kSigCount ? kSigInfo[idx(s)].name : "?"; }
 
-uint8_t sigNode(Sig) { return p914::kNodeEngine; }
+uint8_t sigNode(Sig s) {
+  return idx(s) < kSigCount ? kSigInfo[idx(s)].node : p914::kNodeEngine;
+}
+
+bool sigStaleIsNormal(Sig s) { return idx(s) < kSigCount && kSigInfo[idx(s)].stale_is_normal; }
 
 DashStore::DashStore(const StoreConfig& cfg) : cfg_(cfg) {}
 
@@ -107,6 +116,32 @@ bool DashStore::onFrame(const p914::CanFrame& f, int64_t now_us) {
     gps_ = gs;
     gps_rx_us_ = now_us;
     gps_seen_ = true;
+    return true;
+  }
+  p914::Knock k;
+  if (p914::decodeKnock(f, k)) {
+    // A ratio of 0xFF with state OK means "listening, no spark in this
+    // 50 ms" (common at idle): keep the state, with no value.
+    const auto ratio = [](uint8_t x10) {
+      return x10 == p914::kNaU8 ? NAN : x10 / 10.0f;
+    };
+    put(Sig::kKnock1, ratio(k.ratio1_x10), true, k.bank1_state, now_us);
+    put(Sig::kKnock2, ratio(k.ratio2_x10), true, k.bank2_state, now_us);
+    // Event counters: count the difference unless frames were missed for
+    // longer than the stale time (Node E may have restarted at 0).
+    const bool continuous = knock_seen_ && fresh(knock_rx_us_, kPeriodKnockMs, now_us);
+    const uint8_t old_counts[kKnockBanks] = {knock_.events1, knock_.events2};
+    const uint8_t new_counts[kKnockBanks] = {k.events1, k.events2};
+    for (size_t b = 0; b < kKnockBanks; ++b) {
+      const uint8_t delta = static_cast<uint8_t>(new_counts[b] - old_counts[b]);
+      if (continuous && delta > 0) {
+        knock_events_[b] += delta;
+        knock_last_event_us_[b] = now_us;
+      }
+    }
+    knock_ = k;
+    knock_rx_us_ = now_us;
+    knock_seen_ = true;
     return true;
   }
   uint8_t node = 0;
@@ -181,6 +216,37 @@ bool DashStore::engineRunning(int64_t now_us) const {
   const bool detail_fresh =
       rpm_detail_seen_ && fresh(rpm_detail_rx_us_, kPeriodRpmDetailMs, now_us);
   return !(detail_fresh && (rpm_detail_.bits & p914::rpm_bits::kEngineStopped) != 0);
+}
+
+bool DashStore::senderNotReady(Sig s, int64_t now_us) const {
+  if (idx(s) >= kSigCount) return false;
+  const Slot& slot = sig_[idx(s)];
+  return slot.seen && slot.state == SignalState::kStale && !nodeLost(sigNode(s), now_us) &&
+         fresh(slot.rx_us, kSigInfo[idx(s)].period_ms, now_us);
+}
+
+p914::KnockLevel DashStore::knockLevel(int64_t now_us) const {
+  if (!knock_seen_ || nodeLost(p914::kNodeKnock, now_us) ||
+      !fresh(knock_rx_us_, kPeriodKnockMs, now_us)) {
+    return p914::KnockLevel::kUnknown;
+  }
+  return knock_.level;
+}
+
+float DashStore::knockThreshold(int64_t now_us) const {
+  if (!knock_seen_ || knock_.threshold_x10 == p914::kNaU8 || knock_.threshold_x10 == 0 ||
+      nodeLost(p914::kNodeKnock, now_us) || !fresh(knock_rx_us_, kPeriodKnockMs, now_us)) {
+    return NAN;
+  }
+  return knock_.threshold_x10 / 10.0f;
+}
+
+uint32_t DashStore::knockEvents(size_t bank) const {
+  return bank < kKnockBanks ? knock_events_[bank] : 0;
+}
+
+int64_t DashStore::knockLastEventUs(size_t bank) const {
+  return bank < kKnockBanks ? knock_last_event_us_[bank] : -1;
 }
 
 bool DashStore::gpsStatusFresh(int64_t now_us) const {
