@@ -609,7 +609,48 @@ void resetHistory(Report& r, const BootInfo& boot) {
        static_cast<unsigned long>(boot.brownouts), bod);
 }
 
+void nvsFromBoot(Report& r, const BootInfo& boot) {
+  emit(r, bc::kNvs, boot.nvs_ok ? Outcome::kPass : Outcome::kFail, "boot counter %s (boot #%lu)",
+       boot.nvs_ok ? "saved" : "NOT saved", static_cast<unsigned long>(boot.boot_count));
+}
+
+void bringUpRecord(Report& r, const BootInfo& boot, bool required) {
+  const Outcome o =
+      selftest::judgeBringUpRecord(boot.bringup_version, cfg::kBringUpMinVersion, required);
+  if (o == Outcome::kPass) {
+    emit(r, bc::kBringUpRecord, o, "bring-up v%u passed on this board", boot.bringup_version);
+  } else if (o == Outcome::kFail) {
+    emit(r, bc::kBringUpRecord, o,
+         "no bring-up pass (v%u or later) on this board - flash node_b_bringup first",
+         cfg::kBringUpMinVersion);
+  } else {
+    skip(r, bc::kBringUpRecord, "not required");
+  }
+}
+
 void skip(Report& r, uint16_t check, const char* why) { emit(r, check, Outcome::kSkip, "%s", why); }
+
+Report runBootCheck(const BootInfo& boot) {
+  Report r;
+  Serial.println("--- Node B board check (every boot) ---");
+  const int64_t t0 = esp_timer_get_time();
+  chip(r);
+  flashSize(r);
+  psramSize(r);
+  psramPattern(r, cfg::kBootPsramTestBytes, false);
+  internalRam(r);
+  nvsFromBoot(r, boot);
+  canLoopback(r);
+  resetHistory(r, boot);
+  bringUpRecord(r, boot, cfg::kRequireBringUpPass);
+  Serial.printf("Board check: %s (%u pass, %u warn, %u fail, %u skipped) in %lu ms\r\n",
+                selftest::verdictName(r.verdict()), static_cast<unsigned>(r.count(Outcome::kPass)),
+                static_cast<unsigned>(r.count(Outcome::kWarn)),
+                static_cast<unsigned>(r.count(Outcome::kFail)),
+                static_cast<unsigned>(r.count(Outcome::kSkip)),
+                static_cast<unsigned long>((esp_timer_get_time() - t0) / 1000));
+  return r;
+}
 
 void listChecks(uint16_t mask, char* buf, size_t len) {
   if (len == 0) return;

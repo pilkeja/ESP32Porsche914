@@ -19,7 +19,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 
 ## Reserved GPIOs (ESP32-S3 N16R8)
 0, 3, 45, 46 strapping; 19, 20 USB; 26-32 flash; 33-37 Octal PSRAM; 43, 44 UART0 console. Avoid 38 and 48 (on-board RGB LED).
-- Node B exception (Waveshare 2.8C, approved 2026-12-14, schematic checked 2026-12-15): CAN on 19/20 and LED data on 0 only, in `src/node_b/pins.h`. The board's own LCD wiring also uses 3, 38, 45, 46 and 48; those are fixed by the board and listed there. Flash and monitor Node B only through its UART USB-C port. Bring-up env `node_b_bringup` (bare board plus a GPIO19-GPIO20 jumper). See docs/node_b_ui.md "Board bring-up".
+- Node B exception (Waveshare 2.8C, approved 2026-12-14, schematic checked 2026-12-15): CAN on 19/20 and LED data on 0 only, in `src/node_b/pins.h`. The board's own LCD wiring also uses 3, 38, 45, 46 and 48; those are fixed by the board and listed there. Flash and monitor Node B only through its UART USB-C port. Bring-up env `node_b_bringup` (bare board plus a GPIO19-GPIO20 jumper); dash firmware env `node_b`. See docs/node_b_ui.md "Board bring-up" and "Dash firmware".
 - Node C (LILYGO T-SIM7000G, classic ESP32) has its own list in `src/node_c/pins.h`: never 1/3 (UART0), 6-11 (flash), 16/17 (PSRAM); avoid strapping 0, 2, 5, 12, 15; 34-39 are input-only with no pulls. See docs/node_c.md.
 
 ## Runtime

@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # Every board env in platformio.ini. Add new node envs here.
-        env: [esp32-s3-devkitc-1, bringup, bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, knock, knock_wokwi, node_b_bringup]
+        env: [esp32-s3-devkitc-1, bringup, bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, knock, knock_wokwi, node_b_bringup, node_b]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6

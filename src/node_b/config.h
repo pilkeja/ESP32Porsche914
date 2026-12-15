@@ -1,8 +1,7 @@
 // config.h - Node B (dash) compile-time configuration.
 //
-// Step 1 holds only what the board bring-up firmware needs (src/node_b/
-// bringup/). The dash firmware's tunables join it when that firmware is
-// built. CAN IDs and layouts live in lib/p914_can.
+// Shared by the board bring-up firmware (src/node_b/bringup/) and the dash
+// firmware (src/node_b/main.cpp). CAN IDs and layouts live in lib/p914_can.
 #pragma once
 
 #include <stddef.h>
@@ -28,6 +27,21 @@ constexpr uint32_t kCanCheckFrames = 4;
 constexpr uint32_t kCanCheckTimeoutMs = 50;
 constexpr uint32_t kCanBusListenMs = 1500;
 
+// Dash firmware CAN driver (src/node_b/can_bus.*, a copy of Node A's).
+// Normal mode: the dash is a live node. On the bench, keep the GPIO19-GPIO20
+// jumper (or a transceiver) so the boot check's loopback passes.
+constexpr bool kCanSelfTestLoopback = false;
+constexpr uint32_t kCanTxQueueLen = 8;
+constexpr uint32_t kCanTxTimeoutMs = 10;
+constexpr uint32_t kCanBusOffBackoffMinMs = 100;
+constexpr uint32_t kCanBusOffBackoffMaxMs = 5000;
+constexpr uint32_t kCanBusOffMaxRetries = 10;
+constexpr uint32_t kCanBusOffStableMs = 10000;
+constexpr uint32_t kCanHealthPeriodMs = 50;
+constexpr uint32_t kCanRxWaitMs = 100;
+constexpr uint32_t kHeartbeatIntervalMs = 1000;  // 0x702, 1 Hz
+constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
+
 // ---------------------------------------------------------------------------
 // Board self-test (hardware gate): src/node_b/board_checks.*, logic in
 // lib/p914_selftest. See docs/node_b_ui.md "Board bring-up".
@@ -48,6 +62,12 @@ constexpr uint32_t kInternalRamTestBytes = 16u * 1024u;
 constexpr uint32_t kMemTestChunkBytes = 256u * 1024u;  // watchdog fed between chunks
 constexpr uint32_t kFlashTestSectors = 4;
 constexpr uint8_t kResetStreakFail = 3;
+
+// Dash firmware boot check: the board must have passed this bring-up
+// version or later, and a short PSRAM pattern runs at every boot.
+constexpr bool kRequireBringUpPass = true;
+constexpr uint8_t kBringUpMinVersion = 1;
+constexpr uint32_t kBootPsramTestBytes = 128u * 1024u;
 
 // Battery pin: the board's Li-ion cell through a 1/3 divider. No cell is
 // fitted in the car; the bring-up only checks the ADC reads a sane value.
@@ -107,6 +127,29 @@ constexpr uint32_t kTouchPollMs = 20;
 constexpr uint32_t kBoardReportIntervalMs = 10000;
 constexpr uint32_t kBringUpTaskStack = 4096;
 constexpr uint32_t kBringUpTaskPrio = 1;
+
+// ---------------------------------------------------------------------------
+// Dash firmware (src/node_b/main.cpp, src/node_b/lvgl_port.*)
+// ---------------------------------------------------------------------------
+constexpr const char* kFirmwareVersion = "0.1.0";
+constexpr uint8_t kBacklightPercent = 80;
+constexpr uint32_t kSplashMs = 1500;
+// LVGL draws into a partial buffer in internal RAM, copied into the PSRAM
+// frame buffer. Allocated once at boot. LVGL's own memory pool (LV_MEM_SIZE
+// in lib/p914_dash_ui/conf/lv_conf.h) is allocated once in PSRAM.
+constexpr uint32_t kLvglDrawLines = 40;
+constexpr uint16_t kLongPressMs = 2000;   // spec: long-press is 2 s
+constexpr uint32_t kUiPeriodMs = 10;      // LVGL timer handler
+constexpr uint32_t kViewPeriodMs = 50;    // alerts, peaks and screen values, 20 Hz
+constexpr uint32_t kStatusPrintMs = 5000; // serial status line
+constexpr uint32_t kUiTaskStack = 16384;
+constexpr uint32_t kUiTaskPrio = 2;
+constexpr uint32_t kCanRxTaskStack = 4096;
+constexpr uint32_t kCanRxTaskPrio = 5;
+constexpr uint32_t kCanHealthTaskStack = 4096;
+constexpr uint32_t kCanHealthTaskPrio = 3;
+constexpr uint32_t kHeartbeatTaskStack = 3072;
+constexpr uint32_t kHeartbeatTaskPrio = 1;
 
 // Wokwi cannot simulate this board: there is no Node B simulator build.
 constexpr bool kSimulator = false;

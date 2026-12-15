@@ -4,9 +4,9 @@
  * Found by LVGL through -DLV_CONF_INCLUDE_SIMPLE and -I lib/p914_dash_ui/conf
  * (see env:dash_render in platformio.ini). Anything not set here keeps the
  * LVGL default. P914_DASH_RENDER is set only by the PC screen renderer, which
- * uses the C library heap and the PNG encoder; the board build will use a
- * fixed memory pool allocated once at boot (docs/node_b_ui.md "Memory and
- * drawing").
+ * uses the C library heap and the PNG encoder; the board build (env:node_b)
+ * uses a fixed memory pool allocated once at boot, in PSRAM (lv_pool.h,
+ * docs/node_b_ui.md "Memory and drawing").
  */
 #ifndef LV_CONF_H
 #define LV_CONF_H
@@ -22,6 +22,8 @@
 #else
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
 #define LV_MEM_SIZE (256U * 1024U)
+#define LV_MEM_POOL_INCLUDE "lv_pool.h"
+#define LV_MEM_POOL_ALLOC p914LvPoolAlloc
 #endif
 
 /* The UI task is the only task that touches LVGL. */
