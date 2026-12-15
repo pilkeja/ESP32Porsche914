@@ -1,6 +1,6 @@
 # Garage Wi-Fi: log download and firmware updates (spec)
 
-**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Step 1 (garage session and log download on Node A) is built; see [As built (step 1)](#as-built-step-1). The build order is below.
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Step 1 (garage session and log download on Node A) and step 2 (signed firmware updates for Node A) are built; see [As built (step 1)](#as-built-step-1) and [As built (step 2)](#as-built-step-2). The build order is below.
 
 Two features, both for the garage only:
 
@@ -122,6 +122,8 @@ The first 4 KiB of the upload carry the ESP-IDF app description. Node A refuses 
 - the build number is higher than the running one, or downgrade has been allowed over USB (`ota allow-downgrade`, valid for the next update only);
 - the image fits the spare slot.
 
+As built, the record is found while the file streams into the spare slot and checked at the end, before the slot is ever made bootable; see [As built (step 2)](#as-built-step-2).
+
 ### Install and rollback
 
 1. Upload on the web page ("Update Node A", choose `firmware_signed.bin`). Progress shows on the page.
@@ -131,6 +133,16 @@ The first 4 KiB of the upload carry the ESP-IDF app description. Node A refuses 
 5. The result (new version kept, or rolled back and why) is shown on the web page when the browser reconnects, printed on the console and recorded in the log `.TXT` note.
 
 Both boards already have two app slots: Node A's `default_16MB.csv` (2 x 6.5 MB) and Node C's `default.csv` (2 x 1.25 MB). Node B and Node E use the same partition table as Node A.
+
+### As built (step 2)
+
+- **Key:** PlatformIO sidebar > esp32-s3-devkitc-1 > Custom > **OTA: make signing key** (`tools/ota_tools.py`, target `ota_keygen`) makes an ECDSA P-256 key pair once, in `<home folder>/.p914/` (`ota_signing_key.pem`, private; `p914_ota_public_key.h`, public), never inside the project and never over an existing key. `P914_SIGNING_KEY` can point elsewhere. When the public header exists, the build adds that folder to the include path and `src/ota_update.cpp` picks it up with `__has_include`; a build without it (CI, another PC) refuses every update. `.gitignore` also blocks `*.pem`.
+- **Signing:** after each build the same script writes `firmware_signed.bin` next to `firmware.bin` (`.pio/build/esp32-s3-devkitc-1/`): the firmware plus a 512-byte padded ECDSA/SHA-256 signature, the layout of Arduino-ESP32's `tools/bin_signing.py` and its `UpdaterECDSAVerifier`. The script installs the Python `cryptography` package into PlatformIO's Python the first time it is needed.
+- **Build number:** the build time in Unix seconds, written by the script into a generated header (`p914_build_stamp.h` in the build folder) at every build. Node A's image record (`kImageRecord` in `src/main.cpp`) is `ota::makeRecord("p914-node-a", "esp32s3", build)`; `lib/p914_ota` finds a record in the upload stream (64 bytes: marker, node, chip, build, format; the scanner keeps the marker only XOR-scrambled so it never matches its own copy) and decides (native tests in `test/test_ota`). The bring-up and knock firmwares carry no Node A record, so they can never be installed on Node A over the air.
+- **Upload:** `POST /ota` with the raw file (the page uses `XMLHttpRequest` to show progress). `ota_update::startUpload` installs the verifier and calls `Update.begin(size)` (the spare slot must hold it); each 4 KiB piece goes to the scanner and `Update.write`; the session ending mid-upload aborts it. At the end the record is checked first (one record, same node and chip, newer build unless `ota allow-downgrade`), then `Update.end()` checks the signature and the image and makes the spare slot bootable. Any failure calls `Update.abort()`; the running firmware is untouched. Flash erases during an upload can briefly delay other tasks; logged frames may drop (counted), which is acceptable while parked.
+- **Restart:** only after an update is installed, by the page's **Restart now** button, and only while the session rules still hold: the garage task ends the session, then restarts.
+- **Confirm and rollback:** `main.cpp` overrides Arduino-ESP32's weak `verifyRollbackLater()` (returns true), so the core does not confirm a new firmware at start. `ota_update::begin()` (in `setup()`, after the board check and CAN start) rolls back at once if the boot check failed. The garage task calls `ota_update::service()`: after 60 s of running with CAN started it calls `esp_ota_mark_app_valid_cancel_rollback()`; if CAN did not start, it rolls back at 120 s. A reset before the confirmation (crash, watchdog, power) makes the bootloader start the previous firmware. The page and `ota status` show the running build and slot, a pending confirmation, and whether an earlier update was rolled back (`esp_ota_get_last_invalid_partition`).
+- **Console:** `ota status`, `ota allow-downgrade` (next update only; cleared after a successful install, or at a reboot).
 
 ### Updating Node B and Node E (later step)
 

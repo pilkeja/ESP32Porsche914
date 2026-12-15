@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Step 1 is built: a garage session and log download on Node A, which you can try in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], section 14). Signed firmware updates are next. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 and 2 are built: a garage session and log download on Node A, and signed firmware updates for Node A. You can try both in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 and 15). The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -32,6 +32,23 @@ On the page you'll see every log on the card (newest first, the one being record
 - **No accidental downgrades.** An older version is refused unless you allow it over USB first.
 - **Automatic undo.** Each node keeps the previous firmware. A new version has to pass the board self-test and run cleanly for a minute before it's kept. If it fails or crashes, the node goes back to the old version by itself.
 
+## Updating Node A, step by step
+
+**Once, on your PC: make your signing key.** In the PlatformIO sidebar open **esp32-s3-devkitc-1 > Custom > OTA: make signing key**. It creates two files in a `.p914` folder in your home folder (on Windows `C:\Users\<you>\.p914\`), outside the project so they can never end up on GitHub:
+
+- `ota_signing_key.pem` is the **private** key. Keep it secret and put a copy on a USB stick. Whoever has it can make firmware your nodes will accept. If you lose it, each board needs one USB flash with firmware that knows a new key.
+- `p914_ota_public_key.h` is the **public** half. Every build picks it up automatically, so the firmware knows which signature to trust. A build without it (for example on GitHub's build server) simply refuses all updates.
+
+**Every update:**
+
+1. Build with the check-mark button. Next to the normal `firmware.bin`, the build now also makes `firmware_signed.bin` in `.pio/build/esp32-s3-devkitc-1/`. That's the file to upload.
+2. Start a garage session and log in to the page as usual.
+3. Under **Firmware**, pick `firmware_signed.bin` and press **Upload**. A progress bar shows how far it is. Node A writes it into its spare firmware slot while the current firmware keeps running.
+4. Before the new firmware is made bootable, Node A checks that the file is for Node A, is newer than what's running, and carries your signature. Anything else is refused and nothing changes.
+5. Press **Restart now**. Node A starts the new firmware, runs its board check, and keeps it only after a minute of running cleanly with CAN up. If the new firmware fails the check, crashes or loses power before that minute, Node A goes back to the old firmware by itself, and the page tells you an update was rolled back.
+
+To go back to an older version on purpose, type `ota allow-downgrade` over USB first; it counts for the next update only. `ota status` shows which build is running, from which slot, and whether it's still waiting to be confirmed.
+
 ## The other nodes
 
 - **Dash (Node B) and knock node (Node E):** later, you'd still only connect to Node A. You upload their firmware there, and Node A hands it to them. Each node checks your signature itself before installing.
@@ -48,7 +65,7 @@ On the page you'll see every log on the card (newest first, the one being record
 ## Build plan
 
 1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
-2. Signed firmware updates for Node A.
+2. Signed firmware updates for Node A. **Built.**
 3. The latched power supply and ignition sense (needed before it works in the car).
 4. The dash's Garage Wi-Fi switch and Wi-Fi icon.
 5. Updates for the dash and knock node through Node A.

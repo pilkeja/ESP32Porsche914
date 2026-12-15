@@ -250,4 +250,22 @@ Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: swit
 
 **What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car, Wi-Fi also needs the key off, which needs the ignition sense wiring (a later step), so on a live board `wifi on` currently answers `ignition sense not fitted yet`.
 
+## 15. Try a signed firmware update over Wi-Fi
+
+This uses the same setup as section 14 (env **esp32-s3-devkitc-1**, the top-level `wokwi.toml`, web password already set).
+
+**Once: make your signing key.** In the PlatformIO sidebar (the ant icon) open **esp32-s3-devkitc-1 > Custom > OTA: make signing key**. The terminal ends with `OTA: new signing key made.` and the two file locations (a `.p914` folder in your home folder, outside the project). Then build with the ✓ button. The build output should include `OTA: firmware will accept updates signed with ...` and `OTA: signed update file: ...firmware_signed.bin`.
+
+Don't rebuild while the simulator runs in the steps below: Wokwi restarts with the new build and you lose the test.
+
+1. Start the simulator. Near the top of the console: `[OTA] running p914-node-a build 2026-12-.. ..:.. UTC from app0`. (If it says `no signing key built in`, the key step above didn't run before the build.)
+2. Type `wifi on wokwi`, slide the switch to the **right** (engine stopped), wait for `[WIFI] joined Wokwi-GUEST`, open `http://localhost:8180/` and log in.
+3. Under **Firmware**, choose `firmware_signed.bin` from your project's `.pio\build\esp32-s3-devkitc-1\` folder and press **Upload**. It's the same build that's already running, so after the upload you should see `Not installed: not newer than the running firmware (ota allow-downgrade to allow).` That's the "no accidental downgrades" rule working. The console shows `[OTA] refused: ...`.
+4. In the console type `ota allow-downgrade`, then upload `firmware_signed.bin` again. The console counts up (`[OTA] 262144 of ... bytes` and so on; it can take a minute in the simulator) and ends with `[OTA] installed build ..., signature OK. It starts at the next restart.` The page shows a **Restart now** button.
+5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot.
+6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`. Type `ota status` to see it confirmed.
+7. Now try a file without your signature: type `ota allow-downgrade`, start Wi-Fi again (`wifi on wokwi`, switch right, log in) and upload plain `firmware.bin` from the same folder. You should get `Not installed: bad signature: not signed with your key, or the file was changed.` Nothing is installed.
+
+**What Wokwi can't show:** a real crash after an update rolling back to the old firmware (that's tested on a real board after its self-test), and real upload speed.
+
 ## Things that are normal in Wokwi

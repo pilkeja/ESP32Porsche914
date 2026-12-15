@@ -600,6 +600,14 @@ constexpr size_t kGarageListMax = 40;
 constexpr const char* kGarageWokwiSsid = "Wokwi-GUEST";
 constexpr uint8_t kGarageWokwiChannel = 6;
 
+// Firmware updates (src/ota_update.*, docs/wifi_service.md step 2): a new
+// firmware is kept once it has run this long with the board check passed and
+// CAN up; if CAN has not started by kOtaGiveUpMs it is rolled back.
+constexpr uint32_t kOtaConfirmMs = 60000;
+constexpr uint32_t kOtaGiveUpMs = 120000;
+// Print upload progress every this many bytes.
+constexpr size_t kOtaProgressBytes = 256u * 1024u;
+
 static_assert(kGarageIdleMs <= kGarageMaxMs, "Idle limit longer than the session limit");
 static_assert(kGarageChunkBytes % 512 == 0, "Download pieces are whole card sectors");
 static_assert(kGarageSocketTimeoutS * 1000u + kGarageCardRetryMs + kGarageCardLockMs < 4000u,
