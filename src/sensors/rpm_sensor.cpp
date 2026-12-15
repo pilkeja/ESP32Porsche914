@@ -49,6 +49,7 @@ SensorStatus RpmSensor::sample(int64_t now_us, SignalStore& store) {
   // Switched off in the settings: every RPM signal reads "not fitted", no fault.
   if (!settings::installed(p914::sensor_channel::kRpm)) {
     faults_ = SensorFault::kNone;
+    turning_.store(false, std::memory_order_relaxed);
     for (SignalId id : {SignalId::kRpm, SignalId::kRpmRaw, SignalId::kRpmPeriodUs,
                         SignalId::kRpmBits, SignalId::kRpmGlitches}) {
       store.set(id, NAN, SignalState::kNotFitted, now_us);
@@ -57,6 +58,7 @@ SensorStatus RpmSensor::sample(int64_t now_us, SignalStore& store) {
   }
 
   const rpm::Output r = processor_.update(snapshot, now_us);
+  turning_.store(!r.stopped, std::memory_order_relaxed);
 
   faults_ = r.over_rev ? SensorFault::kOutOfRange : SensorFault::kNone;
   // Over-rev keeps the value (for diagnostics) and marks it as a fault.

@@ -398,4 +398,106 @@ bool decodeHeartbeat(const CanFrame& in, uint8_t& node, Heartbeat& out) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// 0x600 + node commands, 0x680 + node replies
+// ---------------------------------------------------------------------------
+const char* cmdResultName(CmdResult r) {
+  switch (r) {
+    case CmdResult::kOk: return "ok";
+    case CmdResult::kUnknownCommand: return "unknown command";
+    case CmdResult::kBadParam: return "bad parameter";
+    case CmdResult::kNotAllowed: return "not allowed";
+    case CmdResult::kEngineRunning: return "engine running";
+    case CmdResult::kBusy: return "busy";
+    case CmdResult::kSaveFailed: return "save failed";
+  }
+  return "?";
+}
+
+namespace {
+
+// Node number of a per-node ID (base + node), or 0 if `in` is not one.
+uint8_t senderOf(const CanFrame& in, uint16_t base) {
+  if (in.dlc != kFrameDlc || in.extended || in.rtr) return 0;
+  if (in.id <= base || in.id > static_cast<uint32_t>(base + kNodeMax)) return 0;
+  return static_cast<uint8_t>(in.id - base);
+}
+
+}  // namespace
+
+void packCommand(const Command& in, CanFrame& out) {
+  startFrame(cmdId(in.sender), out);
+  out.data[0] = in.target;
+  out.data[1] = in.cmd_id;
+  for (size_t i = 0; i < sizeof(in.param); ++i) out.data[2 + i] = in.param[i];
+}
+
+bool decodeCommand(const CanFrame& in, Command& out) {
+  const uint8_t sender = senderOf(in, kIdCmdBase);
+  if (sender == 0) return false;
+  out.sender = sender;
+  out.target = in.data[0];
+  out.cmd_id = in.data[1];
+  for (size_t i = 0; i < sizeof(out.param); ++i) out.param[i] = in.data[2 + i];
+  return true;
+}
+
+void packReply(const Reply& in, CanFrame& out) {
+  startFrame(replyId(in.sender), out);
+  out.data[0] = in.to_node;
+  out.data[1] = in.cmd_id;
+  out.data[2] = static_cast<uint8_t>(in.result);
+  for (size_t i = 0; i < sizeof(in.data); ++i) out.data[3 + i] = in.data[i];
+}
+
+bool decodeReply(const CanFrame& in, Reply& out) {
+  const uint8_t sender = senderOf(in, kIdReplyBase);
+  if (sender == 0) return false;
+  out.sender = sender;
+  out.to_node = in.data[0];
+  out.cmd_id = in.data[1];
+  out.result = static_cast<CmdResult>(in.data[2]);
+  for (size_t i = 0; i < sizeof(out.data); ++i) out.data[i] = in.data[3 + i];
+  return true;
+}
+
+Command makeSetInstalled(uint8_t sender, const SetInstalled& in) {
+  Command c;
+  c.sender = sender;
+  c.target = kNodeEngine;
+  c.cmd_id = cmd::kSetInstalled;
+  putU16(&c.param[0], in.change_mask);
+  putU16(&c.param[2], in.installed_bits);
+  c.param[4] = in.token;
+  c.param[5] = 0;  // reserved
+  return c;
+}
+
+bool decodeSetInstalled(const Command& in, SetInstalled& out) {
+  if (in.target != kNodeEngine || in.cmd_id != cmd::kSetInstalled) return false;
+  out.change_mask = getU16(&in.param[0]);
+  out.installed_bits = getU16(&in.param[2]);
+  out.token = in.param[4];
+  return true;
+}
+
+Reply makeSetInstalledReply(uint8_t to_node, const SetInstalledReply& in) {
+  Reply r;
+  r.sender = kNodeEngine;
+  r.to_node = to_node;
+  r.cmd_id = cmd::kSetInstalled;
+  r.result = in.result;
+  putU16(&r.data[0], in.installed_mask);
+  r.data[2] = in.token;
+  return r;
+}
+
+bool decodeSetInstalledReply(const Reply& in, SetInstalledReply& out) {
+  if (in.sender != kNodeEngine || in.cmd_id != cmd::kSetInstalled) return false;
+  out.result = in.result;
+  out.installed_mask = getU16(&in.data[0]);
+  out.token = in.data[2];
+  return true;
+}
+
 }  // namespace p914

@@ -39,8 +39,8 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
 | 0x300 | C | 10 per second | GPS latitude and longitude | Built (M8) |
 | 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state (disarmed, armed, block pending, immobilized, fault) | Built (M8) |
-| 0x600 + node | B, C, D | When needed | Commands (reset peaks, set shift RPM, settings) | Planned |
-| 0x680 + node | Any | Reply | Answers to commands | Planned |
+| 0x600 + node | B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | Node A answers it; the dash side is ready for the Node B board |
+| 0x680 + node | Any | Reply | Answers to commands: done, or why not (engine running, busy, ...) | Node A live (0x681) |
 | 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Node E built |
 
 The whole bus is expected to run at about 6% of its capacity, so there is plenty of room to grow.
@@ -54,5 +54,6 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2 and EGT in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
 - **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
 - **SD logger:** the node health turn of 0x1F0 says whether Node A's black box is logging, still starting, in trouble (card full or failing) or has no card. See [[SD Card Logging|SD-Card-Logging]].
+- **Switching sensors from the dash:** the dash sends Node A a "set installed" command with the sensors to switch on or off. Node A saves it and answers with its new list. It says no while the engine is turning, and it only takes this command from the dash. If no answer comes, the dash simply asks again (asking twice does no harm).
 - **Not installed vs broken:** a sensor that is switched off is sent as "not fitted" with no warning. One that is switched on but broken is sent as "fault".
 - **Knock:** Node E only reports. A knock level of 1 means it heard knock in the last second; 2 means repeated, heavy knock. A side that is still learning, or the engine outside 1500-7000 RPM, shows as "stale", not as a fault.

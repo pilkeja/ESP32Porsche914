@@ -225,7 +225,7 @@ Sensors arrive one at a time, so a missing sensor is normal until it is installe
 
 The flags live on Node A, in its NVS settings, so the dash, the SD log and any future node agree on what is fitted. All channels start as not installed, except RPM. Node A sends the list in its diagnostics, so the dash always shows Node A's current list.
 
-A **Sensors** screen, opened from Settings (so only when stopped), lists every channel with an on/off switch and its live value and state, which helps when wiring in a new sensor. Changing a switch asks to confirm, then Node B sends a "set sensor installed" command (0x602, target Node A) and Node A answers on 0x681. The command ID and the diagnostics field are added to `can_map.md`, `p914.dbc` and `lib/p914_can` with the Node A settings change (M5), in the same commit.
+A **Sensors** screen, opened from Settings (so only when stopped), lists every channel with an on/off switch and its live value and state, which helps when wiring in a new sensor. Changing switches and tapping Save sends one "set installed" command (0x602, command 1, target Node A) with every changed channel, and Node A answers on 0x681 ([can_map.md](can_map.md#commands)). `dash::InstalledSetter` in `lib/p914_dash` does the sending: it repeats the command after 0.5 s without an answer (or after "busy"), gives up after 4 tries ("Engine node did not answer"), and ignores answers meant for another request. Node A refuses the change while the engine turns; the screen then shows "Stop the engine to change sensors" and keeps Node A's list, which comes back in every answer.
 
 ### Startup
 

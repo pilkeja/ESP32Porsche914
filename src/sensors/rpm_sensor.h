@@ -10,6 +10,8 @@
 
 #include <Arduino.h>
 
+#include <atomic>
+
 #include <rpm_math.h>
 
 #include "../sensor_types.h"
@@ -24,6 +26,11 @@ class RpmSensor final : public ISensor {
   SensorStatus sample(int64_t now_us, SignalStore& store) override;
   uint8_t faults() const override { return faults_; }
 
+  // True while RPM is installed and the engine turns (any task may ask;
+  // the CAN set-installed command is refused then). False while RPM is not
+  // installed or not started, since there is no way to know.
+  bool engineTurning() const { return turning_.load(std::memory_order_relaxed); }
+
  private:
   static void onEdgeIsr(void* arg);
 
@@ -34,4 +41,7 @@ class RpmSensor final : public ISensor {
   // Sensor task only.
   rpm::Processor processor_;
   uint8_t faults_ = SensorFault::kNotInitialized;
+
+  // Written by the sensor task, read by the console task (32-bit, so atomic is fine).
+  std::atomic<bool> turning_{false};
 };
