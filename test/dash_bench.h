@@ -17,6 +17,7 @@ constexpr SignalState kNf = SignalState::kNotFitted;
 
 constexpr uint8_t kEngineOnly = 1u << p914::kNodeEngine;
 constexpr uint8_t kEngineAndGps = kEngineOnly | (1u << p914::kNodeGps);
+constexpr uint8_t kEngineAndKnock = kEngineOnly | (1u << p914::kNodeKnock);
 
 struct Car {
   // Engine node signals, metric wire units. Everything fitted and healthy.
@@ -44,6 +45,14 @@ struct Car {
   uint8_t gps_protocol = p914::kProtocolVersion;
   uint8_t immobilizer = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
   bool gps_status_on = true;
+  // Node E (knock monitor): both banks fitted and listening, quiet engine.
+  bool knock_node_on = false;
+  bool knock_frame_on = true;  // 0x110 sent (false = that frame goes silent)
+  uint8_t ratio1_x10 = 10, ratio2_x10 = 10;  // 1.0x background
+  uint8_t events1 = 0, events2 = 0;          // wrapping counters
+  p914::KnockLevel knock_level = p914::KnockLevel::kNone;
+  uint8_t threshold_x10 = 20;                // 2.0x
+  SignalState bank1_state = kOk, bank2_state = kOk;
 };
 
 struct Bench {
@@ -127,6 +136,28 @@ struct Bench {
       p914::packHeartbeat(p914::kNodeGps, hb, f);
       send(f);
     }
+    if (car.knock_node_on) sendKnock();
+  }
+
+  void sendKnock() {
+    p914::CanFrame f;
+    if (car.knock_frame_on) {
+      p914::Knock k;
+      k.ratio1_x10 = car.ratio1_x10;
+      k.ratio2_x10 = car.ratio2_x10;
+      k.events1 = car.events1;
+      k.events2 = car.events2;
+      k.level = car.knock_level;
+      k.threshold_x10 = car.threshold_x10;
+      k.bank1_state = car.bank1_state;
+      k.bank2_state = car.bank2_state;
+      p914::packKnock(k, f);
+      send(f);
+    }
+    p914::Heartbeat hb;
+    hb.node_state = p914::NodeState::kRunning;
+    p914::packHeartbeat(p914::kNodeKnock, hb, f);
+    send(f);
   }
 
   // Move time on in 50 ms steps (the alerts task rate), sending every frame

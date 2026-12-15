@@ -17,6 +17,7 @@ constexpr AlertInfo kNamed[] = {
     {Level::kCritical, "CHT CRITICAL"},
     {Level::kCritical, "OIL TEMP CRITICAL"},
     {Level::kCritical, "OVERCHARGING"},
+    {Level::kCritical, "HEAVY KNOCK"},
     {Level::kWarning, "CHT HIGH"},
     {Level::kWarning, "OIL TEMP HIGH"},
     {Level::kWarning, "LEAN UNDER LOAD"},
@@ -26,9 +27,11 @@ constexpr AlertInfo kNamed[] = {
     {Level::kWarning, "LOW FUEL PRESSURE"},
     {Level::kWarning, "HIGH FUEL PRESSURE"},
     {Level::kWarning, "OVER-REV"},
+    {Level::kWarning, "KNOCK"},
     {Level::kWarning, "ENGINE NODE LOST"},
     {Level::kWarning, "GPS NODE LOST"},
     {Level::kWarning, "CHASSIS NODE LOST"},
+    {Level::kWarning, "KNOCK NODE LOST"},
 };
 static_assert(sizeof(kNamed) / sizeof(kNamed[0]) ==
                   static_cast<size_t>(AlertId::kSensorFaultFirst),
@@ -74,6 +77,26 @@ const char* alertName(AlertId id) {
 Sig alertSensor(AlertId id) {
   if (!isSensorFault(id)) return Sig::kCount;
   return static_cast<Sig>(idx(id) - idx(AlertId::kSensorFaultFirst));
+}
+
+const char* knockAlertText(AlertId id, KnockSide side) {
+  if (id == AlertId::kKnock) {
+    switch (side) {
+      case KnockSide::kCyl12: return "KNOCK CYL 1-2";
+      case KnockSide::kCyl34: return "KNOCK CYL 3-4";
+      case KnockSide::kUnknown: break;
+    }
+    return "KNOCK";
+  }
+  if (id == AlertId::kHeavyKnock) {
+    switch (side) {
+      case KnockSide::kCyl12: return "HEAVY KNOCK CYL 1-2";
+      case KnockSide::kCyl34: return "HEAVY KNOCK CYL 3-4";
+      case KnockSide::kUnknown: break;
+    }
+    return "HEAVY KNOCK";
+  }
+  return alertName(id);
 }
 
 AlertEngine::AlertEngine(const AlertConfig& cfg) : cfg_(cfg) {}
@@ -238,6 +261,37 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
     apply(AlertId::kOverRev, Cond::kInvalid, 0.0f, 0, now_us);
   }
 
+  // Knock (monitor only: the dash shows it, nothing else happens). Node E
+  // debounces, so the level from a fresh 0x110 is used as it is; an unknown
+  // level (frame missing, Node E lost, chip not answering) clears both.
+  const p914::KnockLevel kl = store.knockLevel(now_us);
+  if (kl == p914::KnockLevel::kUnknown) {
+    apply(AlertId::kKnock, Cond::kInvalid, 0.0f, 0, now_us);
+    apply(AlertId::kHeavyKnock, Cond::kInvalid, 0.0f, 0, now_us);
+  } else {
+    // Value shown with the alert: the louder bank's ratio, if any.
+    float loud = 0.0f;
+    for (size_t b = 0; b < kKnockBanks; ++b) {
+      const Reading r = store.read(knockSig(b), now_us);
+      if (ok(r) && r.value > loud) loud = r.value;
+    }
+    apply(AlertId::kKnock, kl != p914::KnockLevel::kNone ? Cond::kRaise : Cond::kClear, loud, 0,
+          now_us);
+    apply(AlertId::kHeavyKnock, kl == p914::KnockLevel::kHeavy ? Cond::kRaise : Cond::kClear,
+          loud, 0, now_us);
+  }
+  {
+    const int64_t window = msToUs(cfg_.knock_side_window_ms);
+    bool recent[kKnockBanks];
+    for (size_t b = 0; b < kKnockBanks; ++b) {
+      const int64_t t = store.knockLastEventUs(b);
+      recent[b] = t >= 0 && now_us - t <= window;
+    }
+    knock_side_ = recent[0] && !recent[1]   ? KnockSide::kCyl12
+                  : recent[1] && !recent[0] ? KnockSide::kCyl34
+                                            : KnockSide::kUnknown;
+  }
+
   // Node lost
   constexpr struct {
     AlertId id;
@@ -246,6 +300,7 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
       {AlertId::kNodeLostEngine, p914::kNodeEngine},
       {AlertId::kNodeLostGps, p914::kNodeGps},
       {AlertId::kNodeLostChassis, p914::kNodeChassis},
+      {AlertId::kNodeLostKnock, p914::kNodeKnock},
   };
   for (const auto& n : kNodeAlerts) {
     Cond c = Cond::kInvalid;
@@ -260,7 +315,10 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
     const Reading r = store.read(s, now_us);
     Cond c = Cond::kInvalid;
     if (store.fitted(s) && !store.nodeLost(sigNode(s), now_us)) {
-      if (r.state == SignalState::kFault || r.state == SignalState::kStale) {
+      if (r.state == SignalState::kStale && sigStaleIsNormal(s) &&
+          store.senderNotReady(s, now_us)) {
+        c = Cond::kClear;  // e.g. knock bank not listening with the engine off
+      } else if (r.state == SignalState::kFault || r.state == SignalState::kStale) {
         c = Cond::kRaise;
       } else if (r.state == SignalState::kOk) {
         c = Cond::kClear;
@@ -280,6 +338,7 @@ bool AlertEngine::superseded(AlertId id) const {
   switch (id) {
     case AlertId::kChtHigh: return slot_[idx(AlertId::kChtCritical)].active;
     case AlertId::kOilTempHigh: return slot_[idx(AlertId::kOilTempCritical)].active;
+    case AlertId::kKnock: return slot_[idx(AlertId::kHeavyKnock)].active;
     default: return false;
   }
 }

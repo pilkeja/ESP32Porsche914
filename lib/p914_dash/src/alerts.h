@@ -24,6 +24,7 @@ enum class AlertId : uint8_t {
   kChtCritical,
   kOilTempCritical,
   kOvercharging,
+  kHeavyKnock,
   // Warning
   kChtHigh,
   kOilTempHigh,
@@ -34,9 +35,11 @@ enum class AlertId : uint8_t {
   kLowFuelPressure,
   kHighFuelPressure,
   kOverRev,
+  kKnock,
   kNodeLostEngine,
   kNodeLostGps,
   kNodeLostChassis,
+  kNodeLostKnock,
   // Sensor fault, one per signal, in Sig order.
   kSensorFaultFirst,
   kSensorFaultLast = kSensorFaultFirst + kSigCount - 1,
@@ -56,6 +59,17 @@ Level alertLevel(AlertId id);
 const char* alertName(AlertId id);
 // The signal a sensor-fault alert is about (kCount for other alerts).
 Sig alertSensor(AlertId id);
+
+// Which side of the engine knocked, for the KNOCK and HEAVY KNOCK text.
+enum class KnockSide : uint8_t {
+  kUnknown,  // both banks, or the side could not be told
+  kCyl12,    // bank 1 only
+  kCyl34,    // bank 2 only
+};
+
+// Full text for a knock alert: "KNOCK CYL 1-2", "KNOCK CYL 3-4", "KNOCK",
+// and the same with "HEAVY KNOCK". Plain alertName() for any other alert.
+const char* knockAlertText(AlertId id, KnockSide side);
 
 // Thresholds, in the wire's metric units. Defaults are the spec's starting
 // values for the Type 4; the settings screen will override them.
@@ -106,6 +120,9 @@ struct AlertConfig {
   // Over-rev
   float over_rev_rpm = 6200.0f;
   float over_rev_clear_rpm = 6100.0f;
+  // Knock (Node E already debounces: no hold time here). A bank counts
+  // towards the side shown when its event counter rose this recently.
+  uint32_t knock_side_window_ms = 2000;
   // Sensor fault
   uint32_t sensor_fault_hold_ms = 1000;
   // Presentation
@@ -165,6 +182,8 @@ class AlertEngine {
   bool active(AlertId id) const;
   bool acknowledged(AlertId id) const;
   float value(AlertId id) const;
+  // Side for the KNOCK / HEAVY KNOCK text, as of the last evaluate().
+  KnockSide knockSide() const { return knock_side_; }
 
   const AlertConfig& config() const { return cfg_; }
   void setConfig(const AlertConfig& cfg) { cfg_ = cfg; }
@@ -185,6 +204,7 @@ class AlertEngine {
   AlertConfig cfg_;
   Slot slot_[kAlertCount];
   int64_t running_since_us_ = -1;
+  KnockSide knock_side_ = KnockSide::kUnknown;
 };
 
 }  // namespace dash

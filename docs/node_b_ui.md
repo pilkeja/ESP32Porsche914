@@ -53,6 +53,28 @@ Node B sends only its heartbeat 0x702 and, later, replies on 0x682. All values a
 
 The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free UART pins; can_map already gives 0x300/0x301 to Node C; and the immobilizer (decision 1) needs GPS speed locally on Node C, because nothing received over CAN may cut ignition. Node C re-sends the UBX setup (115200 baud, 10 Hz) on every boot, since the BN-220 keeps settings only in battery-backed RAM. Until Node C exists, MPH shows `--`.
 
+## Design references
+
+James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set the visual style: dark round face with a red tick ring, a title tab at the top, big white digits, and segmented bars that fade green to amber to red with a marker line. They are style references; where they differ from this spec, the spec stands until James approves a change.
+
+| Image | Screen |
+| --- | --- |
+| [home-gauges.jpeg](graphics/home-gauges.jpeg) | Home, both tap-to-swap states (RPM outside / MPH inside and the reverse) |
+| [critical-screen.jpeg](graphics/critical-screen.jpeg) | Critical |
+| [engine-tuning.jpeg](graphics/engine-tuning.jpeg) | Engine tuning (AFR arc, MAP and TPS bars); the knock bars follow its bar style |
+| [diagnostics.jpeg](graphics/diagnostics.jpeg) | Diagnostics |
+| [sensor-settings.jpeg](graphics/sensor-settings.jpeg) | Settings, Sensors screen (installed switches and fitted nodes) |
+
+A startup splash image is owner-supplied and kept on James's PC only (not in the repo).
+
+Differences from this spec, not yet decided:
+
+- Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel.
+- Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs (engine, dash, GPS, knock).
+- Every screen shows "Tap to swap"; in this spec tap swaps RPM/MPH on Home only and otherwise acknowledges alerts.
+- The Home design swaps the whole gauge face (RPM outside, MPH inside, and back); this spec swaps the big number.
+- No screen shows the knock bars yet; they go on Engine tuning, under the AFR arc with MAP and TPS.
+
 ## Screens and navigation
 
 Five screens in a loop, plus a settings screen reached only when the car is stopped. Swiping left or right moves to the next or previous screen; dots along the bottom of the circle show where you are. Home is screen 1. James cut the original eight screens to five on 2026-12-14 so that all the basics are on the first screen.
@@ -131,9 +153,15 @@ Starting values for the Type 4, adjustable in settings.
 
 Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md#node-e-knock-monitor)); built in the dash knock change, after Node E.
 
-- **Tuning screen:** one bar per bank (cyl 1-2, cyl 3-4), 0 to 2x the threshold, from 0x110 `ratioN_x10` / `threshold_x10`. The bar holds its peak for 1 s. Under 50 % of the threshold it is green, up to the threshold amber, above it red. A bank that is not fitted is hidden; stale shows grey dashes.
-- **Alerts:** as in the table above. Node E lost is a node-lost warning ("KNOCK NODE LOST"); a bank in fault is a sensor fault ("SENSOR FAULT KNOCK 1-2").
-- **Peaks screen:** the highest ratio per bank and the number of knock events per bank since the last peak reset (counted from the wrapping 0x110 counters).
+- **Tuning screen:** one bar per bank (cyl 1-2, cyl 3-4), 0 to 2x the threshold, from 0x110 `ratioN_x10` / `threshold_x10`, so the threshold sits in the middle of the bar. The bar holds its peak for 1 s. Under 75 % of the threshold it is green (under 1.5x at the default 2.0x threshold; James, 2026-12-15, so a healthy engine at about 1.0x reads green), up to the threshold amber, above it red. The split is `KnockBarConfig::amber_from`. A bank that is not fitted is hidden; stale shows grey dashes.
+  - Drawn as a segmented bar like the MAP and TPS bars in James's Engine tuning design: lit segments up to the live reading, each segment coloured by where it sits on the scale (green, amber, red, as above), and a marker line at the held peak. The number shown beside it is the held peak (for example "1.4x").
+  - A bank that reads OK with no value (0xFF: listening, but no spark on that bank in the last 50 ms, common at idle) counts as 0, so the held peak still drops back after 1 s.
+  - The bar needs a valid threshold from Node E; without one it shows dashes.
+- **Alerts:** as in the table above. Node E lost is a node-lost warning ("KNOCK NODE LOST"); a bank in fault is a sensor fault ("SENSOR FAULT KNOCK 1-2"). 0x110 stopping while Node E's heartbeat continues is also a sensor fault. A bank that Node E reports stale (not ready: engine stopped, outside the rpm range, still learning) is normal and raises nothing.
+  - **Side:** 0x110 has one `level` for both banks, so the dash names the side from the event counters: a bank whose counter rose in the last 2 s (`knock_side_window_ms`) counts. One bank: "KNOCK CYL 1-2" or "KNOCK CYL 3-4"; both or neither: "KNOCK". HEAVY KNOCK names the side the same way.
+  - HEAVY KNOCK replaces the KNOCK banner while it is active (like CHT CRITICAL replaces CHT HIGH). An unknown `level` (0xFF, frame missing, Node E lost) clears both; no hold time, because Node E already debounces.
+  - The alert value is the louder bank's live ratio.
+- **Peaks screen:** the highest ratio per bank and the number of knock events per bank since the last peak reset (counted from the wrapping 0x110 counters). The dash adds up the counter differences frame by frame; after a gap longer than the stale time (Node E restarting) it starts again from the new counter value instead of counting the jump. Only OK readings count towards the highest ratio.
 - **Log:** nothing extra: the SD black box on Node A records 0x110 and 0x111 like every frame.
 
 ### Behaviour
@@ -206,12 +234,13 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
 - `lib/p914_dash` (no Arduino or IDF headers), native-tested:
-  - `dash_store`: receive-side store. Decodes 0x100-0x104, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `dash_store`: receive-side store. Decodes 0x100-0x104, 0x110, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
   - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
   - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
   - `security`: the security icon state.
   - `units`: C to F, km/h to MPH, kPa to psi.
-  - Peak tracking is still to do.
+  - `knock_view`: the two knock bars (scale, colours, 1 s peak hold, segment colours) and the knock part of the Peaks screen. The store decodes 0x110 into the knock banks and counts events; the alert engine raises KNOCK / HEAVY KNOCK and KNOCK NODE LOST.
+  - Peak tracking for the other values (max RPM, CHT, EGT, oil temp, min oil pressure) is still to do.
 - `node_b/` (new PlatformIO env): `pins.h`, `config.h`, display and touch drivers, `ui/` with one file per screen (`create()` once at boot, `update(model)` each frame), `ui/theme` for colours and fonts.
 
 ### Tasks

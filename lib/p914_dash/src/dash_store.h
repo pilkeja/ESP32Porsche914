@@ -31,6 +31,8 @@ enum class Sig : uint8_t {
   kBatt,       // 0x104, volts
   kFuelLevel,  // 0x104, % full
   kOilTemp,    // 0x104, deg C
+  kKnock1,     // 0x110, Node E: bank 1 (cyl 1-2) knock ratio, x background
+  kKnock2,     // 0x110, Node E: bank 2 (cyl 3-4) knock ratio, x background
   kCount
 };
 
@@ -38,11 +40,21 @@ constexpr size_t kSigCount = static_cast<size_t>(Sig::kCount);
 
 // Short display name, e.g. "OIL PRESSURE".
 const char* sigName(Sig s);
-// Node that sends the signal (all engine-node signals today).
+// Node that sends the signal (Node A, or Node E for the knock banks).
 uint8_t sigNode(Sig s);
+// True for signals whose sender reports "not ready" (stale) as a normal
+// condition, not a sensor problem: the knock banks are stale whenever the
+// engine is stopped or outside Node E's rpm range.
+bool sigStaleIsNormal(Sig s);
+
+// Knock bank, 0 = cylinders 1-2, 1 = cylinders 3-4.
+constexpr size_t kKnockBanks = 2;
+constexpr Sig knockSig(size_t bank) { return bank == 0 ? Sig::kKnock1 : Sig::kKnock2; }
 
 struct Reading {
-  float value = 0.0f;  // valid when state is OK or fault; NaN otherwise
+  // Valid when state is OK or fault; NaN otherwise. A knock bank can read OK
+  // with NaN: it is listening but had no spark in the last 50 ms.
+  float value = 0.0f;
   p914::SignalState state = p914::SignalState::kNotFitted;
 };
 
@@ -88,6 +100,23 @@ class DashStore {
   // Engine running: RPM OK and above 0, and 0x101 does not say stopped.
   bool engineRunning(int64_t now_us) const;
 
+  // The signal is fresh and its sender itself says stale (not ready), as
+  // opposed to frames that stopped arriving.
+  bool senderNotReady(Sig s, int64_t now_us) const;
+
+  // Knock (0x110, Node E). Level from the latest frame; kUnknown when the
+  // frame is not fresh or Node E is lost.
+  p914::KnockLevel knockLevel(int64_t now_us) const;
+  // Knock threshold as a ratio (2.0 = twice the background), NaN when unknown.
+  float knockThreshold(int64_t now_us) const;
+  // Knock events counted on a bank since this store started, from the
+  // wrapping 0x110 counters. A gap in the frames (Node E restarting) starts
+  // counting again from the new counter value instead of guessing.
+  uint32_t knockEvents(size_t bank) const;
+  // Time of the newest knock event on a bank (frame that raised the
+  // counter), or -1 if none yet.
+  int64_t knockLastEventUs(size_t bank) const;
+
   // Latest 0x301 from Node C, and whether it is fresh.
   const p914::GpsStatus& gpsStatus() const { return gps_; }
   bool gpsStatusFresh(int64_t now_us) const;
@@ -121,6 +150,11 @@ class DashStore {
   p914::GpsStatus gps_;
   int64_t gps_rx_us_ = 0;
   bool gps_seen_ = false;
+  p914::Knock knock_;
+  int64_t knock_rx_us_ = 0;
+  bool knock_seen_ = false;
+  uint32_t knock_events_[kKnockBanks] = {0, 0};
+  int64_t knock_last_event_us_[kKnockBanks] = {-1, -1};
 };
 
 }  // namespace dash
