@@ -19,7 +19,7 @@ gen() {  # font range size name
     --lv-font-name "$4" -o "$OUT/$4.c"
 }
 
-gen $BOLD $DIGITS 120 dash_digits_120
+gen $BOLD $DIGITS 110 dash_digits_110
 gen $BOLD 0x20-0x5A,0xB0 64 dash_digits_64
 gen $BOLD $DIGITS 44 dash_digits_44
 gen $SEMI 0x20-0x7E,0xB0 32 dash_text_32

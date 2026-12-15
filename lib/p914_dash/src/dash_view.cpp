@@ -362,8 +362,9 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
 
   for (size_t i = 0; i < kSigCount; ++i) {
     const Sig s = static_cast<Sig>(i);
-    if (!st.fitted(s)) continue;
     const Reading r = st.read(s, now_us);
+    out.sig_state[i] = r.state;
+    if (!st.fitted(s)) continue;
     const bool bad = r.state == SignalState::kFault ||
                      (r.state == SignalState::kStale && !sigStaleIsNormal(s));
     if (bad && out.fault_count < kMaxFaultList) out.faults[out.fault_count++] = s;

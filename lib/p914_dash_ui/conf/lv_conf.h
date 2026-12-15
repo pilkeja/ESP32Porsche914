@@ -12,7 +12,7 @@
 #define LV_CONF_H
 
 /* 480x480 RGB565 panel. */
-#define LV_COLOR_DEPTH 16
+#define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 
 #ifdef P914_DASH_RENDER
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
@@ -37,6 +37,9 @@
 /* Dark screens are styled by lib/p914_dash_ui/src/theme.cpp. */
 #define LV_USE_THEME_DEFAULT 1
 #define LV_THEME_DEFAULT_DARK 1
+
+/* The dash fonts (lib/p914_dash_ui/src/fonts) are compressed to save flash. */
+#define LV_USE_FONT_COMPRESSED 1
 
 /* Built-in fallback font; the dash uses its own (theme.h). */
 #define LV_FONT_MONTSERRAT_14 1

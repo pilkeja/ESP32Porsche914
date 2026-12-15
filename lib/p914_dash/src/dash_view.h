@@ -116,6 +116,7 @@ struct DashView {
   bool gps_fitted = false;
   uint8_t sats = 0xFF;          // 0xFF: unknown
   const char* fix_text = "--";  // "NO FIX", "2D", "3D", "--"
+  p914::SignalState sig_state[kSigCount] = {};  // per signal, for the Sensors screen
   size_t fault_count = 0;       // fitted signals in fault or stale
   Sig faults[kMaxFaultList] = {};
   CanCounters can;
