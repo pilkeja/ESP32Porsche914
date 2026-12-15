@@ -163,10 +163,14 @@ constexpr uint32_t kBoardReportIntervalMs = 10000;
 constexpr uint32_t kBringUpTaskStack = 4096;
 constexpr uint32_t kBringUpTaskPrio = 1;
 
-#if defined(P914_BRINGUP_WOKWI)
+// Wokwi builds (node_c_bringup_wokwi, node_c_wokwi): checks of hardware the
+// simulator only partly models report a failure as a warning. Never set for
+// a real board.
+#if defined(P914_BRINGUP_WOKWI) || defined(P914_NODE_C_WOKWI)
 constexpr bool kSimulator = true;
 #else
 constexpr bool kSimulator = false;
 #endif
+static_assert(!(kSimulator && kLiveMode), "A Wokwi build must never run in live mode");
 
 }  // namespace cfg

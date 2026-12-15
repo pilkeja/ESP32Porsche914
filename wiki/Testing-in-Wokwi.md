@@ -117,7 +117,7 @@ Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real pow
 
 Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
 
-1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:node_c**. Click **✓** to build. It should end with **SUCCESS**.
+1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:node_c_wokwi** (the simulator build of Node C; `env:node_c` is the one for the real board). Click **✓** to build. It should end with **SUCCESS**.
 2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
 3. **F1** > **Wokwi: Start Simulator**.
 
@@ -128,6 +128,8 @@ You should see the board check, then `CAN: started`, `GPS: started`, `Immobilize
 ```
 
 `heartbeats rx` going up from `[C]` means Node C hears its own 0x703 heartbeat through the jumper. `state=1` means running.
+
+The simulator only partly copies the CAN part of this older ESP32 chip. If the board check shows `[WARN] can_loopback ... simulator: classic ESP32 CAN not fully modelled`, that's the simulator, not the firmware: Node C carries on, the `[NODE C]` line shows `state=2` (degraded) and `heartbeats rx=0`, and everything else (GPS and immobilizer) still works. On the real board the same check is strict and blocks live operation if it fails.
 
 **The GPS:** the small chip labelled BN-220 next to the board is a pretend GPS. At start you'll see `GPS: started ...`, and within a few seconds the `[GPS]` line every 5 seconds looks like:
 

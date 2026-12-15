@@ -262,8 +262,9 @@ void setup() {
                 static_cast<unsigned long>(g_boot.boot_count), resetReasonName(g_boot.reset_reason),
                 g_boot.reset_reason,
                 g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
-  Serial.printf("Protocol version %u, node %u (C), %s mode\r\n", p914::kProtocolVersion,
-                cfg::kNodeId, cfg::kLiveMode ? "live" : "bench");
+  Serial.printf("Protocol version %u, node %u (C), %s mode%s\r\n", p914::kProtocolVersion,
+                cfg::kNodeId, cfg::kLiveMode ? "live" : "bench",
+                cfg::kSimulator ? " (Wokwi build)" : "");
 
   esp_task_wdt_add(nullptr);
   const selftest::Report board = board_checks::runBootCheck(g_boot);

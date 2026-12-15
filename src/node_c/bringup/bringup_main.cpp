@@ -119,7 +119,7 @@ void setup() {
   }
 
   Serial.println("--- Power and resets ---");
-  board_checks::skip(r, bc::kSupplyBatt, "car 12 V monitor arrives with the immobilizer (step 3)");
+  board_checks::skip(r, bc::kSupplyBatt, "car 12 V monitor arrives with the modem (step 4)");
   board_checks::skip(r, bc::kSupply5v, "not on Node C");
   board_checks::resetHistory(r, boot);
   board_checks::skip(r, bc::kBringUpRecord, "written by this firmware below");
