@@ -21,5 +21,5 @@ binary = 'wokwi/chips/ads1115.chip.wasm'
 # logs appear in wokwi/sdcard/P914/. Needs Wokwi for VS Code 4.0.0 or newer.
 [[sdcard]]
 folder = "wokwi/sdcard"
-size = "64M"
+size = "8M"
 writeback = true
