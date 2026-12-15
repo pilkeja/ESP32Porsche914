@@ -59,6 +59,32 @@ constexpr uint32_t kHeartbeatTaskPrio = 3;
 constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------
+// GPS (BN-220 on UART2, step 2). Link timings are in lib/p914_gps LinkConfig.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kGpsTaskPeriodMs = 10;
+constexpr uint32_t kGpsTaskStack = 4096;
+constexpr uint32_t kGpsTaskPrio = 4;
+constexpr size_t kGpsRxBufferBytes = 1024;  // ~90 ms of 115200 baud; allocated once at boot
+
+// A NAV-PVT older than this is not sent as current (0x300 / 0x301 go to
+// "no fix"); 5 missed solutions at 10 Hz.
+constexpr uint32_t kGpsMaxAgeMs = 500;
+// Speed trusted by the immobilizer rule (docs/node_c.md): fix, at most
+// kGpsMaxAgeMs old, speed accuracy better than this.
+constexpr uint32_t kGpsMaxSpeedAccMms = 1000;
+
+// CAN frames from docs/can_map.md
+constexpr uint32_t kFrameTaskPeriodMs = 20;
+constexpr uint32_t kFrameTaskStack = 3072;
+constexpr uint32_t kFrameTaskPrio = 3;
+constexpr uint32_t kFrameGpsPosPeriodMs = 100;     // 0x300, 10 Hz
+constexpr uint32_t kFrameGpsStatusPeriodMs = 200;  // 0x301, 5 Hz
+constexpr uint32_t kFrameTimeSyncPeriodMs = 1000;  // 0x050, 1 Hz
+
+// 0x301 immobilizer_state until the immobilizer exists (step 3).
+constexpr uint8_t kImmobilizerStateNa = 0xFF;
+
+// ---------------------------------------------------------------------------
 // NVS (own namespace on this board; same keys as Node A)
 // ---------------------------------------------------------------------------
 constexpr const char* kNvsNamespace = "p914c";

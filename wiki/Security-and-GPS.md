@@ -1,6 +1,6 @@
 # Security and GPS (Node C)
 
-> **Plan approved on 14 Dec 2026; step 1 of 4 built.** The detailed spec is in `docs/node_c.md`.
+> **Plan approved on 14 Dec 2026; steps 1 and 2 of 4 built.** The detailed spec is in `docs/node_c.md`.
 
 Node C is a small board of its own (LILYGO T-SIM7000G) that does three jobs:
 
@@ -45,4 +45,4 @@ Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom
 
 ## Status
 
-The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). It's built in four steps: board self-test and basic firmware, GPS, immobilizer logic, then modem and SMS. Step 1 is done: Node C checks itself at every start, sends its heartbeat on the CAN bus, and holds the relay off. To try it, see [[Testing in Wokwi|Testing-in-Wokwi]] section 11.
+The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). It's built in four steps: board self-test and basic firmware, GPS, immobilizer logic, then modem and SMS. Step 1 is done: Node C checks itself at every start, sends its heartbeat on the CAN bus, and holds the relay off. Step 2 is done too: Node C sets up the GPS at every start (fast 10-times-a-second mode), and puts speed, heading, position and the time of day on the CAN bus. If the GPS is unplugged it notices within two seconds, reports it, and sets it up again when it comes back. The simulator has a pretend GPS with sliders for speed, heading, satellites and fix. To try it, see [[Testing in Wokwi|Testing-in-Wokwi]] section 11.

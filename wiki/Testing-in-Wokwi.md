@@ -129,6 +129,21 @@ You should see the board check, then `CAN: started`, `Relay: OFF (GPIO23 low)`, 
 
 `heartbeats rx` going up from `[C]` means Node C hears its own 0x703 heartbeat through the jumper. `state=1` means running.
 
+**The GPS:** the small chip labelled BN-220 next to the board is a pretend GPS. At start you'll see `GPS: started ...`, and within a few seconds the `[GPS]` line every 5 seconds looks like:
+
+```
+[GPS] link=running baud=115200 fix=3D sats=9 speed=0.0 km/h lat=48.834600 lon=9.152000 time=ok setups=1 lost=0 ck_err=0
+```
+
+That means Node C found the GPS at its factory speed (9600), switched it to 115200 baud and 10 updates a second, and is reading its position. Click the BN-220 chip to get its sliders:
+
+- **Speed (km/h):** move it to 50 and the next `[GPS]` line shows `speed=50.0 km/h`.
+- **Fix:** set it to 0 and the line shows `fix=none` and `speed=--`. Set it back to 3 for a fix again.
+- **Satellites** and **Heading** change `sats=` and the heading on the CAN bus.
+- **Fault = 1** makes the GPS go silent, like an unplugged cable. Within about 2 seconds the line shows `link=probe-115200` (then `probe-9600`, and `no-gps` after a few tries), and the `[NODE C]` line shows `state=2` (degraded). Set Fault back to 0: the link goes back to `running` and `lost=1`, `setups=2`.
+
+`ck_err` should stay at 0.
+
 **The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
 
 When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.

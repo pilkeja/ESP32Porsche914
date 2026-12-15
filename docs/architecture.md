@@ -321,6 +321,7 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
-| Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (step 1 change); GPS, immobilizer and SMS follow |
+| Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (PR #16) |
+| Node C step 2: BN-220 GPS driver (UBX NAV-PVT, 115200 baud, 10 Hz), 0x050 time, 0x300 position, 0x301 speed, Wokwi GPS model | Built (step 2 change); immobilizer and SMS follow |
 | Node E knock monitor: `env:knock` / `env:knock_wokwi`, TPIC8101 driver, ignition input, RMT window, `lib/p914_knock` with native tests, 0x110 / 0x111 / 0x705 (protocol 5), console settings in NVS, Wokwi chip model | Built (knock change, M9). Real-board and in-car tuning still to do |
 | Dash: knock bars, KNOCK / HEAVY KNOCK alerts, peaks | Next (M9), in `lib/p914_dash` |

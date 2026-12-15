@@ -11,7 +11,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | Done (PR 13) |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done (PR 12) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light and security logic done and tested on the PC; screens wait for the board ([[Dash Display|Dash-Display]]) |
-| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat) done in PR 16 ([[Security and GPS|Security-and-GPS]]) |
+| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat) and step 2 (GPS) built ([[Security and GPS|Security-and-GPS]]) |
 | **M9 Knock sensing** | Node E listens for knock with two sensors and a TPIC8101 chip, and the dash shows it ([[Knock Sensing\|Knock-Sensing]]). Near term | In progress: knock node built (knock PR), dash display next |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 

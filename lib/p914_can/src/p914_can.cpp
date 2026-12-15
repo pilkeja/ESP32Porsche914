@@ -218,6 +218,36 @@ bool decodeKnockDetail(const CanFrame& in, KnockDetail& out) {
 // ---------------------------------------------------------------------------
 // 0x301
 // ---------------------------------------------------------------------------
+void packTimeSync(const TimeSync& in, CanFrame& out) {
+  startFrame(kIdTimeSync, out);
+  putU32(&out.data[0], in.unix_s);
+  putU16(&out.data[4], in.ms);
+  out.data[6] = in.time_source;
+  out.data[7] = in.seq;
+}
+
+bool decodeTimeSync(const CanFrame& in, TimeSync& out) {
+  if (!matches(in, kIdTimeSync)) return false;
+  out.unix_s = getU32(&in.data[0]);
+  out.ms = getU16(&in.data[4]);
+  out.time_source = in.data[6];
+  out.seq = in.data[7];
+  return true;
+}
+
+void packGpsPos(const GpsPos& in, CanFrame& out) {
+  startFrame(kIdGpsPos, out);
+  putU32(&out.data[0], static_cast<uint32_t>(in.lat_e7));
+  putU32(&out.data[4], static_cast<uint32_t>(in.lon_e7));
+}
+
+bool decodeGpsPos(const CanFrame& in, GpsPos& out) {
+  if (!matches(in, kIdGpsPos)) return false;
+  out.lat_e7 = static_cast<int32_t>(getU32(&in.data[0]));
+  out.lon_e7 = static_cast<int32_t>(getU32(&in.data[4]));
+  return true;
+}
+
 void packGpsStatus(const GpsStatus& in, CanFrame& out) {
   startFrame(kIdGpsStatus, out);
   putU16(&out.data[0], in.speed_kph_x10);
