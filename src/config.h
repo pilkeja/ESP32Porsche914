@@ -514,6 +514,9 @@ constexpr uint32_t kLogMaxWaitMs = 500;
 // Each call into the file is at most one 512-byte card sector, so the SD
 // library only ever does single-block writes (see writeBuffer() in logger.cpp).
 constexpr size_t kLogCardWriteBytes = 512;
+// Mount-time card check: a scratch file of two clusters plus a sector, at
+// most this big (a 32 KiB-cluster card would otherwise write 64.5 KiB).
+constexpr uint32_t kLogCardCheckMaxBytes = 65536;
 // Make the data safe on the card (fsync: data and file size committed) this
 // often. A power cut loses at most this much plus the queue.
 constexpr uint32_t kLogFlushIntervalMs = 1000;

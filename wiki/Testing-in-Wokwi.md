@@ -98,7 +98,7 @@ Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below
 
 The diagram has a pretend microSD card below the pretend ADS1115 chip. Node A records every CAN message on it ([[SD Card Logging|SD-Card-Logging]]). You need Wokwi for VS Code 4.0.0 or newer (Extensions icon > Wokwi Simulator shows the version).
 
-1. Start the simulator. Within a second of the banner you should see `[LOG] writing /P914/LOG00001.LOG` (a higher number if the card already has logs from earlier runs).
+1. Start the simulator. Within a second of the banner you should see three lines: `[LOG] card: FAT16, cluster ... bytes, ...` (how the card is laid out), `[LOG] card check: OK (...)` (Node A wrote a small test file, read it back and deleted it), and `[LOG] writing /P914/LOG00001.LOG` (a higher number if the card already has logs from earlier runs).
 2. Every 5 seconds a line like this appears; `frames` and `bytes` keep climbing and `dropped` stays at 0:
    ```
    [LOG] state=logging (ok) file=LOG00001.LOG frames=2104 dropped=0 bytes=95120 free=65000KiB write_err=0 deleted=0

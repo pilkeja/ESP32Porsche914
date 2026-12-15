@@ -8,7 +8,10 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <errno.h>
+#include <ff.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <atomic>
 
@@ -147,6 +150,93 @@ bool ensureSpace() {
   return false;
 }
 
+// Card layout as FatFs sees it (the SD library mounts the first FatFs
+// drive, "0:"), so a write problem can be matched to a cluster or FAT
+// boundary. Printed once per mount.
+void printCardLayout() {
+  DWORD free_clusters = 0;
+  FATFS* fs = nullptr;
+  if (f_getfree("0:", &free_clusters, &fs) != FR_OK || fs == nullptr) {
+    Serial.println("[LOG] card layout: not available");
+    return;
+  }
+  const char* type = fs->fs_type == FS_FAT12 ? "FAT12"
+                     : fs->fs_type == FS_FAT16 ? "FAT16"
+                     : fs->fs_type == FS_FAT32 ? "FAT32"
+                                               : "exFAT";
+  Serial.printf("[LOG] card: %s, cluster %lu bytes, %lu clusters (%lu free), %u FAT copies of %lu "
+                "sectors, %u log files\r\n",
+                type, static_cast<unsigned long>(fs->csize) * 512ul,
+                static_cast<unsigned long>(fs->n_fatent - 2), static_cast<unsigned long>(free_clusters),
+                static_cast<unsigned>(fs->n_fats), static_cast<unsigned long>(fs->fsize),
+                static_cast<unsigned>(g_scan.count));
+}
+
+// Card check at mount: write a scratch file of two clusters plus one sector
+// in 512-byte pieces, read it back, then delete it. Prints where it stops if
+// it fails, so a card that cannot grow a file past its first cluster (or
+// returns wrong data) is named at once. Logging goes ahead either way; a
+// real write failure is still caught by writeBuffer().
+void checkCard() {
+  DWORD free_clusters = 0;
+  FATFS* fs = nullptr;
+  if (f_getfree("0:", &free_clusters, &fs) != FR_OK || fs == nullptr) return;
+  const uint32_t cluster = static_cast<uint32_t>(fs->csize) * 512u;
+  uint32_t total = 2u * cluster + 512u;
+  if (total > cfg::kLogCardCheckMaxBytes) total = cfg::kLogCardCheckMaxBytes;
+  char path[kPathMax];
+  snprintf(path, sizeof(path), "%s/CHECK.TMP", canlog::kLogDir);
+  uint8_t block[512];
+  File f = SD.open(path, FILE_WRITE);
+  if (!f) {
+    Serial.printf("[LOG] card check: could not create %s (errno %d %s)\r\n", path, errno,
+                  strerror(errno));
+    return;
+  }
+  uint32_t done = 0;
+  while (done < total) {
+    for (uint32_t i = 0; i < sizeof(block); ++i) block[i] = static_cast<uint8_t>((done + i) * 7u);
+    esp_task_wdt_reset();
+    if (f.write(block, sizeof(block)) != sizeof(block)) break;
+    done += sizeof(block);
+  }
+  const int write_err = errno;
+  f.close();
+  if (done < total) {
+    Serial.printf("[LOG] card check: write FAILED at byte %lu of %lu (cluster %lu bytes, errno %d %s)\r\n",
+                  static_cast<unsigned long>(done), static_cast<unsigned long>(total),
+                  static_cast<unsigned long>(cluster), write_err, strerror(write_err));
+    SD.remove(path);
+    return;
+  }
+  f = SD.open(path, FILE_READ);
+  uint32_t checked = 0;
+  bool same = f && f.size() == total;
+  while (same && checked < total) {
+    esp_task_wdt_reset();
+    if (f.read(block, sizeof(block)) != sizeof(block)) {
+      same = false;
+      break;
+    }
+    for (uint32_t i = 0; i < sizeof(block); ++i) {
+      if (block[i] != static_cast<uint8_t>((checked + i) * 7u)) {
+        same = false;
+        break;
+      }
+    }
+    if (same) checked += sizeof(block);
+  }
+  if (f) f.close();
+  SD.remove(path);
+  if (same) {
+    Serial.printf("[LOG] card check: OK (%lu bytes written and read back)\r\n",
+                  static_cast<unsigned long>(total));
+  } else {
+    Serial.printf("[LOG] card check: read-back FAILED at byte %lu of %lu\r\n",
+                  static_cast<unsigned long>(checked), static_cast<unsigned long>(total));
+  }
+}
+
 bool writeInfoFile(uint32_t number, int64_t now_us) {
   char path[kPathMax];
   if (!logPath(number, true, path, sizeof(path))) return false;
@@ -206,6 +296,8 @@ void mount(int64_t now_us, SpiBus::Lock& lock) {
     fail(Detail::kFileError, now_us);
     return;
   }
+  printCardLayout();
+  checkCard();
   if (!ensureSpace()) {
     fail(Detail::kCardFull, now_us);
     return;
@@ -255,11 +347,13 @@ void writeBuffer(int64_t now_us) {
     const size_t n = g_file.write(reinterpret_cast<const uint8_t*>(g_buf + written), piece);
     written += n;
     if (n != piece) {
+      const int err = errno;
       ++g_write_errors;
-      Serial.printf("[LOG] write failed after %lu of %lu bytes (file LOG%05lu.LOG at %lu bytes)\r\n",
+      Serial.printf("[LOG] write failed after %lu of %lu bytes (file LOG%05lu.LOG at %lu bytes, "
+                    "errno %d %s)\r\n",
                     static_cast<unsigned long>(written), static_cast<unsigned long>(g_len),
                     static_cast<unsigned long>(g_file_number.load()),
-                    static_cast<unsigned long>(g_file_bytes + written));
+                    static_cast<unsigned long>(g_file_bytes + written), err, strerror(err));
       fail(Detail::kWriteError, now_us);
       return;
     }
