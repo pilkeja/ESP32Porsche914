@@ -18,6 +18,18 @@ The Critical screen is the busiest: five values on a small round screen. Oil pre
 
 Settings (shift point, brightness, units, alert limits) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
 
+## How it looks
+
+James drew the look he wants: a dark round face with a red ring of tick marks, a title tab at the top, big white numbers, and bars made of small segments that fade from green to amber to red. These pictures guide the screen design; the written design in `docs/node_b_ui.md` still decides what each screen shows.
+
+| Home | Engine tuning |
+|---|---|
+| ![Home gauges](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/home-gauges.jpeg) | ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/engine-tuning.jpeg) |
+| **Critical** | **Diagnostics** |
+| ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/critical-screen.jpeg) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/diagnostics.jpeg) |
+
+The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. A few details in the pictures (a transmission temperature, two exhaust temperatures, "Node 01/02/03" names) differ from the agreed design and are waiting on a decision.
+
 ## Sensors you haven't fitted yet
 
 Not every sensor will be there on day one, and that's fine. Each sensor has an **installed** switch on a Sensors screen (in Settings, so only when stopped). A sensor that's switched off is simply hidden: no dashes, no warnings. Once you fit a sensor and switch it on, losing it later raises a warning that names it. The list is stored on the engine node, so the log and the dash always agree.
