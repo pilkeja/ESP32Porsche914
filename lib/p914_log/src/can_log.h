@@ -91,6 +91,13 @@ enum class SpaceAction : uint8_t {
 // `deletable` = log files on the card other than the one being written.
 SpaceAction spaceAction(uint64_t free_bytes, uint64_t reserve_bytes, uint32_t deletable);
 
+// Card-size limits: the free-space reserve is at most `max_reserve` and at
+// most an eighth of the card; a log file rotates at most at `max_file` and
+// at most a quarter of the card, so a small card (Wokwi's 8 MB) keeps
+// rotating and deleting old logs instead of filling up with one file.
+uint64_t reserveBytes(uint64_t card_bytes, uint64_t max_reserve);
+uint64_t maxFileBytes(uint64_t card_bytes, uint64_t max_file);
+
 // Wait before card retry number `attempt` (1 = first retry): min, doubling,
 // capped at max.
 uint32_t retryDelayMs(uint32_t attempt, uint32_t min_ms, uint32_t max_ms);

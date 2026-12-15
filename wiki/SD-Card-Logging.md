@@ -45,6 +45,6 @@ A bare 3.3 V microSD socket on its own SPI bus (GPIO 39-42, see [[Pin Map|Pin-Ma
 
 ## In the simulator
 
-Wokwi has a pretend microSD card. When you stop the simulation, Wokwi copies the card's contents into the project folder `wokwi/sdcard/`, so you can open the log files right in VS Code. Step by step: [[Testing in Wokwi|Testing-in-Wokwi]], section 9.
+Wokwi has a pretend 8 MB microSD card. When you stop the simulation, Wokwi copies the card's contents into the project folder `wokwi/sdcard/`, so you can open the log files right in VS Code. On such a small card the logs start a new file every 2 MB and old ones are cleared sooner, which is normal. (A bigger pretend card turned out to break as soon as a file passed 4 KB, so we stay at 8 MB.) Step by step: [[Testing in Wokwi|Testing-in-Wokwi]], section 10.
 
 The technical detail (queue sizes, timings, file rules) is in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#sd-card-logger).
