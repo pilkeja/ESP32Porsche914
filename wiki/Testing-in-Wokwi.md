@@ -42,11 +42,14 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 At start-up, a short banner like:
 
 ```
-=== P914 Telemetry Node A - RPM, analog sensors, thermocouples / CAN Loopback ===
+=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
 Protocol version 4, node 1
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
-Sensors: 12/12 initialized
+Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
+Sensors: 13/13 initialized
+SD logger: started, looking for a card (SPI3 SCK=GPIO39 MOSI=GPIO40 MISO=GPIO41 CS=GPIO42)
+[LOG] writing /P914/LOG00001.LOG (... KiB free)
 ```
 
 Then, once a second, one summary line per message received, for example:
@@ -66,7 +69,7 @@ Stop the simulator, click the clock generator in the diagram and change its freq
 
 The diagram has one slider per analog sensor, to the right of the board: from top to bottom **5 V supply, throttle (TPS), MAP, oil pressure, fuel pressure, air/fuel ratio, battery**. Hover over a slider to see its name. All sensors start switched off, so first switch them on: click in the serial monitor, type `install all on` and press Enter. This is saved, so you only do it once per simulator (it survives restarts). Type `sensors` at any time to see every channel at once.
 
-The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). The simulator's analog readings are not perfectly exact, so expect a few percent either way. Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
+The values show up in the `[RX]` lines once a second (`0x100` for throttle and MAP, `0x102` for oil, fuel and AFR, `0x104` for the battery). Left untouched, the sliders read about: 5 V supply 5000 mV (OK), throttle 10 %, MAP 35 kPa, oil 40 psi, fuel 2.7 psi, AFR 14.7, battery 13800 mV. The simulator's analog readings are not perfectly exact, so expect a few percent either way. (Wokwi's analog input reads about 13 % higher than the slider position suggests, so the slider starting points are set to match what Wokwi actually reads.) Moving a slider all the way down simulates a broken wire, all the way up a short to 5 V. For the first minute after start-up, the AFR slider all the way down reads "not ready" instead of a fault, because a real wideband sits at 0 V while it warms up.
 
 ## 8. Try the thermocouples
 
@@ -80,13 +83,61 @@ Wokwi has no thermocouple chip, so the project brings its own pretend MAX31855: 
 
 Every fourth second a `THERMO_DIAG` line shows one thermocouple's details. The pretend chip is perfect, so it can't show real-world problems like ignition noise or a slightly inaccurate probe: those get checked on the real board.
 
-## 9. Try the knock node (Node E)
+## 9. Try oil temperature and fuel level
+
+Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below the thermocouples, to the left of the board. Instead of real senders it has sliders for the senders' resistance.
+
+1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on` and `install fuellevel on`.
+2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, or type `sensors`.
+3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)** and **Fault**.
+4. Oil: 38.5 ohms reads 100 C, 291.5 ohms reads 40 C, 11.4 ohms reads 150 C. Fuel: 10 ohms is empty (0 %), 180 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
+5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
+
+## 10. Try the SD card logger
+
+The diagram has a pretend microSD card below the pretend ADS1115 chip. Node A records every CAN message on it ([[SD Card Logging|SD-Card-Logging]]). You need Wokwi for VS Code 4.0.0 or newer (Extensions icon > Wokwi Simulator shows the version).
+
+1. Start the simulator. Within a second of the banner you should see `[LOG] writing /P914/LOG00001.LOG` (a higher number if the card already has logs from earlier runs).
+2. Every 5 seconds a line like this appears; `frames` and `bytes` keep climbing and `dropped` stays at 0:
+   ```
+   [LOG] state=logging (ok) file=LOG00001.LOG frames=2104 dropped=0 bytes=95120 free=65000KiB write_err=0 deleted=0
+   ```
+3. Type `log` and press Enter for the same information laid out in full.
+4. In the `[RX] 0x1F0` node health line, `logger=1` means logging (before this change it showed 255, "not fitted").
+5. Let it run for about 20 seconds, then **stop the simulator** (the square stop button on the simulator tab, or F1 > Wokwi: Stop Simulator). Wokwi copies the card into the project.
+6. In VS Code's file list on the left, open `wokwi/sdcard/P914/`. You'll find `LOG00001.LOG` and `LOG00001.TXT`. Click the `.LOG` file: one line per message, like `(0000000003.120000) can0 100#B80B... T` followed by the same message as `R` (on the bench Node A hears itself). Click the `.TXT` file to see which boot it came from.
+7. Start the simulator again: a new file, `LOG00002.LOG`, begins. Each run is a new "drive".
+
+The last second or so before you pressed stop may be missing from the file: that's the crash-safety design (the card is made safe once a second), and the same thing a sudden power cut would do in the car. To start with an empty card, delete the `wokwi/sdcard/P914` folder. Git ignores it, so the logs never end up in a commit.
+
+Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real power cuts get checked on the real board after its self-test. The file naming, cleanup and retry rules are covered by the PC unit tests.
+
+## 11. Try Node C (security and GPS board)
+
+Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
+
+1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:node_c**. Click **✓** to build. It should end with **SUCCESS**.
+2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
+
+You should see the board check, then `CAN: started`, `Relay: OFF (GPIO23 low)`, and every 5 seconds a line like:
+
+```
+[NODE C] state=1 relay=OFF | CAN RUNNING tx=5 ... | heartbeats rx=5 from [C]
+```
+
+`heartbeats rx` going up from `[C]` means Node C hears its own 0x703 heartbeat through the jumper. `state=1` means running.
+
+**The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
+
+When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+## 12. Try the knock node (Node E)
 
 Node E is a separate firmware with its own simulator setup.
 
-1. **Build it:** click the PlatformIO icon (the alien head) on the left, open **Project Tasks > knock_wokwi > General** and click **Build**. Wait for **SUCCESS**.
-2. **Pick its simulator setup:** press **F1**, choose **Wokwi: Select Config File** and pick `wokwi/knock/wokwi.toml`. (To go back to Node A later, pick the `wokwi.toml` at the top of the project.)
-3. Open `wokwi/knock/diagram.json`, then **F1** > **Wokwi: Start Simulator**.
+1. **Build it:** in the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:knock_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
+2. **Pick its simulator setup:** press **F1** > **Wokwi: Select Config File** > `wokwi/knock/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
 
 You should see:
 
@@ -101,22 +152,24 @@ Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, thresho
 Then every 5 seconds a line like:
 
 ```
-[KNOCK] level=none rpm=3000 monitoring | bank1 OK bg=205 ev=0 | bank2 OK bg=205 ev=0 | chip=ok windows=... missed=0 | frames sent=... dropped=0
+[KNOCK] level=none rpm=3000 monitoring | bank1 ok bg=205 ev=0 | bank2 ok bg=205 ev=0 | chip=ok windows=... missed=0 | frames sent=... dropped=0
 ```
 
 The clock generator makes 100 sparks a second (3000 RPM). The small chip to the left is the pretend knock chip. Click it while the simulation runs for its sliders: **Engine noise**, **Knock on bank 1**, **Knock on bank 2** and **Fault**.
 
 | Try this | You should see |
 |---|---|
-| Nothing, first 2 seconds | Both banks `Stale` (learning), then `OK` with `bg` about 205 |
+| Just start it | Both banks `ok` with `bg` about 205 (they learn the normal noise level in well under a second) |
 | Knock on bank 1 to 30 | `level=KNOCK`, then after about 2 s `level=HEAVY`; bank 1 `ev=` climbs, bank 2 stays 0 |
 | Knock on bank 1 back to 0 | `level=none` again within about 2 s |
-| Fault 2 (sensor 1 off) | Within about 2 s bank 1 shows `Fault`; type `knock` and it says `NO SIGNAL` |
-| Fault 1 (chip not answering) | Within a second or two `chip=NO ANSWER`, both banks `Fault`. Back to 0 and it recovers within 2 s |
-| Clock generator to 20 Hz (600 RPM) | `idle`, both banks `Stale`: below the 1500 RPM range |
+| Fault 2 (sensor 1 off) | Within about 2 s bank 1 shows `fault`; type `knock` and it says `NO SIGNAL` |
+| Fault 1 (chip not answering) | Within a second or two `chip=NO ANSWER`, both banks `fault`. Back to 0 and it recovers within 2 s |
+| Clock generator to 20 Hz (600 RPM) | `idle`, both banks `stale`: below the 1500 RPM range |
 | Type `knock` | Both banks, the learned noise and all settings |
 | Type `threshold 3` | `Saved.`; the same knock slider now needs to go higher to count |
 
 **What Wokwi can't show:** real engine vibration, the chip's filter and gain, the 8 MHz chip clock (switched off in the simulator build) and how well a sensor hears through the case. Those get tuned on the real engine, after the board self-test.
+
+When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
 
 ## Things that are normal in Wokwi

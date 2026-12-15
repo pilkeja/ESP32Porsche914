@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "author": "P914 Telemetry",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {
+        "psramSize": "4"
+      }
+    }
+  ],
+  "connections": [
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      ""
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      ""
+    ],
+    [
+      "esp:22",
+      "esp:21",
+      "orange",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "esp:23",
+      "esp:34",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "esp:32",
+      "esp:VN",
+      "blue",
+      [
+        "v0"
+      ]
+    ]
+  ],
+  "dependencies": {},
+  "serialMonitor": {
+    "display": "always"
+  }
+}

@@ -5,9 +5,12 @@
 // runs the transaction and releases the bus. Devices on the bus only differ
 // in their chip-select pin and SPISettings.
 //
-// Node A uses one bus for the thermocouples (SPI2, pins::kThermo*); the SD
-// logger will get its own SpiBus on SPI3 (GPIO 39-42), so a slow card write
-// never holds up a temperature read.
+// Node A uses one bus for the thermocouples (SPI2, pins::kThermo*) and one for
+// the SD logger (SPI3, pins::kSd*), so a slow card write never holds up a
+// temperature read.
+//
+// A driver that runs its own transactions (the SD card library) gets the
+// controller only through a Lock: hold one around every call into it.
 #pragma once
 
 #include <Arduino.h>
@@ -30,6 +33,22 @@ class SpiBus {
   // was not started or stayed busy for `lock_timeout_ms`.
   bool transfer(uint8_t cs_pin, const SPISettings& settings, uint8_t* buf, size_t len,
                 uint32_t lock_timeout_ms);
+
+  // Holds the bus mutex for its lifetime (or fails after a timeout). While
+  // held(), spi() may be handed to a driver that runs its own transactions.
+  class Lock {
+   public:
+    Lock(SpiBus& bus, uint32_t timeout_ms);
+    ~Lock();
+    Lock(const Lock&) = delete;
+    Lock& operator=(const Lock&) = delete;
+    bool held() const { return held_; }
+    SPIClass& spi() { return bus_.spi_; }
+
+   private:
+    SpiBus& bus_;
+    bool held_ = false;
+  };
 
   bool ready() const { return ready_; }
   const char* name() const { return name_; }

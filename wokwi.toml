@@ -8,3 +8,18 @@ elf = ".pio/build/esp32-s3-devkitc-1/firmware.elf"
 [[chip]]
 name = 'max31855'  # used in diagram.json as "chip-max31855"
 binary = 'wokwi/chips/max31855.chip.wasm'
+
+# ADS1115 slow-sender board model (oil temperature and fuel level senders).
+# Source and build steps: wokwi/chips/README.md
+[[chip]]
+name = 'ads1115'  # used in diagram.json as "chip-ads1115"
+binary = 'wokwi/chips/ads1115.chip.wasm'
+
+# microSD card for the SD logger (SPI3, GPIO 39-42). Wokwi copies
+# wokwi/sdcard onto a fresh FAT card at every start and, with writeback,
+# copies the card back into that folder when the simulation stops, so the
+# logs appear in wokwi/sdcard/P914/. Needs Wokwi for VS Code 4.0.0 or newer.
+[[sdcard]]
+folder = "wokwi/sdcard"
+size = "64M"
+writeback = true

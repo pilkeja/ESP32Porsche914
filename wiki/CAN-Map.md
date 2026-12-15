@@ -32,7 +32,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x101 | A | 10 per second | RPM detail: raw RPM, ignition pulse timing, glitch count | Live |
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
-| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Battery live (M3); fuel level and oil temp in M5 |
+| 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
 | 0x110 | E | 20 per second | Knock on each side: how loud compared with normal, knock counts, knock level (none, knock, heavy) | Built (M9) |
 | 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |
@@ -53,5 +53,6 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - A receiver treats a value as stale after it misses three messages in a row.
 - **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2 and EGT in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
 - **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
+- **SD logger:** the node health turn of 0x1F0 says whether Node A's black box is logging, still starting, in trouble (card full or failing) or has no card. See [[SD Card Logging|SD-Card-Logging]].
 - **Not installed vs broken:** a sensor that is switched off is sent as "not fitted" with no warning. One that is switched on but broken is sent as "fault".
 - **Knock:** Node E only reports. A knock level of 1 means it heard knock in the last second; 2 means repeated, heavy knock. A side that is still learning, or the engine outside 1500-7000 RPM, shows as "stale", not as a fault.

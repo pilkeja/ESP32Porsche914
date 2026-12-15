@@ -6,9 +6,9 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 ## Where things stand
 
-- **Done:** the CAN network code, the shared message format, and the first sensor (engine RPM). All tested in the Wokwi simulator.
-- **In progress:** a board self-test, which every real board has to pass before it goes near the car.
-- **Next:** the analog sensors (oil and fuel pressure, MAP, throttle, air/fuel ratio, battery).
+- **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors (oil and fuel pressure, MAP, throttle, air/fuel ratio, battery) and the cylinder head and exhaust temperatures. All tested in the Wokwi simulator.
+- **In progress:** the SD card black box that records everything on the bus ([[SD Card Logging|SD-Card-Logging]]), plus fuel level and oil temperature.
+- **Next:** the dash display.
 
 The full plan is on the [[Roadmap]].
 
@@ -20,6 +20,7 @@ The full plan is on the [[Roadmap]].
 | [[CAN Map\|CAN-Map]] | Which messages go on the bus, how often, and what is in them |
 | [[Pin Map\|Pin-Map]] | Which ESP32 pin is wired to what on Node A |
 | [[Sensors]] | Every sensor, which node reads it, and its status |
+| [[SD Card Logging\|SD-Card-Logging]] | The black box: what Node A records on the SD card and how to read it |
 | [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |
 | [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |

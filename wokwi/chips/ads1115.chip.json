@@ -1,0 +1,31 @@
+{
+  "name": "ADS1115 slow-sender board (P914 model)",
+  "author": "P914 telemetry project",
+  "pins": ["GND", "VCC", "SCL", "SDA"],
+  "controls": [
+    {
+      "id": "oilOhms",
+      "label": "Oil temp sender (ohms): 51 = 90 C, 38.5 = 100 C, 291.5 = 40 C",
+      "type": "range",
+      "min": 5,
+      "max": 2500,
+      "step": 0.5
+    },
+    {
+      "id": "fuelOhms",
+      "label": "Fuel sender (ohms): 10 empty, 95 half, 180 full",
+      "type": "range",
+      "min": 0,
+      "max": 250,
+      "step": 1
+    },
+    {
+      "id": "fault",
+      "label": "Fault: 0 none, 1 oil open, 2 oil short, 3 fuel open, 4 fuel short, 5 no answer",
+      "type": "range",
+      "min": 0,
+      "max": 5,
+      "step": 1
+    }
+  ]
+}

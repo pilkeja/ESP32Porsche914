@@ -17,9 +17,9 @@ Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, ev
 | 10 | 5 V sensor supply check | In use (M3) |
 | 11 / 12 / 13 | Thermocouple bus (SPI): 12 clock, 13 data from the chips, 11 kept for the bus | In use (M6) |
 | 14 / 15 / 16 | Thermocouple chip selects: CHT1, CHT2, EGT1 | In use (M6) |
-| 17 / 18 | I2C bus for the ADS1115 (fuel level, oil temp) | Planned (M5) |
-| 39 / 40 / 41 / 42 | SD card (its own SPI bus) | Planned (M4) |
-| 47 | Ignition on/off sense, so the logger can close its files | Planned (M4) |
+| 17 / 18 | I2C bus (17 data, 18 clock) for the ADS1115 converter that reads oil temperature and fuel level | In use (M5) |
+| 39 / 40 / 41 / 42 | SD card (its own SPI bus): 39 clock, 40 data to the card, 41 data from the card, 42 chip select | In use (M4) |
+| 47 | Ignition on/off sense, so the logger can close its files | Planned (later) |
 
 The analog sensors all use pins 1-10 because those are the pins whose analog converter keeps working when Wi-Fi is on. Each 0-5 V sender goes through a resistor divider so the pin never sees more than about 2.9 V.
 
@@ -40,9 +40,31 @@ This plan uses every free pin, so any extra inputs later will go on I2C or SPI e
 
 ## In the simulator
 
+In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes, and a pretend microSD card sits on GPIO 39-42.
+
+# Pin map (Node C)
+
+Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
+
+| GPIO | Connected to | Status |
+|---|---|---|
+| 21 / 22 | CAN receive / transmit | In use (step 1) |
+| 19 / 32 | GPS: data from the BN-220 / setup commands to it | Planned (step 2) |
+| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | Held off (step 1); used in step 3 |
+| 34 | Relay feedback: is the ignition circuit really live? | Planned (step 3) |
+| 33 | Ignition key on/off | Planned (step 3) |
+| 18 | Hidden release button | Planned (step 3) |
+| 39 | Car 12 V monitor | Planned (step 3) |
+| 4, 25, 26, 27 | The modem (power key, sleep, serial) | Wired on the board |
+| 2, 13, 14, 15 | microSD card | Wired on the board, unused |
+| 12 | Blue LED | Wired on the board |
+
+Off-limits on Node C: 1 and 3 (USB serial), 6-11 (flash), 16 and 17 (PSRAM), and the start-up pins 0, 2, 5, 12, 15 (the board already uses 2, 12 and 15). Pins 34-39 can only read, never drive.
+
+For the Node C self-test, three jumper wires connect 22 to 21, 23 to 34 and 32 to 39 on a bare board, so the self-test can check each of those pins.
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, and three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes.
 
-## Node E (knock)
+# Pin map (Node E, knock)
 
 Node E is the same kind of board as Node A, and it reuses pins Node A's plan already has, so the same bring-up self-test checks it. The knock chip runs on 5 V, so its wires go through a small level-shifter chip (and a resistor divider on the one coming back), because 5 V would damage the ESP32.
 

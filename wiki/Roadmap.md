@@ -5,13 +5,13 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | Milestone | What it delivers | Status |
 |---|---|---|
 | **M1 Foundation and RPM** | CAN driver with error recovery, architecture and CAN map, shared message library, SignalStore and frame table, heartbeat, RPM sensor | Done |
-| **M2 Board self-test** | A bring-up program flashed first on every new board, plus a quick check at every boot. A board that fails never runs live. | Done |
-| **M3 Analog sensors** | Oil and fuel pressure, MAP, throttle, air/fuel ratio, battery and 5 V supply, with an installed switch and calibration per sensor | Done |
-| **M4 SD card logging** | Full-bus black box on Node A, one file per drive | Planned |
-| **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | Planned |
-| **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done |
+| **M2 Board self-test** | A bring-up program flashed first on every new board, plus a quick check at every boot. A board that fails never runs live. | Done (PR 5, PR 6) |
+| **M3 Analog sensors** | Oil and fuel pressure, MAP, throttle, air/fuel ratio, battery and 5 V supply, with an installed switch and calibration per sensor | Done (PR 10) |
+| **M4 SD card logging** | Full-bus black box on Node A, one file per drive ([[SD Card Logging\|SD-Card-Logging]]) | Done (PR 15) |
+| **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | Done (PR 13) |
+| **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done (PR 12) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light and security logic done and tested on the PC; screens wait for the board ([[Dash Display|Dash-Display]]) |
-| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | Planned |
+| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat) done in PR 16 ([[Security and GPS|Security-and-GPS]]) |
 | **M9 Knock sensing** | Node E listens for knock with two sensors and a TPIC8101 chip, and the dash shows it ([[Knock Sensing\|Knock-Sensing]]). Near term | In progress: knock node built (knock PR), dash display next |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 
@@ -26,3 +26,12 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 3:** built the foundation: shared CAN library, SignalStore, frame table, heartbeat, watchdog.
 - **PR 4:** RPM sensor on GPIO 21.
 - **PR 5:** made the board self-test a rule before any real hardware.
+- **PR 6:** built the board self-test: bring-up firmware plus a check at every boot.
+- **PR 7:** started this wiki and the labels and milestones.
+- **PR 8 and 9:** wrote the dash display design and built its alert, shift-light and security logic.
+- **PR 10:** analog sensors (oil and fuel pressure, MAP, throttle, air/fuel, battery, 5 V supply) with installed switches and calibration.
+- **PR 11:** automatic build and test checks on every PR.
+- **PR 12:** cylinder head and exhaust temperatures (thermocouples).
+- **PR 13:** oil temperature and fuel level through the ADS1115.
+- **PR 15:** SD card black box that records every CAN frame.
+- **PR 16:** Node C step 1: its own board self-test and heartbeat.

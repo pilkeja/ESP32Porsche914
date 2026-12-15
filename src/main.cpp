@@ -1,7 +1,7 @@
 // main.cpp - P914 Telemetry Node A: firmware foundation + TWAI loopback test.
 //
-// Data flow: sensors -> SignalStore -> frame table -> CAN (and later the
-// logger). See docs/architecture.md.
+// Data flow: sensors -> SignalStore -> frame table -> CAN and the SD logger.
+// See docs/architecture.md.
 //
 // Hardware gate: setup() runs the board check first. If it fails, live
 // operation is blocked: no sensors start, only the heartbeat (state 3 fault)
@@ -14,9 +14,13 @@
 //   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries
 //   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
 //   console       - serial commands: installed sensors and calibration (NVS)
+//   logger        - SD card black box: every frame sent and received (lowest
+//                   priority; producers never wait on it, see src/logger.*)
 //
-// SPI: the thermocouples share one bus through SpiBus (src/spi_bus.*), which
-// holds a mutex; only the sensor task uses it today.
+// SPI: each bus goes through SpiBus (src/spi_bus.*), which holds a mutex: the
+// thermocouples on SPI2 (sensor task), the SD card on SPI3 (logger task).
+// I2C: the ADS1115 (oil temperature, fuel level) goes through I2cBus
+// (src/i2c_bus.*) the same way.
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
@@ -29,10 +33,13 @@
 #include "config.h"
 #include "console.h"
 #include "frame_table.h"
+#include "i2c_bus.h"
+#include "logger.h"
 #include "pins.h"
 #include "sensor_registry.h"
 #include "sensors/analog_sensor.h"
 #include "sensors/node_health_sensor.h"
+#include "sensors/resistive_sensor.h"
 #include "sensors/rpm_sensor.h"
 #include "sensors/thermocouple_sensor.h"
 #include "settings.h"
@@ -72,12 +79,21 @@ ThermocoupleSensor* const g_thermo[] = {&g_cht1, &g_cht2, &g_egt1};
 static_assert(sizeof(g_thermo) / sizeof(g_thermo[0]) == kThermoChannelCount,
               "One ThermocoupleSensor per thermocouple channel");
 
+// Slow resistive senders (oil temperature, fuel level) on the ADS1115, I2C0.
+I2cBus g_i2c(Wire, "i2c0");
+ResistiveSensor g_resistive(g_i2c);
+
 // Board check result, written once in setup() before the tasks start.
 bool g_blocked = false;
 char g_board_summary[96] = {};
 
-// Frame sink fan-out: CAN now, the SD logger queue later.
-bool emitFrame(const p914::CanFrame& frame) { return can_bus::transmit(frame); }
+// Frame sink fan-out: every frame that goes to the bus is also logged. The
+// logger push never waits (a full queue drops and counts).
+bool emitFrame(const p914::CanFrame& frame) {
+  const bool sent = can_bus::transmit(frame);
+  if (sent) logger::push(frame, canlog::Direction::kTx, esp_timer_get_time());
+  return sent;
+}
 
 void subscribeWatchdog(const char* task_name) {
   const esp_err_t err = esp_task_wdt_add(nullptr);
@@ -109,7 +125,9 @@ void canRxTask(void*) {
     // Event-driven: blocks on the driver's RX queue with a bounded timeout,
     // well inside the watchdog period.
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
-    monitor.onFrame(frame, esp_timer_get_time());
+    const int64_t now_us = esp_timer_get_time();
+    logger::push(frame, canlog::Direction::kRx, now_us);
+    monitor.onFrame(frame, now_us);
   }
 }
 
@@ -147,6 +165,17 @@ void canHealthTask(void*) {
         static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(f.frames_sent),
         static_cast<unsigned long>(f.frames_dropped), static_cast<unsigned long>(s.samples_ok),
         static_cast<unsigned long>(s.samples_failed));
+    const logger::Stats l = logger::stats();
+    Serial.printf("[LOG] state=%s (%s) file=LOG%05lu.LOG frames=%lu dropped=%lu bytes=%lu "
+                  "free=%luKiB write_err=%lu deleted=%lu\r\n",
+                  logger::stateName(l.state), logger::detailName(l.detail),
+                  static_cast<unsigned long>(l.file_number),
+                  static_cast<unsigned long>(l.frames_logged),
+                  static_cast<unsigned long>(l.frames_dropped),
+                  static_cast<unsigned long>(l.bytes_written),
+                  static_cast<unsigned long>(l.free_kib),
+                  static_cast<unsigned long>(l.write_errors),
+                  static_cast<unsigned long>(l.files_deleted));
     if (g_blocked) {
       Serial.printf("[BOARD] check FAILED (%s): live operation blocked. Fix the board, then "
                     "re-run the bring-up firmware.\r\n",
@@ -179,7 +208,7 @@ void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t 
 void setup() {
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Telemetry Node A - RPM, analog sensors, thermocouples / CAN Loopback ===");
+  Serial.println("=== P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()));
 
@@ -242,6 +271,12 @@ void setup() {
                   pins::kThermoMosi, static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1,
                   pins::kCsCht2, pins::kCsEgt1);
     for (ThermocoupleSensor* t : g_thermo) g_registry.add(t);
+    const bool i2c_ok = g_i2c.begin(pins::kI2cSda, pins::kI2cScl, cfg::kI2cHz, cfg::kI2cTimeoutMs);
+    Serial.printf("Oil temp / fuel level: I2C0 %s (SDA=GPIO%u SCL=GPIO%u, %lu Hz), ADS1115 at "
+                  "0x%02X\r\n",
+                  i2c_ok ? "started" : "FAILED", pins::kI2cSda, pins::kI2cScl,
+                  static_cast<unsigned long>(cfg::kI2cHz), cfg::kAds1115Address);
+    g_registry.add(&g_resistive);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -261,10 +296,19 @@ void setup() {
   g_scheduler.begin(now_us);
   Serial.printf("Frame table: %u frames\r\n", static_cast<unsigned>(frame_table::frameCount()));
 
+  // SD logger: runs even when live operation is blocked, so the diagnostics
+  // frames of a failed board are recorded too.
+  const bool log_ok = logger::begin(g_boot.boot_count, g_boot.reset_reason,
+                                    resetReasonName(g_boot.reset_reason));
+  Serial.printf("SD logger: %s (SPI3 SCK=GPIO%u MOSI=GPIO%u MISO=GPIO%u CS=GPIO%u)\r\n",
+                log_ok ? "started, looking for a card" : "FAILED to start", pins::kSdSck,
+                pins::kSdMosi, pins::kSdMiso, pins::kSdCs);
+  startTask(logger::task, "logger", cfg::kLogTaskStack, cfg::kLogTaskPrio);
+
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
-  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount);
+  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount, &g_resistive);
   startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 

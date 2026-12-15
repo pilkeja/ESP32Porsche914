@@ -1,8 +1,10 @@
 # Wokwi custom chips
 
-Wokwi has no MAX31855 or TPIC8101 part, so the project brings small models of them:
+Wokwi has no MAX31855, ADS1115 or TPIC8101 part, so the project brings small models of them:
 
-- `max31855.chip.*`: used by `diagram.json` (Node A) for the CHT1, CHT2 and EGT1 thermocouple channels.
+- `max31855.chip.*`: used by `diagram.json` (Node A) for the CHT1, CHT2 and EGT1 thermocouple converters.
+- `ads1115.chip.*`: used by `diagram.json` (Node A): the ADS1115 slow-sender board (oil temperature on AIN0,
+  fuel level on AIN1, the 3.3 V pull-up rail on AIN2, a 1 k pull-up to each sender), at I2C address 0x48.
 - `tpic8101.chip.*`: the knock interface, used by `wokwi/knock/diagram.json` (Node E).
 
 | File | What it is |
@@ -10,6 +12,7 @@ Wokwi has no MAX31855 or TPIC8101 part, so the project brings small models of th
 | `max31855.chip.c` | The model's source (Wokwi chip API, C) |
 | `max31855.chip.json` | Pins (GND, VCC, SCK, CS, SO) and the sliders shown when you click the chip |
 | `max31855.chip.wasm` | The compiled model that Wokwi loads (`wokwi.toml`, `[[chip]]`) |
+| `ads1115.chip.c` / `.json` / `.wasm` | Same three files for the ADS1115 model (pins GND, VCC, SCL, SDA) |
 | `tpic8101.chip.c` / `.json` / `.wasm` | The TPIC8101 knock interface model: source, pins (GND, VDD, SCLK, SI, SO, CS, INT) and sliders, compiled model |
 | `wokwi-api.h` | Wokwi's chip API header, copied from [wokwi/inverter-chip](https://github.com/wokwi/inverter-chip) |
 
@@ -22,6 +25,16 @@ Click a chip while the simulation runs:
 - **Probe temperature (C)**: what the thermocouple measures.
 - **Chip temperature (C)**: the MAX31855's own (cold-junction) temperature. Above 125 C the firmware reports a fault.
 - **Fault**: 0 none, 1 probe open, 2 probe shorted to GND, 3 probe shorted to VCC, 4 no answer (reads 0xFFFFFFFF, like a missing chip).
+
+## ADS1115 sliders
+
+- **Oil temp sender (ohms)**: 51 = about 90 C (the default), 38.5 = 100 C, 291.5 = 40 C, 11.4 = 150 C.
+- **Fuel sender (ohms)**: 10 = empty, 95 = half (the default), 180 = full.
+- **Fault**: 0 none, 1 oil sender open, 2 oil sender shorted, 3 fuel sender open, 4 fuel sender shorted,
+  5 no answer (the chip does not acknowledge on I2C, like a missing board).
+
+The model converts instantly and has no noise; real sender curves, ground offsets and noise get checked on the
+real board.
 
 ### TPIC8101 (Node E)
 
@@ -49,3 +62,11 @@ clang --target=wasm32-unknown-wasi --sysroot /path/to/wasi-sysroot -isystem wokw
 ```
 
 The same command with `tpic8101` in place of `max31855` builds the knock model.
+
+`ads1115.chip.c` uses no C library, so it builds with plain clang 18 and wasm-ld (no WASI sysroot):
+
+```sh
+clang --target=wasm32 -ffreestanding -nostdlib -isystem wokwi/chips \
+  -Wl,--import-memory -Wl,--export-table -Wl,--no-entry -Wl,--allow-undefined \
+  -Wall -Wextra -Werror -O2 -o wokwi/chips/ads1115.chip.wasm wokwi/chips/ads1115.chip.c
+```

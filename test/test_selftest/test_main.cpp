@@ -226,6 +226,20 @@ void test_judge_can_bus() {
   TEST_ASSERT_EQUAL(Outcome::kWarn, selftest::judgeCanBus(false, 0));
 }
 
+void test_judge_jumper() {
+  TEST_ASSERT_EQUAL(Outcome::kPass, selftest::judgeJumper(true, true));
+  TEST_ASSERT_EQUAL(Outcome::kFail, selftest::judgeJumper(false, true));  // stuck high / no jumper
+  TEST_ASSERT_EQUAL(Outcome::kFail, selftest::judgeJumper(true, false));  // stuck low
+  TEST_ASSERT_EQUAL(Outcome::kFail, selftest::judgeJumper(false, false));
+}
+
+void test_judge_modem() {
+  TEST_ASSERT_EQUAL(Outcome::kPass, selftest::judgeModem(true, true));
+  TEST_ASSERT_EQUAL(Outcome::kPass, selftest::judgeModem(true, false));
+  TEST_ASSERT_EQUAL(Outcome::kFail, selftest::judgeModem(false, true));
+  TEST_ASSERT_EQUAL(Outcome::kWarn, selftest::judgeModem(false, false));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_empty_report_is_not_run);
@@ -249,5 +263,7 @@ int main() {
   RUN_TEST(test_judge_adc_pulls);
   RUN_TEST(test_judge_bringup_record);
   RUN_TEST(test_judge_can_bus);
+  RUN_TEST(test_judge_jumper);
+  RUN_TEST(test_judge_modem);
   return UNITY_END();
 }

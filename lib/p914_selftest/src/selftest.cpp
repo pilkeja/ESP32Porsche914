@@ -187,4 +187,13 @@ Outcome judgeBringUpRecord(uint8_t recorded, uint8_t min_version, bool required)
   return required ? Outcome::kFail : Outcome::kSkip;
 }
 
+Outcome judgeJumper(bool reads_low, bool reads_high) {
+  return (reads_low && reads_high) ? Outcome::kPass : Outcome::kFail;
+}
+
+Outcome judgeModem(bool answered, bool required) {
+  if (answered) return Outcome::kPass;
+  return required ? Outcome::kFail : Outcome::kWarn;
+}
+
 }  // namespace selftest

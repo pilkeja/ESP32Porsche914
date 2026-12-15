@@ -26,49 +26,49 @@
       "id": "pot_supply",
       "top": -40,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "812" }
+      "attrs": { "travelLength": "30", "value": "719" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_tps",
       "top": 35,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "146" }
+      "attrs": { "travelLength": "30", "value": "123" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_map",
       "top": 110,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "252" }
+      "attrs": { "travelLength": "30", "value": "215" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_oil",
       "top": 185,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "341" }
+      "attrs": { "travelLength": "30", "value": "294" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_fuel",
       "top": 260,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "198" }
+      "attrs": { "travelLength": "30", "value": "168" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_afr",
       "top": 335,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "382" }
+      "attrs": { "travelLength": "30", "value": "330" }
     },
     {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_batt",
       "top": 410,
       "left": 260,
-      "attrs": { "travelLength": "30", "value": "713" }
+      "attrs": { "travelLength": "30", "value": "628" }
     },
     {
       "type": "chip-max31855",
@@ -90,6 +90,21 @@
       "top": 290,
       "left": -190,
       "attrs": { "temperature": "650", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "chip-ads1115",
+      "id": "ads_slow",
+      "top": 380,
+      "left": -190,
+      "attrs": { "oilOhms": "51", "fuelOhms": "95", "fault": "0" }
+    },
+    {
+      "type": "wokwi-microsd-card",
+      "id": "sd1",
+      "top": 500,
+      "left": -190,
+      "rotate": 0,
+      "attrs": {}
     }
   ],
   "connections": [
@@ -132,7 +147,17 @@
     ["tc_egt1:SO", "esp:13", "blue", []],
     ["tc_egt1:CS", "esp:16", "orange", []],
     ["tc_egt1:VCC", "esp:3V3.1", "red", []],
-    ["tc_egt1:GND", "esp:GND.1", "black", []]
+    ["tc_egt1:GND", "esp:GND.1", "black", []],
+    ["ads_slow:SDA", "esp:17", "blue", []],
+    ["ads_slow:SCL", "esp:18", "yellow", []],
+    ["ads_slow:VCC", "esp:3V3.1", "red", []],
+    ["ads_slow:GND", "esp:GND.1", "black", []],
+    ["sd1:SCK", "esp:39", "green", []],
+    ["sd1:DI", "esp:40", "purple", []],
+    ["sd1:DO", "esp:41", "blue", []],
+    ["sd1:CS", "esp:42", "orange", []],
+    ["sd1:VCC", "esp:3V3.1", "red", []],
+    ["sd1:GND", "esp:GND.1", "black", []]
   ],
   "dependencies": {},
   "serialMonitor": {

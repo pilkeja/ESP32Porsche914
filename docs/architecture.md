@@ -24,7 +24,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
 | B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
-| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer |
+| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer. Spec (approved 2026-12-14): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
 | E: Knock monitor | ESP32-S3-N16R8 (same board as Node A) | TPIC8101 knock interface, two piezo knock sensors, its own ignition input |
 
@@ -33,7 +33,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 ## Safety and security
 
 - Remote kill never stops a moving car (decision 1). It is decided locally on Node C; CAN carries only its status.
-- SMS sender IDs can be spoofed. Remote commands need a changing code (counter plus shared secret, HOTP-style), a confirmation reply, and a lockout after 3 bad codes.
+- SMS sender IDs can be spoofed. Remote commands need allow-listed numbers, a passphrase (James's choice 2026-12-14, stored only as a salted hash on Node C), a confirmation reply carrying a fresh random number, and a lockout after 3 bad tries. See [node_c.md](node_c.md#authentication).
 - CAN has no authentication. Nothing received over CAN may cut ignition or fuel.
 
 ## Electrical notes
@@ -51,11 +51,11 @@ Sensors never touch CAN. They write signals; a frame table decides what goes on 
 
 ### Data flow
 
-1. **Sensor drivers** (`src/sensors/`) implement `ISensor`: `name()`, `init()`, `pollIntervalMs()`, `sample(now_us, SignalStore&)`, `faults()`. ISRs and bus access stay inside the driver; SPI goes through the `SpiBus` wrapper (`src/spi_bus.*`).
+1. **Sensor drivers** (`src/sensors/`) implement `ISensor`: `name()`, `init()`, `pollIntervalMs()`, `sample(now_us, SignalStore&)`, `faults()`. ISRs and bus access stay inside the driver; SPI goes through the `SpiBus` wrapper (`src/spi_bus.*`), I2C through `I2cBus` (`src/i2c_bus.*`).
 2. **SignalStore** (`src/signal_store.*`): one slot per `SignalId` holding value, state and timestamp. A slot not written within its max age reads as stale; a slot with no sensor reads as not fitted.
 3. **Frame table** (`src/frame_table.*`): a constant list of {CAN ID, period, pack function}. The scheduler packs due frames from the store and adds the sequence byte.
 4. **Frame sink fan-out:** every frame goes to `can_bus` and to the logger queue. `canRxTask` pushes received frames to the logger too, with a direction flag.
-5. **Logger** (`src/logger.*`): drains its queue into a buffer and writes to SD in large chunks, candump text format, one file per boot.
+5. **Logger** (`src/logger.*`): drains its queue into a buffer and writes to SD in large chunks, candump text format, one file per boot. See "SD card logger" below.
 
 The sensor registry, SignalStore and frame scheduler all run in the one sensor task, so they need no locks. The only cross-context sharing is ISR to driver (spinlock) and producers to the logger (queue).
 
@@ -66,7 +66,7 @@ The sensor registry, SignalStore and frame scheduler all run in the one sensor t
 | can_rx | 5 | blocks, 100 ms timeout | Receive, decode, push to logger, rate-limited console summary |
 | can_health | 4 | 50 ms | Bus-off recovery with backoff and cap, counters |
 | sensors | 3 | 10 ms | Registry sample, then frame scheduler |
-| logger | 1 | 100 ms or on queue fill | SD writes, flush every 1-2 s, file rotation |
+| logger | 1 | 100 ms | SD writes in 4 KiB chunks, fsync every 1 s, file rotation, card retry |
 | console | 1 | 50 ms | Serial commands: installed sensors, calibration (writes NVS) |
 
 Every task subscribes to the task watchdog and feeds it once per loop. Producers never block on the logger: if its queue is full they drop the frame and count it.
@@ -107,6 +107,8 @@ Every 0-5 V sender uses the same `AnalogSensor` class (`src/sensors/analog_senso
 | Wideband AFR | 6 | controller output 0-5 V = 10-20 AFR | no | 20 Hz | 0x102 |
 | Battery | 9 | divider x6 | no | 5 Hz | 0x104 |
 
+In Wokwi the slider defaults in `diagram.json` are set from readings measured in the simulator, not from value/1023 x 3.3 V: Wokwi's ESP32-S3 ADC, through the core's calibrated `analogReadMilliVolts()`, reads about 12-18 % above that line (roughly pin mV = 3.6 x slider value + 40). The first defaults assumed the straight line, so every channel read high and the 5 V supply (about 5.6 V) sat in fault, which also switched the ratiometric correction off; the values were the same on every restart because nobody had moved a slider. The firmware was right; only the diagram changed. Real hardware uses its own eFuse ADC calibration and is not affected.
+
 Each sample averages 4 ADC readings (11 dB attenuation, calibrated mV), takes off the divider, corrects ratiometric senders with the measured 5 V supply (nominal 5.000 V when that channel is not installed or faulty), applies the sender curve and the NVS calibration (value x scale + offset; scale 0.5-2, offset at most a quarter of the span), then checks:
 
 - below the sender's floor: fault, open circuit (the wideband AFR reads not ready instead for the first 60 s after boot, while its controller holds 0 V);
@@ -118,7 +120,7 @@ A fault resets the filter, so a recovered sender reads its true value at once.
 
 ### Thermocouples
 
-CHT1, CHT2 and EGT1 each use a Type-K probe on its own MAX31855K, all on the thermocouple SPI bus (SPI2: SCK 12, MISO 13, MOSI 11 kept for the bus; chip selects 14, 15, 16). One `ThermocoupleSensor` class (`src/sensors/thermocouple_sensor.*`) runs per row of `src/thermo_channels.cpp`; limits are `cfg::kChtSensor` / `cfg::kEgtSensor`; the maths is pure code in `lib/p914_thermo`. The bus is used only through `SpiBus` (`src/spi_bus.*`), which holds a mutex with a 5 ms timeout. The SD card will get its own `SpiBus` on SPI3 (GPIO 39-42), so a slow card write never delays a temperature read.
+CHT1, CHT2 and EGT1 each use a Type-K probe on its own MAX31855K, all on the thermocouple SPI bus (SPI2: SCK 12, MISO 13, MOSI 11 kept for the bus; chip selects 14, 15, 16). One `ThermocoupleSensor` class (`src/sensors/thermocouple_sensor.*`) runs per row of `src/thermo_channels.cpp`; limits are `cfg::kChtSensor` / `cfg::kEgtSensor`; the maths is pure code in `lib/p914_thermo`. The bus is used only through `SpiBus` (`src/spi_bus.*`), which holds a mutex with a 5 ms timeout. The SD card has its own `SpiBus` on SPI3 (GPIO 39-42), so a slow card write never delays a temperature read.
 
 Why the MAX31855K and not the MAX31856: it is read-only (one 32-bit read, nothing to configure, nothing to get wrong at boot), it reports open probe, short to GND and short to VCC as separate bits, and Type K is all we use. The MAX31856 would add other probe types and better filtering we do not need. MOSI stays assigned so a MAX31856 could still be fitted later with a driver change.
 
@@ -140,16 +142,61 @@ A bad read is reported only after 3 in a row (0.6 s); until then the last good v
 
 In Wokwi each chip is a custom chip model (`wokwi/chips/max31855.chip.*`, Wokwi has no MAX31855 part) with sliders for probe temperature, chip temperature and fault. Only the real board can check: the MAX31855's real timing on our SPI settings, accuracy against a reference thermometer (and the linearity error of the chip at EGT temperatures, which `cal` can trim), noise from the ignition on the probe leads (watch `bad_reads`), and whether the real chip detects shorts with our probes and wiring.
 
+### Slow resistive senders (oil temperature, fuel level)
+
+Oil temperature and fuel level use plain resistive senders (a resistor to chassis ground that changes with temperature or float position), so they need no 5 V supply and no ADC1 pin. They are read by an **ADS1115** 16-bit ADC on the I2C bus (GPIO 17 SDA, 18 SCL, 400 kHz, address 0x48, 3.3 V), through the `I2cBus` wrapper (`src/i2c_bus.*`, mutex with a 5 ms timeout, 10 ms bus timeout). One `ResistiveSensor` (`src/sensors/resistive_sensor.*`) drives the chip for both rows of `src/resistive_channels.cpp`; the sender tables are `cfg::kOilTempSender` / `cfg::kFuelLevelSender`; the maths and the ADS1115 register maths are pure code in `lib/p914_resistive`.
+
+Wiring: a 1 k 1 % pull-up from the 3.3 V rail to each sender. ADS1115 inputs: AIN0 oil temperature sender, AIN1 fuel level sender, AIN2 the 3.3 V pull-up rail itself (so the result is ratiometric: R = 1 k x V / (Vref - V)), AIN3 spare. Gain +-4.096 V (0.125 mV per count), single-shot at 128 samples/s. Use **dedicated** senders: a sender that also drives a dash gauge already carries the gauge's current, and our pull-up would shift both readings. Run the sender ground back to Node A's ground point if the reading is noisy or offset (a few tens of mV of ground shift matters at 11 ohms).
+
+The driver never waits: each 50 ms poll reads back the conversion it started last time (the config register must show it finished on the right input and gain, which also catches a chip that reset), then starts the next input: reference, oil temperature, fuel level in turn, so each is read every 150 ms. When neither channel is installed the chip is left alone.
+
+| Channel | Input | Default sender | Table | Plausible range | Frame |
+|---|---|---|---|---|---|
+| Oil temperature | AIN0 | VDO 150 C NTC: 291.5 ohm at 40 C, 38.5 ohm at 100 C, 11.4 ohm at 150 C | 8 points, interpolated in log(ohms), extrapolated beyond the ends | -30 to 160 C | 0x104 |
+| Fuel level | AIN1 | VDO-style float, 10 ohm empty, 180 ohm full | 2 points, linear (add points for an odd tank shape) | -10 to 110 %, clamped 0-100 % | 0x104 |
+
+The 0 C and 20 C oil points continue the VDO NTC curve and are approximate. Both curves are defaults to check against the real sender with an ohmmeter (oil sender in water at a known temperature; fuel sender at empty and full), then either change the table in `config.h` or trim small errors with `cal` (value x scale + offset; scale 0.5-2, offset at most a quarter of the table span; settings version 3, a version 1 or 2 blob is migrated).
+
+Each reading then:
+
+- ADS1115 not answering, or the conversion read-back wrong: comm error;
+- reference rail outside 3.0-3.6 V (pull-up supply lost): out of range;
+- sender above its open limit (oil 20 k, colder than -30 C; fuel 400 ohm): open circuit;
+- sender below 3 ohm: short to ground;
+- calibrated value outside the plausible range: out of range, value still sent;
+- otherwise OK, clamped and smoothed (oil EMA 0.3; fuel EMA 0.03, a time constant of about 5 s, because the float sloshes).
+
+A bad read is reported only after 3 in a row (0.45 s); until then the last good value stays. A fault resets the filter, so a recovered sender reads its true value at once. Open and short faults go on the bus as the not-available value with state fault.
+
+In Wokwi the ADS1115 is a custom chip model (`wokwi/chips/ads1115.chip.*`; Wokwi has no ADS1115 part, and its potentiometers cannot act as a resistive sender) with sliders for the two sender resistances and a fault selector. Only the real board can check: the real sender curves, ground offsets in the car, and noise.
+
+### SD card logger
+
+A black box for the whole bus: every frame Node A sends and every frame it receives goes to a microSD card with a timestamp. It runs even when the board check blocks live operation, so a failed board's diagnostics are recorded too.
+
+- **Hardware:** bare 3.3 V microSD socket on its own SPI bus (SPI3: SCK 39, MOSI 40, MISO 41 with pull-up, CS 42), through `SpiBus`. The SD library runs its own SPI transactions, so the logger holds the bus lock (`SpiBus::Lock`) around every call into it. The socket's card-detect switch is not wired; a missing card shows as a failed mount. SPI clock 20 MHz (the card starts at 400 kHz).
+- **Producers never wait:** the frame sink (sensor task, frames accepted by the CAN driver) and `canRxTask` call `logger::push()`, which puts {timestamp, frame, direction} on a 1024-entry queue with zero wait. A full queue drops the frame and counts it. While the logger is not logging (no card, error) `push()` refuses at once and nothing is queued.
+- **Logger task** (priority 1, 100 ms): drains the queue into a 16 KiB text buffer (PSRAM, allocated once at boot), writes it in 4 KiB chunks or after 0.5 s, and commits the file (`fflush` + `fsync`: data and file size reach the card) every 1 s. A power cut loses at most about the last second; the file reads correctly up to the last commit. Key-off handling (ignition sense, hold-up supply) comes later.
+- **Format:** Linux can-utils `candump -L` text, one line per frame with its direction: `(0000000012.345678) can0 100#B80B640190011203 T`. Seconds since boot (no wall-clock time until Node C's 0x050 is used), `T` = sent by Node A, `R` = received. In bench loopback every sent frame also comes back as `R`. Read it with `candump`/`canplayer`, python-can (`can.LogReader`), cantools or SavvyCAN, and decode it with `docs/p914.dbc`. Formatting and file rules are pure code in `lib/p914_log` with native tests.
+- **Files:** directory `/P914`, one `LOGnnnnn.LOG` per boot (8.3 names, numbered after the highest on the card, 1-99999), a new number after 64 MiB inside one boot. Each log has a `LOGnnnnn.TXT` beside it: boot number, reset reason, protocol version, bench or live, and what the timestamps mean (kept out of the `.LOG` so tools read it unchanged).
+- **Full card:** the free space is checked at mount and every 1 MiB written. Below 4 MiB free the oldest log (and its `.TXT`) is deleted, never the current one; with nothing left to delete, logging stops with state error ("card full").
+- **No card or card error:** a failed mount is state "not fitted"; a failed write or file creation is state error. Either way the logger unmounts, drops what was pending (counted), stops taking frames and retries the card after 1 s, doubling to every 30 s. A card put back in later is picked up with a new file. Nothing else on the node waits for the card.
+- **Reporting:** `logger_state` in the 0x1F0 node health record (0 off = not started yet, 1 logging, 2 error, 0xFF not fitted = no card). An error sets `node_state` 2 (degraded); a missing card does not. The console prints a `[LOG]` line every 5 s and the `log` command shows the reason, file, frame and drop counts, bytes written and free space.
+- **Heap:** the queue and buffer are allocated once at boot. Opening a file, scanning the directory and mounting allocate inside the SD and FAT libraries, so they happen only at mount and at file rotation, never per frame.
+- **Load:** about 210 frames/s on the bus (about 420 lines/s in loopback, about 20 KB/s), far below what an SPI card sustains; the queue covers about 2.4 s of card stall at that rate.
+
+In Wokwi the card is a `wokwi-microsd-card` part (SPI only). `wokwi.toml` loads `wokwi/sdcard/` onto a 64 MB card at start and writes the card back there when the simulation stops, so the logs can be opened in VS Code (`wokwi/sdcard/P914/`, ignored by git).
+
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog and thermocouple channel (settings version 2; a version 1 blob from before the thermocouples is migrated, keeping its installed flags and analog calibration). A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
-- **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter.
+- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog, thermocouple and resistive channel (settings version 3; version 1 and 2 blobs are migrated, keeping what they hold). A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
+- **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter. Details in "SD card logger" above.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
 - **OTA:** Wi-Fi OTA in the garage later; keep a two-slot app partition table.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_dash`, `lib/p914_knock` and other pure math (scaling, packing).
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_resistive`, `lib/p914_log`, `lib/p914_dash`, `lib/p914_knock` and other pure math (scaling, packing). Every test in `test/` is native-only; the board envs set `test_ignore = *` so `pio test` and the VS Code Testing panel never try to run them on a board. They need a host C++ compiler (MinGW-w64 on Windows); GitHub CI runs them on every PR and is the source of truth.
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -260,8 +307,12 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 | Board self-test: bring-up firmware (`env:bringup`, `env:bringup_wokwi`) plus boot check that blocks live operation, `lib/p914_selftest` with native tests, 0x1F0 board check record (protocol 2) | Done (hardware gate). Supply checks run once the battery / 5 V channels are installed |
 | Analog senders: one `AnalogSensor` class for oil and fuel pressure, MAP, TPS, wideband AFR, battery and the 5 V supply; maths in `lib/p914_analog` with native tests; NVS settings (installed flags, calibration); serial console; 0x102, 0x104 and the 0x1F0 sensor setup record (protocol 3); one Wokwi slider per channel | Done (analog sensors change) |
 | Thermocouples: one `ThermocoupleSensor` class for CHT1, CHT2 and EGT1 on MAX31855K, `SpiBus` wrapper, maths in `lib/p914_thermo` with native tests, 0x103 on the bus, 0x1F0 thermocouple records (protocol 4), installed switches and calibration (settings version 2), Wokwi custom chip model | Done (thermocouples change). Real-board checks listed under Thermocouples |
-| SD logger, ADS1115, CAN "set sensor installed" command (with Node B) | Later, one per change |
+| Oil temperature and fuel level: ADS1115 on I2C through the `I2cBus` wrapper, one `ResistiveSensor` for both, sender tables and ADS1115 maths in `lib/p914_resistive` with native tests, installed switches and calibration (settings version 3), Wokwi custom chip model. No CAN layout change (0x104 already carried them) | Done (slow channels change, M5). Real-sender checks listed under Slow resistive senders |
+| SD card logger: every frame sent and received, candump text, one file per boot, 1 s fsync, oldest-log cleanup, card retry with backoff, `logger_state` in 0x1F0 node health, console `log`; logic in `lib/p914_log` with native tests; Wokwi microSD card | Done (SD logger change). Real card checks: write speed and stalls (watch `dropped`), power-cut test, card swap |
+| CAN "set sensor installed" command (with Node B), ignition sense for a clean key-off | Later, one per change |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
+| Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
+| Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (step 1 change); GPS, immobilizer and SMS follow |
 | Node E knock monitor: `env:knock` / `env:knock_wokwi`, TPIC8101 driver, ignition input, RMT window, `lib/p914_knock` with native tests, 0x110 / 0x111 / 0x705 (protocol 5), console settings in NVS, Wokwi chip model | Built (knock change, M9). Real-board and in-car tuning still to do |
 | Dash: knock bars, KNOCK / HEAVY KNOCK alerts, peaks | Next (M9), in `lib/p914_dash` |
