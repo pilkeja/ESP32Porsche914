@@ -66,6 +66,8 @@ uint32_t g_since_space_check = 0;
 int64_t g_last_write_us = 0;
 int64_t g_last_flush_us = 0;
 int64_t g_next_mount_us = 0;
+uint64_t g_reserve_bytes = cfg::kLogMinFreeBytes;  // set per card at mount
+uint64_t g_max_file_bytes = cfg::kLogMaxFileBytes;
 uint32_t g_retry = 0;
 canlog::DirScan g_scan;
 
@@ -134,7 +136,7 @@ bool ensureSpace() {
     uint32_t deletable = g_scan.count;
     if (current != 0 && deletable > 0) --deletable;
     if (g_scan.lowest == current) deletable = 0;
-    switch (canlog::spaceAction(freeBytes(), cfg::kLogMinFreeBytes, deletable)) {
+    switch (canlog::spaceAction(freeBytes(), g_reserve_bytes, deletable)) {
       case canlog::SpaceAction::kOk: return true;
       case canlog::SpaceAction::kFull: return false;
       case canlog::SpaceAction::kDeleteOldest: break;
@@ -296,6 +298,8 @@ void mount(int64_t now_us, SpiBus::Lock& lock) {
     fail(Detail::kFileError, now_us);
     return;
   }
+  g_reserve_bytes = canlog::reserveBytes(SD.totalBytes(), cfg::kLogMinFreeBytes);
+  g_max_file_bytes = canlog::maxFileBytes(SD.totalBytes(), cfg::kLogMaxFileBytes);
   printCardLayout();
   checkCard();
   if (!ensureSpace()) {
@@ -325,7 +329,7 @@ void drainQueue() {
 }
 
 void writeBuffer(int64_t now_us) {
-  if (canlog::rotateDue(g_file_bytes, g_len, cfg::kLogMaxFileBytes)) {
+  if (canlog::rotateDue(g_file_bytes, g_len, g_max_file_bytes)) {
     g_file.flush();
     if (!ensureSpace()) {
       fail(Detail::kCardFull, now_us);

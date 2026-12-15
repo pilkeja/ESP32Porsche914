@@ -520,9 +520,11 @@ constexpr uint32_t kLogCardCheckMaxBytes = 65536;
 // Make the data safe on the card (fsync: data and file size committed) this
 // often. A power cut loses at most this much plus the queue.
 constexpr uint32_t kLogFlushIntervalMs = 1000;
-// Start a new file inside one boot once a file reaches this size.
+// Start a new file inside one boot once a file reaches this size (or a
+// quarter of a smaller card, canlog::maxFileBytes()).
 constexpr uint64_t kLogMaxFileBytes = 64ull * 1024u * 1024u;
-// Keep this much of the card free: below it the oldest log is deleted; with
+// Keep this much of the card free (or an eighth of a smaller card,
+// canlog::reserveBytes()): below it the oldest log is deleted; with
 // nothing left to delete, logging stops (logger state "error").
 constexpr uint64_t kLogMinFreeBytes = 4ull * 1024u * 1024u;
 // Re-check the free space after this many bytes written.
