@@ -38,6 +38,8 @@ These pins are wired to something on the module itself, so we never use them:
 
 This plan uses every free pin, so any extra inputs later will go on I2C or SPI expander chips.
 
+On a real Node A board, the self-test needs one jumper from GPIO 4 to GPIO 5 (or a CAN transceiver) so the board can hear its own CAN messages. If that CAN check fails, the self-test also tries the two pins as plain on/off pins and says whether they reach each other. That tells a loose jumper or a bad solder joint apart from a real CAN fault.
+
 ## In the simulator
 
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes, and a pretend microSD card sits on GPIO 39-42.

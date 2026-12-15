@@ -98,6 +98,9 @@ void setup() {
 
   Serial.println("--- CAN ---");
   board_checks::canLoopback(r);
+  if (!cfg::kSimulator && (r.failMask() & bc::kCanLoopback) != 0) {
+    board_checks::canPinsDiagnosis();
+  }
   board_checks::canBus(r);
 
   Serial.println("--- Power and resets ---");

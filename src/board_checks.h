@@ -43,6 +43,11 @@ void gpio(selftest::Report& r);
 void adc(selftest::Report& r);
 // Self-test mode echo through the pins (and the transceiver when fitted).
 void canLoopback(selftest::Report& r);
+// Bring-up only, after a failed CAN loopback on a real board: drives the CAN
+// TX pin as a plain GPIO and reads the RX pin, both ways, and prints whether
+// the jumper (or transceiver) is seen. Tells a broken connection from a CAN
+// controller problem. Never called in the main firmware.
+void canPinsDiagnosis();
 // Normal mode: is our frame acknowledged, and which nodes can we hear?
 void canBus(selftest::Report& r);
 // Battery and 5 V sensor supply, each only while its sensor channel is

@@ -583,6 +583,38 @@ void canLoopback(Report& r) {
        o == Outcome::kFail ? " - check the GPIO4-GPIO5 jumper or the transceiver" : "");
 }
 
+void canPinsDiagnosis() {
+  // Same jumper test as Node B's GPIO19-GPIO20 check, on GPIO4/5.
+  const uint8_t ends[2][2] = {{pins::kCanTx, pins::kCanRx}, {pins::kCanRx, pins::kCanTx}};
+  bool follows[2] = {false, false};
+  for (size_t i = 0; i < 2; ++i) {
+    const uint8_t out = ends[i][0];
+    const uint8_t in = ends[i][1];
+    pinMode(in, INPUT);
+    pinMode(out, OUTPUT);
+    digitalWrite(out, LOW);
+    settle();
+    const bool reads_low = digitalRead(in) == LOW;
+    digitalWrite(out, HIGH);
+    settle();
+    const bool reads_high = digitalRead(in) == HIGH;
+    pinMode(out, INPUT);
+    follows[i] = selftest::judgeJumper(reads_low, reads_high) == Outcome::kPass;
+  }
+  feedWatchdog();
+  Serial.printf("  [INFO] can_pins        plain GPIO test: GPIO%u->GPIO%u %s, GPIO%u->GPIO%u %s\r\n",
+                static_cast<unsigned>(pins::kCanTx), static_cast<unsigned>(pins::kCanRx),
+                follows[0] ? "follows" : "does NOT follow", static_cast<unsigned>(pins::kCanRx),
+                static_cast<unsigned>(pins::kCanTx), follows[1] ? "follows" : "does NOT follow");
+  if (follows[0] && follows[1]) {
+    Serial.println("         The pins are connected, so the CAN controller path failed. "
+                   "Send this log to the project.");
+  } else {
+    Serial.println("         The jumper (or transceiver) is not connecting GPIO4 and GPIO5: "
+                   "check the header solder joints or try another jumper.");
+  }
+}
+
 void canBus(Report& r) {
   char why[64] = {};
   CanProbe probe;
