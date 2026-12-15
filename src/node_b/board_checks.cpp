@@ -1,0 +1,626 @@
+// Node B copy of src/board_checks.cpp: the chip, memory, NVS, CAN and reset
+// checks are the same code; GPIO and ADC are Node B's own (pins.h), and the
+// supply checks are left out (Node B has no supply monitor; a brownout shows
+// in the reset history). Keep the shared parts in step with Node A.
+#include "board_checks.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <atomic>
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <driver/gpio.h>
+#include <esp_attr.h>
+#include <esp_chip_info.h>
+#include <esp_efuse.h>
+#include <esp_flash.h>
+#include <esp_heap_caps.h>
+#include <esp_mac.h>
+#include <esp_partition.h>
+#include <esp_psram.h>
+#include <esp_random.h>
+#include <esp_task_wdt.h>
+#include <esp_timer.h>
+#include <esp_twai.h>
+#include <esp_twai_onchip.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <sdkconfig.h>
+
+#include "config.h"
+#include "pins.h"
+
+namespace board_checks {
+
+using selftest::Outcome;
+using selftest::Report;
+namespace bc = p914::board_check;
+
+namespace {
+
+constexpr size_t kLineMax = 160;
+constexpr uint32_t kFlashSectorBytes = 4096;
+
+void feedWatchdog() { esp_task_wdt_reset(); }
+
+void settle() { vTaskDelay(pdMS_TO_TICKS(cfg::kPinSettleMs)); }
+
+// Record the outcome and print "  [PASS] name          detail".
+void emit(Report& r, uint16_t check, Outcome o, const char* fmt, ...) {
+  char detail[kLineMax];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(detail, sizeof(detail), fmt, args);
+  va_end(args);
+  r.record(check, o);
+  Serial.printf("  [%s] %-15s %s\r\n", selftest::outcomeName(o), selftest::checkName(check),
+                detail);
+}
+
+// In the Wokwi bring-up build some hardware blocks are only partly modelled:
+// a failure there is reported as a warning, never as a board fault.
+Outcome simTolerant(Outcome o) {
+  return (cfg::kSimulator && o == Outcome::kFail) ? Outcome::kWarn : o;
+}
+
+// Append "GPIOn" style items to a fixed buffer, "..." once it is full.
+class ItemList {
+ public:
+  void add(const char* fmt, ...) {
+    ++count_;
+    if (full_) return;
+    char item[24];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(item, sizeof(item), fmt, args);
+    va_end(args);
+    const size_t used = strlen(buf_);
+    if (used + strlen(item) + 6 >= sizeof(buf_)) {
+      strncat(buf_, " ...", sizeof(buf_) - used - 1);
+      full_ = true;
+      return;
+    }
+    if (used > 0) strncat(buf_, " ", sizeof(buf_) - used - 1);
+    strncat(buf_, item, sizeof(buf_) - strlen(buf_) - 1);
+  }
+  const char* str() const { return buf_; }
+  size_t count() const { return count_; }
+
+ private:
+  char buf_[96] = {};
+  size_t count_ = 0;
+  bool full_ = false;
+};
+
+float averageMv(uint8_t pin) {
+  uint32_t sum = 0;
+  for (uint32_t i = 0; i < cfg::kAdcSamples; ++i) {
+    const int32_t mv = analogReadMilliVolts(pin);
+    sum += mv > 0 ? static_cast<uint32_t>(mv) : 0u;
+  }
+  return static_cast<float>(sum) / static_cast<float>(cfg::kAdcSamples);
+}
+
+// Pattern test over `words` 32-bit words at `buf`, in chunks so the watchdog
+// is fed. Every chunk of a pattern is written before any is read back.
+selftest::MemResult memTest(volatile uint32_t* buf, size_t words, bool full, size_t& patterns) {
+  const size_t chunk = cfg::kMemTestChunkBytes / sizeof(uint32_t);
+  selftest::MemResult result;
+  patterns = 0;
+  for (selftest::Pattern p : selftest::kAllPatterns) {
+    if (!full && (p == selftest::Pattern::kChecker || p == selftest::Pattern::kCheckerInverted)) {
+      continue;
+    }
+    ++patterns;
+    for (size_t i = 0; i < words; i += chunk) {
+      selftest::fill(buf + i, (words - i < chunk) ? words - i : chunk, p, i);
+      feedWatchdog();
+    }
+    for (size_t i = 0; i < words; i += chunk) {
+      selftest::verify(buf + i, (words - i < chunk) ? words - i : chunk, p, i, result);
+      feedWatchdog();
+    }
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// CAN probe: a temporary TWAI node used only by the checks, deleted again
+// before can_bus::begin() creates the real one. Single-shot transmission
+// (no retries), so a check never keeps hammering a broken bus.
+// ---------------------------------------------------------------------------
+std::atomic<uint32_t> g_probe_tx_done{0};
+std::atomic<uint32_t> g_probe_tx_ok{0};
+std::atomic<uint32_t> g_probe_errors{0};
+QueueHandle_t g_probe_rx = nullptr;  // p914::CanFrame
+twai_frame_t g_probe_tx = {};
+uint8_t g_probe_tx_data[TWAI_FRAME_MAX_LEN] = {};
+
+bool IRAM_ATTR probeTxDone(twai_node_handle_t, const twai_tx_done_event_data_t* e, void*) {
+  ++g_probe_tx_done;
+  if (e->is_tx_success) ++g_probe_tx_ok;
+  return false;
+}
+
+bool IRAM_ATTR probeRxDone(twai_node_handle_t node, const twai_rx_done_event_data_t*, void*) {
+  uint8_t buf[TWAI_FRAME_MAX_LEN];
+  twai_frame_t rx = {};
+  rx.buffer = buf;
+  rx.buffer_len = sizeof(buf);
+  if (twai_node_receive_from_isr(node, &rx) != ESP_OK) return false;
+  p914::CanFrame f;
+  f.id = rx.header.id;
+  f.extended = rx.header.ide != 0;
+  f.rtr = rx.header.rtr != 0;
+  f.dlc = rx.header.dlc > TWAI_FRAME_MAX_DLC ? TWAI_FRAME_MAX_DLC
+                                             : static_cast<uint8_t>(rx.header.dlc);
+  if (!f.rtr) {
+    for (uint8_t i = 0; i < f.dlc; ++i) f.data[i] = buf[i];
+  }
+  BaseType_t woken = pdFALSE;
+  xQueueSendFromISR(g_probe_rx, &f, &woken);
+  return woken == pdTRUE;
+}
+
+bool IRAM_ATTR probeError(twai_node_handle_t, const twai_error_event_data_t*, void*) {
+  ++g_probe_errors;
+  return false;
+}
+
+class CanProbe {
+ public:
+  ~CanProbe() { close(); }
+
+  bool open(bool self_test, char* why, size_t why_len) {
+    g_probe_tx_done = 0;
+    g_probe_tx_ok = 0;
+    g_probe_errors = 0;
+    if (g_probe_rx == nullptr) {
+      // Created once at boot and kept: no heap use after setup().
+      g_probe_rx = xQueueCreate(cfg::kCanRxQueueLen, sizeof(p914::CanFrame));
+    }
+    if (g_probe_rx == nullptr) {
+      snprintf(why, why_len, "out of memory");
+      return false;
+    }
+    xQueueReset(g_probe_rx);
+
+    twai_onchip_node_config_t c = {};
+    c.io_cfg.tx = static_cast<gpio_num_t>(pins::kCanTx);
+    c.io_cfg.rx = static_cast<gpio_num_t>(pins::kCanRx);
+    c.io_cfg.quanta_clk_out = GPIO_NUM_NC;
+    c.io_cfg.bus_off_indicator = GPIO_NUM_NC;
+    c.bit_timing.bitrate = cfg::kCanBitrate;
+    c.bit_timing.sp_permill = cfg::kCanSamplePointPermill;
+    c.fail_retry_cnt = 0;  // single shot
+    c.tx_queue_depth = 1;
+    c.flags.enable_self_test = self_test;
+    c.flags.enable_loopback = self_test;
+
+    esp_err_t err = twai_new_node_onchip(&c, &node_);
+    if (err != ESP_OK) {
+      node_ = nullptr;
+      snprintf(why, why_len, "twai_new_node_onchip: %s", esp_err_to_name(err));
+      return false;
+    }
+    twai_event_callbacks_t cbs = {};
+    cbs.on_tx_done = probeTxDone;
+    cbs.on_rx_done = probeRxDone;
+    cbs.on_error = probeError;
+    err = twai_node_register_event_callbacks(node_, &cbs, nullptr);
+    if (err == ESP_OK) err = twai_node_enable(node_);
+    if (err != ESP_OK) {
+      snprintf(why, why_len, "TWAI start: %s", esp_err_to_name(err));
+      close();
+      return false;
+    }
+    enabled_ = true;
+    return true;
+  }
+
+  // Send one frame and wait for the driver to finish with it. Returns true
+  // if the frame was queued; `acked` says whether the controller reported
+  // success (in normal mode that means another node acknowledged it).
+  bool send(const p914::CanFrame& f, bool& acked) {
+    acked = false;
+    const uint32_t done_before = g_probe_tx_done;
+    const uint32_t ok_before = g_probe_tx_ok;
+    g_probe_tx = twai_frame_t{};
+    g_probe_tx.header.id = f.id;
+    g_probe_tx.header.dlc = f.dlc;
+    for (uint8_t i = 0; i < f.dlc; ++i) g_probe_tx_data[i] = f.data[i];
+    g_probe_tx.buffer = g_probe_tx_data;
+    g_probe_tx.buffer_len = f.dlc;
+    if (twai_node_transmit(node_, &g_probe_tx, static_cast<int>(cfg::kCanCheckTimeoutMs)) !=
+        ESP_OK) {
+      return false;
+    }
+    // The driver holds &g_probe_tx until on_tx_done; wait for it (bounded).
+    const int64_t deadline = esp_timer_get_time() + cfg::kCanCheckTimeoutMs * 1000;
+    while (g_probe_tx_done == done_before && esp_timer_get_time() < deadline) {
+      vTaskDelay(pdMS_TO_TICKS(1));
+    }
+    if (g_probe_tx_done == done_before) {
+      // Never completed: stop the node so the driver lets go of the frame.
+      if (enabled_ && twai_node_disable(node_) == ESP_OK) enabled_ = false;
+      return false;
+    }
+    acked = g_probe_tx_ok != ok_before;
+    return true;
+  }
+
+  bool receive(p914::CanFrame& out, uint32_t timeout_ms) {
+    return xQueueReceive(g_probe_rx, &out, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+  }
+
+  void close() {
+    if (node_ == nullptr) return;
+    if (enabled_) twai_node_disable(node_);
+    enabled_ = false;
+    twai_node_delete(node_);
+    node_ = nullptr;
+  }
+
+ private:
+  twai_node_handle_t node_ = nullptr;
+  bool enabled_ = false;
+};
+
+// Loopback test frame: this node's own reply ID (0x682 on Node B), addressed to itself, cmd 0
+// ("self-test echo", ignored by every receiver; see docs/can_map.md).
+p914::CanFrame loopbackFrame(uint8_t index) {
+  p914::CanFrame f;
+  f.id = p914::replyId(cfg::kNodeId);
+  f.dlc = p914::kFrameDlc;
+  f.data[0] = cfg::kNodeId;  // to_node: ourselves
+  f.data[1] = 0;             // cmd_id 0: self-test echo
+  f.data[2] = 0;             // result
+  f.data[3] = index;
+  f.data[4] = static_cast<uint8_t>(0x55u ^ index);
+  f.data[5] = static_cast<uint8_t>(0xAAu ^ index);
+  f.data[6] = static_cast<uint8_t>(index << 4);
+  f.data[7] = static_cast<uint8_t>(~index);
+  return f;
+}
+
+bool sameFrame(const p914::CanFrame& a, const p914::CanFrame& b) {
+  if (a.id != b.id || a.dlc != b.dlc || a.extended != b.extended || a.rtr != b.rtr) return false;
+  return memcmp(a.data, b.data, a.dlc) == 0;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Chip, flash, memory, eFuse, NVS
+// ---------------------------------------------------------------------------
+void chip(Report& r) {
+  esp_chip_info_t info = {};
+  esp_chip_info(&info);
+  const bool ok = info.model == CHIP_ESP32S3 && info.cores == 2;
+  emit(r, bc::kChip, ok ? Outcome::kPass : Outcome::kFail, "%s rev v%u.%u, %u cores, %lu MHz",
+       ESP.getChipModel(), info.revision / 100u, info.revision % 100u, info.cores,
+       static_cast<unsigned long>(getCpuFrequencyMhz()));
+}
+
+void flashSize(Report& r) {
+  uint32_t physical = 0;
+  const esp_err_t err = esp_flash_get_physical_size(esp_flash_default_chip, &physical);
+  if (err != ESP_OK) {
+    emit(r, bc::kFlashSize, simTolerant(Outcome::kFail), "could not read flash ID: %s",
+         esp_err_to_name(err));
+    return;
+  }
+  const Outcome o = physical >= cfg::kExpectedFlashBytes ? Outcome::kPass : Outcome::kFail;
+  emit(r, bc::kFlashSize, simTolerant(o), "%lu MiB detected, %lu MiB expected",
+       static_cast<unsigned long>(physical >> 20),
+       static_cast<unsigned long>(cfg::kExpectedFlashBytes >> 20));
+}
+
+void flashReadWrite(Report& r) {
+  const esp_partition_t* part =
+      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr);
+  if (part == nullptr || part->size < 2 * cfg::kFlashTestSectors * kFlashSectorBytes) {
+    emit(r, bc::kFlashRw, Outcome::kFail, "no spiffs scratch partition to test");
+    return;
+  }
+  // One sector buffer, internal RAM, allocated for the check and freed.
+  uint32_t* buf = static_cast<uint32_t*>(heap_caps_malloc(kFlashSectorBytes, MALLOC_CAP_INTERNAL));
+  if (buf == nullptr) {
+    emit(r, bc::kFlashRw, Outcome::kFail, "out of memory");
+    return;
+  }
+  const size_t words = kFlashSectorBytes / sizeof(uint32_t);
+  const uint32_t region = cfg::kFlashTestSectors * kFlashSectorBytes;
+  const uint32_t offsets[2] = {0, static_cast<uint32_t>(part->size - region)};
+  selftest::MemResult result;
+  esp_err_t err = ESP_OK;
+
+  for (uint32_t base : offsets) {
+    err = esp_partition_erase_range(part, base, region);
+    for (uint32_t s = 0; s < cfg::kFlashTestSectors && err == ESP_OK; ++s) {
+      const size_t first = (base + s * kFlashSectorBytes) / sizeof(uint32_t);
+      selftest::fill(buf, words, selftest::Pattern::kAddressInverted, first);
+      err = esp_partition_write(part, base + s * kFlashSectorBytes, buf, kFlashSectorBytes);
+    }
+    for (uint32_t s = 0; s < cfg::kFlashTestSectors && err == ESP_OK; ++s) {
+      const size_t first = (base + s * kFlashSectorBytes) / sizeof(uint32_t);
+      memset(buf, 0, kFlashSectorBytes);
+      err = esp_partition_read(part, base + s * kFlashSectorBytes, buf, kFlashSectorBytes);
+      if (err == ESP_OK) {
+        selftest::verify(buf, words, selftest::Pattern::kAddressInverted, first, result);
+      }
+    }
+    // Leave the scratch area erased.
+    if (err == ESP_OK) err = esp_partition_erase_range(part, base, region);
+    feedWatchdog();
+    if (err != ESP_OK) break;
+  }
+  heap_caps_free(buf);
+
+  if (err != ESP_OK) {
+    emit(r, bc::kFlashRw, Outcome::kFail, "flash error: %s", esp_err_to_name(err));
+  } else {
+    emit(r, bc::kFlashRw, result.errors == 0 ? Outcome::kPass : Outcome::kFail,
+         "%lu sectors at start and end of '%s': %lu bad words",
+         static_cast<unsigned long>(cfg::kFlashTestSectors), part->label,
+         static_cast<unsigned long>(result.errors));
+  }
+}
+
+void psramSize(Report& r) {
+  if (!esp_psram_is_initialized()) {
+    emit(r, bc::kPsramSize, Outcome::kFail, "PSRAM not detected");
+    return;
+  }
+  const size_t size = esp_psram_get_size();
+  emit(r, bc::kPsramSize, size >= cfg::kExpectedPsramBytes ? Outcome::kPass : Outcome::kFail,
+       "%lu KiB, %lu KiB expected", static_cast<unsigned long>(size >> 10),
+       static_cast<unsigned long>(cfg::kExpectedPsramBytes >> 10));
+}
+
+void psramPattern(Report& r, size_t bytes, bool full) {
+  if (!esp_psram_is_initialized()) {
+    emit(r, bc::kPsramRw, Outcome::kFail, "PSRAM not detected");
+    return;
+  }
+  if (bytes == 0) bytes = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+  bytes &= ~static_cast<size_t>(3);
+  uint32_t* buf =
+      bytes > 0 ? static_cast<uint32_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM)) : nullptr;
+  if (buf == nullptr) {
+    emit(r, bc::kPsramRw, Outcome::kFail, "could not allocate %lu bytes",
+         static_cast<unsigned long>(bytes));
+    return;
+  }
+  const int64_t t0 = esp_timer_get_time();
+  size_t patterns = 0;
+  const selftest::MemResult m = memTest(buf, bytes / sizeof(uint32_t), full, patterns);
+  const unsigned long ms = static_cast<unsigned long>((esp_timer_get_time() - t0) / 1000);
+  heap_caps_free(buf);
+  if (m.errors == 0) {
+    emit(r, bc::kPsramRw, Outcome::kPass, "%lu KiB, %u patterns, 0 bad words (%lu ms)",
+         static_cast<unsigned long>(bytes >> 10), static_cast<unsigned>(patterns), ms);
+  } else {
+    emit(r, bc::kPsramRw, Outcome::kFail,
+         "%lu bad words; first at +0x%lX: wrote 0x%08lX read 0x%08lX",
+         static_cast<unsigned long>(m.errors),
+         static_cast<unsigned long>(m.first_bad_index * sizeof(uint32_t)),
+         static_cast<unsigned long>(m.expected), static_cast<unsigned long>(m.actual));
+  }
+}
+
+void internalRam(Report& r) {
+  const bool heap_ok = heap_caps_check_integrity_all(true);
+  uint32_t* buf = static_cast<uint32_t*>(
+      heap_caps_malloc(cfg::kInternalRamTestBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  if (buf == nullptr) {
+    emit(r, bc::kInternalRam, Outcome::kFail, "could not allocate %lu bytes",
+         static_cast<unsigned long>(cfg::kInternalRamTestBytes));
+    return;
+  }
+  size_t patterns = 0;
+  const selftest::MemResult m =
+      memTest(buf, cfg::kInternalRamTestBytes / sizeof(uint32_t), true, patterns);
+  heap_caps_free(buf);
+  const bool ok = heap_ok && m.errors == 0;
+  emit(r, bc::kInternalRam, ok ? Outcome::kPass : Outcome::kFail,
+       "heap %s, %lu KiB pattern test: %lu bad words, %lu KiB free",
+       heap_ok ? "intact" : "CORRUPT",
+       static_cast<unsigned long>(cfg::kInternalRamTestBytes >> 10),
+       static_cast<unsigned long>(m.errors),
+       static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10));
+}
+
+void efuse(Report& r) {
+  uint8_t mac[6] = {};
+  const esp_err_t mac_err = esp_efuse_mac_get_default(mac);
+  const esp_err_t coding_err = esp_efuse_check_errors();
+  const bool ok = mac_err == ESP_OK && coding_err == ESP_OK;
+  emit(r, bc::kEfuse, simTolerant(ok ? Outcome::kPass : Outcome::kFail),
+       "MAC %02X:%02X:%02X:%02X:%02X:%02X (%s), block 0 %s", mac[0], mac[1], mac[2], mac[3],
+       mac[4], mac[5], mac_err == ESP_OK ? "CRC ok" : esp_err_to_name(mac_err),
+       coding_err == ESP_OK ? "ok" : "CODING ERROR");
+}
+
+void nvsReadWrite(Report& r) {
+  Preferences prefs;
+  if (!prefs.begin(cfg::kNvsNamespace, false)) {
+    emit(r, bc::kNvs, Outcome::kFail, "could not open NVS namespace '%s'", cfg::kNvsNamespace);
+    return;
+  }
+  const uint32_t probe = esp_random();
+  const bool wrote = prefs.putUInt(cfg::kNvsKeyProbe, probe) == sizeof(uint32_t);
+  const bool read_ok = prefs.getUInt(cfg::kNvsKeyProbe, ~probe) == probe;
+  const bool removed = prefs.remove(cfg::kNvsKeyProbe);
+  const size_t free_entries = prefs.freeEntries();
+  prefs.end();
+  const bool ok = wrote && read_ok && removed;
+  emit(r, bc::kNvs, ok ? Outcome::kPass : Outcome::kFail, "write %s, read back %s, %lu free entries",
+       wrote ? "ok" : "FAILED", read_ok ? "ok" : "WRONG", static_cast<unsigned long>(free_entries));
+}
+
+// ---------------------------------------------------------------------------
+// GPIO and ADC (bare board)
+// ---------------------------------------------------------------------------
+void gpio(Report& r) {
+  ItemList bad;
+  // GPIO 19 <-> 20 jumper, driven from each end in turn.
+  const uint8_t ends[2][2] = {{pins::kCanTx, pins::kCanRx}, {pins::kCanRx, pins::kCanTx}};
+  for (const auto& e : ends) {
+    pinMode(e[1], INPUT);
+    pinMode(e[0], OUTPUT);
+    digitalWrite(e[0], LOW);
+    settle();
+    const bool reads_low = digitalRead(e[1]) == LOW;
+    digitalWrite(e[0], HIGH);
+    settle();
+    const bool reads_high = digitalRead(e[1]) == HIGH;
+    pinMode(e[0], INPUT);
+    if (selftest::judgeJumper(reads_low, reads_high) != Outcome::kPass) {
+      bad.add("%u->%u", e[0], e[1]);
+    }
+  }
+  // GPIO 0 (BOOT button to ground): high with a pull-up while nobody presses it.
+  pinMode(pins::kLedData, INPUT_PULLUP);
+  settle();
+  const bool boot_high = digitalRead(pins::kLedData) == HIGH;
+  if (!boot_high) bad.add("%u(low)", pins::kLedData);
+  feedWatchdog();
+
+  if (bad.count() == 0) {
+    emit(r, bc::kGpio, Outcome::kPass, "GPIO19<->20 jumper both ways, GPIO0 high");
+  } else {
+    emit(r, bc::kGpio, Outcome::kFail,
+         "failed [%s] - check the GPIO19-GPIO20 jumper; GPIO0 low = BOOT held or shorted",
+         bad.str());
+  }
+}
+
+void adc(Report& r) {
+  const float pin_mv = averageMv(pins::kBatteryAdc);
+  const float cell_v = pin_mv * cfg::kBatteryDividerRatio / 1000.0f;
+  // No cell is fitted in the car, so any reading below the rail is fine: it
+  // shows the ADC converts. Stuck at the rail means the divider is open.
+  const Outcome o = pin_mv < cfg::kAdcStuckHighPinMv ? Outcome::kPass : Outcome::kFail;
+  emit(r, bc::kAdc, o, "battery pin GPIO%u %.0f mV (cell %.2f V, 0 V with no cell)%s",
+       pins::kBatteryAdc, static_cast<double>(pin_mv), static_cast<double>(cell_v),
+       o == Outcome::kFail ? " - stuck at the rail" : "");
+}
+
+// ---------------------------------------------------------------------------
+// CAN
+// ---------------------------------------------------------------------------
+void canLoopback(Report& r) {
+  char why[64] = {};
+  CanProbe probe;
+  if (!probe.open(true, why, sizeof(why))) {
+    emit(r, bc::kCanLoopback, Outcome::kFail, "%s", why);
+    return;
+  }
+  uint32_t echoed = 0;
+  uint32_t corrupted = 0;
+  for (uint8_t i = 0; i < cfg::kCanCheckFrames; ++i) {
+    const p914::CanFrame sent = loopbackFrame(i);
+    bool acked = false;  // self-test mode needs no ACK: judged by the echo
+    if (!probe.send(sent, acked)) break;
+    p914::CanFrame got;
+    if (!probe.receive(got, cfg::kCanCheckTimeoutMs)) continue;
+    if (sameFrame(sent, got)) {
+      ++echoed;
+    } else {
+      ++corrupted;
+    }
+  }
+  probe.close();
+  const uint32_t errors = g_probe_errors;
+
+  Outcome o = Outcome::kPass;
+  if (echoed < cfg::kCanCheckFrames) {
+    o = Outcome::kFail;
+  } else if (errors > 0) {
+    o = Outcome::kWarn;
+  }
+  emit(r, bc::kCanLoopback, o, "%lu/%lu frames echoed, %lu corrupted, %lu bus errors%s",
+       static_cast<unsigned long>(echoed), static_cast<unsigned long>(cfg::kCanCheckFrames),
+       static_cast<unsigned long>(corrupted), static_cast<unsigned long>(errors),
+       o == Outcome::kFail ? " - check the GPIO19-GPIO20 jumper or the transceiver" : "");
+}
+
+void canBus(Report& r) {
+  char why[64] = {};
+  CanProbe probe;
+  if (!probe.open(false, why, sizeof(why))) {
+    emit(r, bc::kCanBus, Outcome::kFail, "%s", why);
+    return;
+  }
+  // Our own heartbeat ID, state "booting": legal on a live bus.
+  p914::Heartbeat hb;
+  hb.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+  hb.node_state = p914::NodeState::kBooting;
+  p914::CanFrame f;
+  p914::packHeartbeat(cfg::kNodeId, hb, f);
+  bool acked = false;
+  probe.send(f, acked);
+
+  uint8_t heard = 0;
+  const int64_t deadline =
+      esp_timer_get_time() + static_cast<int64_t>(cfg::kCanBusListenMs) * 1000;
+  p914::CanFrame rx;
+  while (esp_timer_get_time() < deadline) {
+    if (!probe.receive(rx, 100)) {
+      feedWatchdog();
+      continue;
+    }
+    uint8_t node = 0;
+    p914::Heartbeat other;
+    if (p914::decodeHeartbeat(rx, node, other) && node != cfg::kNodeId) {
+      heard = static_cast<uint8_t>(heard | (1u << node));
+    }
+  }
+  probe.close();
+
+  ItemList nodes;
+  for (uint8_t n = 1; n <= p914::kNodeMax; ++n) {
+    if (heard & (1u << n)) nodes.add("%c", static_cast<char>('A' + n - 1));
+  }
+  const Outcome o = selftest::judgeCanBus(acked, heard);
+  emit(r, bc::kCanBus, o, "frame %s; heard nodes [%s]%s", acked ? "acknowledged" : "NOT acknowledged",
+       nodes.str(),
+       o == Outcome::kWarn ? " - normal with no other node on the bench"
+       : o == Outcome::kFail ? " - other nodes are there but our TX does not reach them"
+                             : "");
+}
+
+// ---------------------------------------------------------------------------
+// Resets
+// ---------------------------------------------------------------------------
+void resetHistory(Report& r, const BootInfo& boot) {
+  const Outcome o = selftest::judgeResetStreak(boot.reset_streak, cfg::kResetStreakFail);
+#if CONFIG_ESP_BROWNOUT_DET
+  const char* bod = "brownout detector on";
+#else
+  const char* bod = "brownout detector OFF";
+#endif
+  emit(r, bc::kResetHistory, o, "last reset %s, %u abnormal in a row, %lu brownouts ever, %s",
+       resetReasonName(boot.reset_reason), boot.reset_streak,
+       static_cast<unsigned long>(boot.brownouts), bod);
+}
+
+void skip(Report& r, uint16_t check, const char* why) { emit(r, check, Outcome::kSkip, "%s", why); }
+
+void listChecks(uint16_t mask, char* buf, size_t len) {
+  if (len == 0) return;
+  buf[0] = '\0';
+  for (size_t i = 0; i < bc::kCount; ++i) {
+    const uint16_t bit = static_cast<uint16_t>(1u << i);
+    if ((mask & bit) == 0) continue;
+    const size_t used = strlen(buf);
+    snprintf(buf + used, len - used, "%s%s", used > 0 ? " " : "", selftest::checkName(bit));
+  }
+  if (buf[0] == '\0') snprintf(buf, len, "none");
+}
+
+}  // namespace board_checks

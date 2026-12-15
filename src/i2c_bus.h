@@ -8,6 +8,9 @@
 // Node A uses one bus on GPIO 17 (SDA) / 18 (SCL): the ADS1115 for the slow
 // resistive senders (oil temperature, fuel level), and the GPIO expander that
 // holds the latched telemetry supply (power_hold).
+//
+// Node B (dash) uses one bus on GPIO 15 (SDA) / 7 (SCL), fixed by the board:
+// GT911 touch, TCA9554 I/O expander, PCF85063 RTC and QMI8658 IMU.
 #pragma once
 
 #include <Arduino.h>
@@ -32,6 +35,16 @@ class I2cBus {
   // 8-bit register write and read (GPIO expanders). Same failure cases.
   bool writeReg8(uint8_t addr, uint8_t reg, uint8_t value, uint32_t lock_timeout_ms);
   bool readReg8(uint8_t addr, uint8_t reg, uint8_t& value, uint32_t lock_timeout_ms);
+
+  // Raw transfers for devices with 16-bit register addresses (Node B's GT911
+  // touch controller): write `tx`, then (writeRead) read `rx_len` bytes after
+  // a repeated start. Same failure cases as writeReg16.
+  bool write(uint8_t addr, const uint8_t* tx, size_t tx_len, uint32_t lock_timeout_ms);
+  bool writeRead(uint8_t addr, const uint8_t* tx, size_t tx_len, uint8_t* rx, size_t rx_len,
+                 uint32_t lock_timeout_ms);
+
+  // Does a device acknowledge its address? (Bring-up bus scan.)
+  bool probe(uint8_t addr, uint32_t lock_timeout_ms);
 
   bool ready() const { return ready_; }
   const char* name() const { return name_; }
