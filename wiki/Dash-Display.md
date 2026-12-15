@@ -10,8 +10,8 @@ Five screens, so everything you need while driving is close at hand. Swipe left 
 |---|---|---|
 | 1 | Home | Big RPM gauge, MPH, fuel level and battery (with whether it's charging). Tap to swap RPM and MPH. |
 | 2 | Critical | Oil pressure, oil temperature, fuel pressure, cylinder head temperature (the hotter head) and exhaust temperature |
-| 3 | Engine tuning | Air/fuel ratio, manifold pressure, throttle position |
-| 4 | Peaks | Highest RPM and temperatures, lowest oil pressure. Hold 2 s to reset. |
+| 3 | Engine tuning | Air/fuel ratio, manifold pressure, throttle position, and a knock bar for each side of the engine |
+| 4 | Peaks | Highest RPM and temperatures, lowest oil pressure, and the loudest knock and knock count for each side. Hold 2 s to reset. |
 | 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
 
 The Critical screen is the busiest: five values on a small round screen. Oil pressure and oil temperature get the bigger numbers, the other three are smaller. If those turn out too small to read at a glance on the real screen, fuel pressure can move to the Engine tuning screen. Its alert still pops up on any screen either way.
@@ -31,6 +31,7 @@ The LEDs start filling from both ends at 4800 RPM (green, then yellow, then red)
 - **Critical** (low oil pressure, very hot heads or oil, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps, but the red ring stays until the problem is gone.
 - **Warning** (things like low fuel, not charging, a lean mixture, a sensor fault or a node going quiet): an amber banner across the top.
 - A broken or missing sensor shows grey dashes, never a believable but wrong number, and never sets off a false alarm.
+- **Knock** (from the knock node): an amber **KNOCK** banner naming the side, for example "KNOCK CYL 1-2", or a red-ring **HEAVY KNOCK** alert when it keeps knocking. The dash only shows it; nothing changes the ignition timing. See [[Knock Sensing|Knock-Sensing]].
 - If the engine node goes quiet, the banner says so and stays up. The car's analog gauges remain the backup for everything critical.
 
 ## Security indicator
@@ -48,10 +49,14 @@ A small shield at the top of every screen tells you at a glance whether the immo
 
 It only shows status. The dash can't arm, disarm or trigger the immobilizer, and it never stops the engine. The security node (Node C) isn't built yet, so for now the shield stays hidden.
 
+## Knock bars
+
+On the Engine tuning screen each side of the engine gets a segmented bar, in the same style as the manifold pressure and throttle bars. The bar shows how loud that side is compared with its normal noise. The knock threshold sits in the middle; the bar goes green, then amber, then red, and a small marker holds the loudest reading for a second so a short knock doesn't vanish before you see it. When the knock node isn't listening (engine stopped, or below 1500 RPM) the bar shows grey dashes; that's normal, not a fault.
+
 ## Speed (MPH)
 
 Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built, MPH shows dashes.
 
 ## When it gets built
 
-The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield and the unit conversions. They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way. The screen drawing itself can't run in Wokwi, so it waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.
+The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars and the unit conversions. They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way. The screen drawing itself can't run in Wokwi, so it waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.
