@@ -2,14 +2,15 @@
 
 ## The big picture
 
-Four ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
+Five ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
 
 | Node | Where | Board | Job |
 |---|---|---|---|
 | **A** | Engine bay | ESP32-S3 (16 MB flash, 8 MB PSRAM) | Reads the engine sensors, spots faults, and records everything on the bus to an SD card like a black box |
 | **B** | Dash | Waveshare round 2.8" touch display | Shows the gauges, drives the shift light, raises alarms |
 | **C** | Hidden away | LILYGO T-SIM7000G | GPS, clock sync, cellular upload and the immobilizer |
-| **D** | Chassis (later) | ESP32-S3 | Suspension travel and knock sensing |
+| **D** | Chassis (much later) | ESP32-S3 | Suspension travel |
+| **E** | Engine | ESP32-S3, same board as Node A | Listens for knock with two sensors and a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]). Only reports, never changes the timing |
 
 All nodes use one shared library for the message layouts, so a message is defined once and every node reads it the same way.
 
@@ -47,6 +48,7 @@ These were agreed on 14 Dec 2026:
 6. **Slow extra inputs** (fuel level, oil temperature) go through an ADS1115 converter on I2C (built in M5).
 7. **RPM is on GPIO 21** so all the analog-capable pins stay free for analog sensors.
 8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN and the boot pin for the shift light. Agreed 14 Dec 2026; the board's schematic gets checked before building. See [[Dash Display|Dash-Display]].
+9. **Knock sensing gets its own node (Node E)**, because Node A has no spare pins left. It is near-term work; suspension (Node D) comes much later.
 
 ## Wiring notes, in short
 

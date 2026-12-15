@@ -1,0 +1,39 @@
+{
+  "name": "TPIC8101 knock interface (P914 model)",
+  "author": "P914 telemetry project",
+  "pins": ["GND", "VDD", "SCLK", "SI", "SO", "CS", "INT"],
+  "controls": [
+    {
+      "id": "noise",
+      "label": "Engine noise, both sensors (% of full scale)",
+      "type": "range",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "id": "knock1",
+      "label": "Knock on bank 1, cyl 1-2 (% added)",
+      "type": "range",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "id": "knock2",
+      "label": "Knock on bank 2, cyl 3-4 (% added)",
+      "type": "range",
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "id": "fault",
+      "label": "Fault: 0 none, 1 chip not answering, 2 sensor 1 off, 3 sensor 2 off",
+      "type": "range",
+      "min": 0,
+      "max": 3,
+      "step": 1
+    }
+  ]
+}

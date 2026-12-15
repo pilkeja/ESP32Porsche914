@@ -46,9 +46,14 @@ constexpr uint32_t kCanBusOffBackoffMaxMs = 5000;
 constexpr uint32_t kCanBusOffMaxRetries = 10;
 constexpr uint32_t kCanBusOffStableMs = 10000;
 
-// This node's identity on the bus (p914::kNodeEngine = Node A). All CAN IDs
-// come from lib/p914_can.
+// This node's identity on the bus. All CAN IDs come from lib/p914_can.
+// Node A by default; the [env:knock] builds set P914_NODE_KNOCK for Node E,
+// which shares this file, the CAN driver and the board self-test.
+#if defined(P914_NODE_KNOCK)
+constexpr uint8_t kNodeId = p914::kNodeKnock;
+#else
 constexpr uint8_t kNodeId = p914::kNodeEngine;
+#endif
 
 // ---------------------------------------------------------------------------
 // Task periods (ms)
@@ -211,7 +216,8 @@ constexpr uint32_t kBringUpTaskPrio = 1;
 
 // Set by the [env:bringup_wokwi] build: skip checks Wokwi cannot model, and
 // never record a pass (a simulator pass says nothing about a real board).
-#if defined(P914_BRINGUP_WOKWI)
+// [env:knock_wokwi] sets P914_KNOCK_WOKWI for the same reason.
+#if defined(P914_BRINGUP_WOKWI) || defined(P914_KNOCK_WOKWI)
 constexpr bool kSimulator = true;
 #else
 constexpr bool kSimulator = false;
@@ -320,7 +326,9 @@ static_assert(kThermoIntervalMs * 3 < kSignalMaxAgeSlowMs,
 // rail. The ADS1115 reads the sender voltage (AIN0 oil temperature, AIN1
 // fuel level) and the rail itself (AIN2), so the resistance does not depend
 // on the exact rail voltage. Dedicated senders only: a sender that also
-// drives a dash gauge would be pulled off its reading by our pull-up.
+// drives a dash gauge would be pulled off its reading by our pull-up. A
+// 2-wire NTC returns its second wire to Node A's ground, not the engine, so
+// no ground offset adds to its reading.
 constexpr uint8_t kAds1115Address = 0x48;  // ADDR pin to GND
 constexpr uint8_t kAdsInputOilTemp = 0;
 constexpr uint8_t kAdsInputFuelLevel = 1;
@@ -340,8 +348,11 @@ constexpr uint32_t kSlowAdcIntervalMs = 50;
 constexpr uint32_t kSlowAdcInputs = 3;
 
 // Pull-up resistor fitted on the board for each sender (1 % metal film).
-// 1 k keeps the sender current under 3.3 mA (no self-heating to speak of)
-// and gives 30-2200 mV across the senders' ranges.
+// 1 k keeps the sender current under 3.3 mA (no self-heating to speak of).
+// Across every preset below the sender voltage stays between 0 and about
+// 3.27 V, inside the ADS1115's +-4.096 V range at 0.125 mV per count: the
+// smallest span is the GM 0-90 ohm fuel sender, 0-272 mV = 2200 counts
+// from empty to full, about 0.05 % per count.
 constexpr float kSenderPullUpOhms = 1000.0f;
 
 // The pull-up rail as the ADS1115 sees it. Outside this range the senders
@@ -349,36 +360,107 @@ constexpr float kSenderPullUpOhms = 1000.0f;
 constexpr float kSenderRefMinMv = 3000.0f;
 constexpr float kSenderRefMaxMv = 3600.0f;
 
-// Oil temperature: VDO 150 C NTC sender (single-wire, body to ground).
-// Typical VDO curve from 40 C up; the 0 C and 20 C points follow the same
-// NTC curve and are approximate. Check the sender with an ohmmeter in water
-// at a known temperature and trim with `cal`, or replace the table for a
-// different sender. Interpolated in log(ohms).
-constexpr resistive::Point kOilTempTable[] = {
+// Sender presets. Pick one per channel with the console (`sender oiltemp
+// bosch`, `sender fuellevel 240-33`); the choice is saved in NVS. Tables are
+// typical data-sheet values: check the real sender with an ohmmeter (oil
+// sender in water at a known temperature, fuel sender at empty and full),
+// then trim with `cal` or pick `beta` with the thermistor's own R25 and B.
+//
+// {table, points, log interp, pull-up, open above ohms, short below ohms
+//  (0 = off), valid min, valid max, clamp min, clamp max, EMA alpha, bad
+//  reads in a row before a fault}. Three bad reads = 0.45 s, well inside the
+//  2.5 s max age.
+
+// --- Oil temperature (NTC: resistance falls as it heats; log interpolation).
+// Plausible -30 to 160 C. Open = colder than -40 C; short = hotter than any
+// oil. With the 1 k pull-up every preset gives 20 mV or more of margin
+// between its open limit and the rail (160 ADS1115 counts or more).
+
+// Bosch 0 280 130 026 style 2-wire NTC (the common aftermarket ECU sensor):
+// about 2.5 k at 20 C, 186 ohm at 100 C. The 150 C point follows the curve.
+constexpr resistive::Point kOilBoschTable[] = {
+    {57.7f, 150.0f},  {89.3f, 130.0f},  {113.0f, 120.0f}, {186.0f, 100.0f},
+    {323.0f, 80.0f},  {596.0f, 60.0f},  {1175.0f, 40.0f}, {2500.0f, 20.0f},
+    {5896.0f, 0.0f},  {15462.0f, -20.0f}, {45313.0f, -40.0f},
+};
+constexpr resistive::ChannelConfig kOilBoschSender = {
+    kOilBoschTable, sizeof(kOilBoschTable) / sizeof(kOilBoschTable[0]), true, kSenderPullUpOhms,
+    100000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+
+// GM-style 2-wire NTC (GM coolant / air temperature sensor curve): about
+// 3.5 k at 20 C, 177 ohm at 100 C. The 120 C and 150 C points follow the curve.
+constexpr resistive::Point kOilGmTable[] = {
+    {50.0f, 150.0f},   {100.0f, 120.0f},  {177.0f, 100.0f},  {332.0f, 80.0f},
+    {667.0f, 60.0f},   {1459.0f, 40.0f},  {3520.0f, 20.0f},  {9420.0f, 0.0f},
+    {28680.0f, -20.0f}, {100700.0f, -40.0f},
+};
+constexpr resistive::ChannelConfig kOilGmSender = {
+    kOilGmTable, sizeof(kOilGmTable) / sizeof(kOilGmTable[0]), true, kSenderPullUpOhms,
+    150000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+
+// VDO 150 C single-wire sender (body to ground): 291.5 ohm at 40 C, 38.5 ohm
+// at 100 C. The 0 C and 20 C points follow the curve.
+constexpr resistive::Point kOilVdoTable[] = {
     {11.4f, 150.0f}, {22.4f, 120.0f}, {38.5f, 100.0f}, {70.1f, 80.0f},
     {134.0f, 60.0f}, {291.5f, 40.0f}, {700.0f, 20.0f}, {1900.0f, 0.0f},
 };
-
-// Fuel level: VDO-style float sender, 10 ohms empty, 180 ohms full (linear).
-// For an original or other sender, measure empty and full and change these
-// two points (more points for an oddly shaped tank).
-constexpr resistive::Point kFuelLevelTable[] = {
-    {10.0f, 0.0f}, {180.0f, 100.0f},
-};
-
-// {table, points, log interp, pull-up, open above ohms, short below ohms,
-//  valid min, valid max, clamp min, clamp max, EMA alpha, bad reads in a row
-//  before a fault}. Three bad reads = 0.45 s, well inside the 2.5 s max age.
-// Oil: over 20 k is colder than -30 C, so a broken wire; under 3 ohms is
-// hotter than any oil, so a short to ground.
-constexpr resistive::ChannelConfig kOilTempSender = {
-    kOilTempTable, sizeof(kOilTempTable) / sizeof(kOilTempTable[0]), true, kSenderPullUpOhms,
+constexpr resistive::ChannelConfig kOilVdoSender = {
+    kOilVdoTable, sizeof(kOilVdoTable) / sizeof(kOilVdoTable[0]), true, kSenderPullUpOhms,
     20000.0f, 3.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
-// Fuel: the float sloshes, so a slow filter (time constant about 5 s).
-// Over 400 ohms or under 3 ohms is outside any 10-180 ohm sender.
-constexpr resistive::ChannelConfig kFuelLevelSender = {
-    kFuelLevelTable, sizeof(kFuelLevelTable) / sizeof(kFuelLevelTable[0]), false,
-    kSenderPullUpOhms, 400.0f, 3.0f, -10.0f, 110.0f, 0.0f, 100.0f, 0.03f, 3};
+
+// Any other NTC by its data-sheet R25 and B (beta model, `sender oiltemp beta
+// <R25> <B>`): limits and filter from here; table and open/short limits are
+// worked out from R25 and B (resistive::betaConfig).
+constexpr resistive::ChannelConfig kOilBetaBase = {
+    nullptr, 0, true, kSenderPullUpOhms, 0.0f, 0.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+constexpr float kOilBetaDefaultR25 = 2000.0f;
+constexpr float kOilBetaDefaultB = 3500.0f;
+
+constexpr resistive::Preset kOilTempPresets[] = {
+    {"bosch", "2-wire NTC, Bosch style: 2.5k at 20 C, 186 ohm at 100 C", &kOilBoschSender},
+    {"gm", "2-wire NTC, GM style: 3.5k at 20 C, 177 ohm at 100 C", &kOilGmSender},
+    {"vdo150", "VDO 150 C single-wire sender: 291 ohm at 40 C, 38.5 ohm at 100 C", &kOilVdoSender},
+    {"beta", "any NTC by its R25 and B: sender oiltemp beta <R25> <B>", nullptr},
+};
+// James fits a 2-wire NTC (2026-12-14); Bosch style is the common one.
+constexpr uint8_t kOilTempDefaultPreset = 0;
+
+// --- Fuel level (float on a resistor; linear; 0 % empty, 100 % full).
+// The float sloshes, so a slow filter (time constant about 5 s).
+
+// Aftermarket standard: 240 ohm empty, 33 ohm full.
+constexpr resistive::Point kFuel240Table[] = {{33.0f, 100.0f}, {240.0f, 0.0f}};
+constexpr resistive::ChannelConfig kFuel240Sender = {
+    kFuel240Table, 2, false, kSenderPullUpOhms, 400.0f, 10.0f, -10.0f, 110.0f, 0.0f, 100.0f,
+    0.03f, 3};
+
+// GM standard: 0 ohm empty, 90 ohm full. Empty is a dead short, so a wire
+// shorted to ground cannot be told apart from an empty tank: short
+// detection is off and a short reads empty.
+constexpr resistive::Point kFuel090Table[] = {{0.0f, 0.0f}, {90.0f, 100.0f}};
+constexpr resistive::ChannelConfig kFuel090Sender = {
+    kFuel090Table, 2, false, kSenderPullUpOhms, 200.0f, 0.0f, -10.0f, 110.0f, 0.0f, 100.0f,
+    0.03f, 3};
+
+// VDO / European: 10 ohm empty, 180 ohm full.
+constexpr resistive::Point kFuel10180Table[] = {{10.0f, 0.0f}, {180.0f, 100.0f}};
+constexpr resistive::ChannelConfig kFuel10180Sender = {
+    kFuel10180Table, 2, false, kSenderPullUpOhms, 400.0f, 3.0f, -10.0f, 110.0f, 0.0f, 100.0f,
+    0.03f, 3};
+
+constexpr resistive::Preset kFuelLevelPresets[] = {
+    {"240-33", "aftermarket standard: 240 ohm empty, 33 ohm full", &kFuel240Sender},
+    {"0-90", "GM standard: 0 ohm empty, 90 ohm full (a short reads empty)", &kFuel090Sender},
+    {"10-180", "VDO / European: 10 ohm empty, 180 ohm full", &kFuel10180Sender},
+};
+// James: 240-33 or 0-90, not decided yet (2026-12-14). 240-33 keeps short
+// detection, so it is the default until he picks.
+constexpr uint8_t kFuelLevelDefaultPreset = 0;
+
+static_assert(kOilTempDefaultPreset < sizeof(kOilTempPresets) / sizeof(kOilTempPresets[0]),
+              "Oil temperature default preset out of range");
+static_assert(kFuelLevelDefaultPreset < sizeof(kFuelLevelPresets) / sizeof(kFuelLevelPresets[0]),
+              "Fuel level default preset out of range");
 
 static_assert(kAdsInputOilTemp != kAdsInputFuelLevel && kAdsInputOilTemp != kAdsInputReference &&
                   kAdsInputFuelLevel != kAdsInputReference,
@@ -399,9 +481,10 @@ static_assert(kSlowAdcIntervalMs >= kSensorTaskPeriodMs, "Polls faster than the 
 // fitted (console `install` now, the dash Sensors screen later).
 constexpr uint16_t kDefaultInstalledMask = p914::sensor_channel::mask(p914::sensor_channel::kRpm);
 // Bump when the settings blob layout changes: older blobs are then ignored
-// and the defaults load (src/settings.cpp migrates versions 1 and 2).
-// 2: thermocouple calibration added; 3: oil temperature and fuel level calibration.
-constexpr uint8_t kSettingsVersion = 3;
+// and the defaults load (src/settings.cpp migrates versions 1 to 3).
+// 2: thermocouple calibration added; 3: oil temperature and fuel level calibration;
+// 4: oil temperature and fuel level sender presets (and the oil NTC R25/B).
+constexpr uint8_t kSettingsVersion = 4;
 
 // ---------------------------------------------------------------------------
 // Serial console commands (src/console.*)
@@ -456,5 +539,58 @@ static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTa
 // Sensor registry
 // ---------------------------------------------------------------------------
 constexpr uint32_t kMaxSensors = 16;
+
+// ---------------------------------------------------------------------------
+// Node E: knock monitor (src/node_e/, logic in lib/p914_knock). Defaults
+// below; the console changes them and saves them in NVS (key kNvsKeyKnock).
+// See docs/architecture.md "Node E: knock monitor".
+// ---------------------------------------------------------------------------
+// Engine: 103 mm bore Type 4, four cylinders, so 180 crank degrees and one
+// ignition pulse between sparks, two sparks per revolution.
+constexpr float kKnockBoreMm = 103.0f;
+constexpr float kKnockDegBetweenSparks = 180.0f;
+constexpr float kKnockSparksPerRev = kRpmPulsesPerRev;
+
+// Starting settings (James approved 2026-12-14).
+constexpr float kKnockDefaultBandHz = 5480.0f;  // TPIC8101 setting nearest 5.4 kHz (103 mm bore)
+constexpr float kKnockDefaultGain = 1.0f;
+constexpr float kKnockDefaultWindowStartDeg = 20.0f;  // crank degrees after the spark
+constexpr float kKnockDefaultWindowEndDeg = 80.0f;
+constexpr float kKnockDefaultThreshold = 2.0f;  // x the learned background
+constexpr float kKnockDefaultMinRpm = 1500.0f;
+constexpr float kKnockDefaultMaxRpm = 7000.0f;
+constexpr uint8_t kKnockSettingsVersion = 1;
+
+// TPIC8101 clock: the ESP32 drives the chip's XIN with an 8 MHz square wave
+// from LEDC, so the chip needs no crystal. Off in the Wokwi build: the model
+// does not need it and an 8 MHz pin would slow the simulator down.
+constexpr uint32_t kKnockChipClockHz = 8000000;
+constexpr bool kKnockClockFromEsp32 = !kSimulator;
+constexpr uint32_t kKnockSpiHz = 1000000;  // SPI mode 1, one byte per chip select
+
+// Listening window on the INT/HOLD pin, made by the RMT peripheral so its
+// timing does not depend on the task. One tick = 1 us; one RMT symbol holds
+// at most 32767 ticks, which covers a full window down to 1000 rpm.
+constexpr uint32_t kKnockRmtTickHz = 1000000;
+constexpr uint32_t kKnockRmtMaxTicks = 32767;
+constexpr uint32_t kKnockMinLeadUs = 100;  // skip a window that would open sooner than this
+static_assert(60.0e6f / (1000.0f * kKnockSparksPerRev) * (kKnockDegBetweenSparks - 10.0f) /
+                      kKnockDegBetweenSparks <
+                  static_cast<float>(kKnockRmtMaxTicks),
+              "A window at the lowest allowed rpm must fit one RMT symbol");
+static_assert(kKnockDefaultWindowEndDeg < kKnockDegBetweenSparks - 10.0f,
+              "The window must close well before the next spark");
+
+constexpr uint32_t kKnockChipRetryMs = 2000;   // re-init a chip that stopped answering
+constexpr uint32_t kKnockAliveCheckMs = 1000;  // ask the chip for its advanced-mode echo
+constexpr uint32_t kKnockTaskWaitMs = 20;      // knock task wakes at least this often
+constexpr uint32_t kKnockFramePeriodMs = 50;   // 0x110, 20 Hz
+constexpr uint32_t kKnockDetailPeriodMs = 500; // 0x111, 2 Hz
+constexpr uint32_t kKnockStatusPrintMs = 5000; // console summary
+constexpr uint32_t kKnockTaskStack = 4096;
+constexpr uint32_t kKnockTaskPrio = 6;         // above CAN: the window timing matters most
+constexpr uint32_t kKnockFrameTaskStack = 4096;
+constexpr uint32_t kKnockFrameTaskPrio = 3;
+constexpr const char* kNvsKeyKnock = "knock";  // blob: knock settings (Node E only)
 
 }  // namespace cfg

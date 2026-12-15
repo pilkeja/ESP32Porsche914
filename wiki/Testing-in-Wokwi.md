@@ -90,8 +90,9 @@ Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below
 1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on` and `install fuellevel on`.
 2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, or type `sensors`.
 3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)** and **Fault**.
-4. Oil: 38.5 ohms reads 100 C, 291.5 ohms reads 40 C, 11.4 ohms reads 150 C. Fuel: 10 ohms is empty (0 %), 180 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
+4. Oil (default `bosch` sender): 186 ohms reads 100 C, 1175 ohms reads 40 C. Fuel (default `240-33` sender): 240 ohms is empty (0 %), 33 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
 5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
+6. Try another sender type: type `sender` to list them, then `sender fuellevel 0-90`. Now 0 ohms is empty, 45 half and 90 full. Back with `sender fuellevel 240-33`.
 
 ## 10. Try the SD card logger
 
@@ -144,6 +145,46 @@ That means Node C found the GPS at its factory speed (9600), switched it to 1152
 `ck_err` should stay at 0.
 
 **The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
+
+When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+## 12. Try the knock node (Node E)
+
+Node E is a separate firmware with its own simulator setup.
+
+1. **Build it:** in the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:knock_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
+2. **Pick its simulator setup:** press **F1** > **Wokwi: Select Config File** > `wokwi/knock/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
+
+You should see:
+
+```
+=== P914 Node E - knock monitor ===
+Protocol version 5, node 5, bench mode
+Board check: PASS ...
+CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
+Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)
+```
+
+Then every 5 seconds a line like:
+
+```
+[KNOCK] level=none rpm=3000 monitoring | bank1 ok bg=205 ev=0 | bank2 ok bg=205 ev=0 | chip=ok windows=... missed=0 | frames sent=... dropped=0
+```
+
+The clock generator makes 100 sparks a second (3000 RPM). The small chip to the left is the pretend knock chip. Click it while the simulation runs for its sliders: **Engine noise**, **Knock on bank 1**, **Knock on bank 2** and **Fault**.
+
+| Try this | You should see |
+|---|---|
+| Just start it | Both banks `ok` with `bg` about 205 (they learn the normal noise level in well under a second) |
+| Knock on bank 1 to 30 | `level=KNOCK`, then after about 2 s `level=HEAVY`; bank 1 `ev=` climbs, bank 2 stays 0 |
+| Knock on bank 1 back to 0 | `level=none` again within about 2 s |
+| Fault 2 (sensor 1 off) | Within about 2 s bank 1 shows `fault`; type `knock` and it says `NO SIGNAL` |
+| Fault 1 (chip not answering) | Within a second or two `chip=NO ANSWER`, both banks `fault`. Back to 0 and it recovers within 2 s |
+| Clock generator to 20 Hz (600 RPM) | `idle`, both banks `stale`: below the 1500 RPM range |
+| Type `knock` | Both banks, the learned noise and all settings |
+| Type `threshold 3` | `Saved.`; the same knock slider now needs to go higher to count |
+
+**What Wokwi can't show:** real engine vibration, the chip's filter and gain, the 8 MHz chip clock (switched off in the simulator build) and how well a sensor hears through the case. Those get tuned on the real engine, after the board self-test.
 
 When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
 

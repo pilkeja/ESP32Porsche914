@@ -18,7 +18,9 @@ namespace p914 {
 // ---------------------------------------------------------------------------
 // 2: 0x1F0 board check record (index 0xFE)
 // 3: 0x1F0 sensor setup record (index 0xFD): installed, fault and stale channels
-constexpr uint8_t kProtocolVersion = 4;
+// 4: 0x1F0 thermocouple records (index 6-8)
+// 5: knock node (Node E): 0x110 knock, 0x111 knock detail, heartbeat 0x705
+constexpr uint8_t kProtocolVersion = 5;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -27,7 +29,8 @@ constexpr uint8_t kNodeEngine = 1;   // A: engine bay
 constexpr uint8_t kNodeDash = 2;     // B: dash
 constexpr uint8_t kNodeGps = 3;      // C: cellular / GPS
 constexpr uint8_t kNodeChassis = 4;  // D: chassis (future)
-constexpr uint8_t kNodeMax = kNodeChassis;
+constexpr uint8_t kNodeKnock = 5;    // E: knock monitor
+constexpr uint8_t kNodeMax = kNodeKnock;
 
 // ---------------------------------------------------------------------------
 // CAN identifiers (11-bit). Lower ID = higher priority.
@@ -38,6 +41,8 @@ constexpr uint16_t kIdRpmDetail = 0x101;    // A, 10 Hz
 constexpr uint16_t kIdFluids = 0x102;       // A, 20 Hz: oil, fuel, afr
 constexpr uint16_t kIdTemps = 0x103;        // A, 5 Hz: cht1, cht2, egt1
 constexpr uint16_t kIdSlow = 0x104;         // A, 2 Hz: batt, fuel level, oil temp
+constexpr uint16_t kIdKnock = 0x110;        // E, 20 Hz: knock per bank
+constexpr uint16_t kIdKnockDetail = 0x111;  // E, 2 Hz: background levels, diagnostics
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
 constexpr uint16_t kIdGpsPos = 0x300;       // C, 10 Hz: lat, lon
 constexpr uint16_t kIdGpsStatus = 0x301;    // C, 5 Hz: speed, heading, fix, immobilizer
@@ -56,11 +61,12 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 // Every ID in use, including the per-node ranges, for the uniqueness check.
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
-    kIdTemps,            kIdSlow,             kIdNodeADiag,        kIdGpsPos,
-    kIdGpsStatus,        cmdId(kNodeDash),
-    cmdId(kNodeGps),     cmdId(kNodeChassis), replyId(kNodeEngine), replyId(kNodeDash),
-    replyId(kNodeGps),   replyId(kNodeChassis), heartbeatId(kNodeEngine),
-    heartbeatId(kNodeDash), heartbeatId(kNodeGps), heartbeatId(kNodeChassis),
+    kIdTemps,            kIdSlow,             kIdKnock,            kIdKnockDetail,
+    kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        cmdId(kNodeDash),
+    cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
+    replyId(kNodeDash),  replyId(kNodeGps),   replyId(kNodeChassis), replyId(kNodeKnock),
+    heartbeatId(kNodeEngine), heartbeatId(kNodeDash), heartbeatId(kNodeGps),
+    heartbeatId(kNodeChassis), heartbeatId(kNodeKnock),
 };
 
 constexpr bool allIdsStandard() {
@@ -250,6 +256,64 @@ struct Slow {
   SignalState batt_state = SignalState::kNotFitted;
   SignalState fuel_state = SignalState::kNotFitted;
   SignalState oil_temp_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x110 knock (Node E), 20 Hz
+// [u8 ratio1_x10][u8 ratio2_x10][u8 events1][u8 events2][u8 level]
+// [u8 threshold_x10][u8 status: bank1, bank2][u8 seq]
+// ratioN_x10: loudest knock reading of bank N in the last 50 ms, as a ratio
+// to that bank's learned background noise, x10 (20 = 2.0x). Saturates at 254;
+// 0xFF = no reading (bank not ready, not fitted or faulty).
+// eventsN: knock events on bank N since boot, wrapping u8 (receivers take the
+// difference between frames).
+// level: KnockLevel (0 none, 1 knock in the last second, 2 heavy), 0xFF n/a.
+// threshold_x10: the ratio at which a reading counts as knock (20 = 2.0x), so
+// a receiver can scale a bar without knowing Node E's settings.
+// Banks: 1 = cylinders 1 and 2, 2 = cylinders 3 and 4 (one sensor each).
+// ---------------------------------------------------------------------------
+enum class KnockLevel : uint8_t {
+  kNone = 0,
+  kKnock = 1,  // at least one knock event in the last second
+  kHeavy = 2,  // repeated knock: the rate stayed high for a while
+  kUnknown = 0xFF,
+};
+
+struct Knock {
+  uint8_t ratio1_x10 = kNaU8;
+  uint8_t ratio2_x10 = kNaU8;
+  uint8_t events1 = 0;
+  uint8_t events2 = 0;
+  KnockLevel level = KnockLevel::kUnknown;
+  uint8_t threshold_x10 = kNaU8;
+  SignalState bank1_state = SignalState::kNotFitted;
+  SignalState bank2_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x111 knock detail (Node E), 2 Hz
+// [u16 background1][u16 background2][u16 rpm][u8 diag_bits][u8 seq]
+// backgroundN: bank N's learned background noise, raw TPIC8101 integrator
+// counts (0-1023), 0xFFFF = not available. rpm: the engine speed Node E
+// measures from its own ignition input, 0xFFFF = not available.
+// ---------------------------------------------------------------------------
+namespace knock_diag {
+constexpr uint8_t kChipNoAnswer = 1u << 0;    // TPIC8101 does not answer on SPI
+constexpr uint8_t kBank1NoSignal = 1u << 1;   // sensor 1 silent: open wire or sensor
+constexpr uint8_t kBank2NoSignal = 1u << 2;   // sensor 2 silent
+constexpr uint8_t kWindowMissed = 1u << 3;    // a listening window was skipped (late)
+constexpr uint8_t kOutsideRpm = 1u << 4;      // rpm outside the monitoring range
+constexpr uint8_t kLearning = 1u << 5;        // still learning the background noise
+constexpr uint8_t kClockFault = 1u << 6;      // chip clock or window output not running
+}  // namespace knock_diag
+
+struct KnockDetail {
+  uint16_t background1 = kNaU16;
+  uint16_t background2 = kNaU16;
+  uint16_t rpm = kNaU16;
+  uint8_t diag_bits = 0;
   uint8_t seq = 0;
 };
 
@@ -468,8 +532,8 @@ struct ThermoDiag {
 // 0x700 + node heartbeat, 1 Hz (no sequence byte)
 // [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node_specific]
 // reset_reason is the sender's own reset cause code (ESP-IDF esp_reset_reason_t
-// for ESP32 nodes), 0xFF if unknown. Node A puts the low byte of its boot
-// counter in node_specific.
+// for ESP32 nodes), 0xFF if unknown. Node A and Node E put the low byte of
+// their boot counter in node_specific.
 // ---------------------------------------------------------------------------
 enum class NodeState : uint8_t {
   kBooting = 0,
@@ -510,6 +574,12 @@ bool decodeTimeSync(const CanFrame& in, TimeSync& out);
 
 void packGpsPos(const GpsPos& in, CanFrame& out);
 bool decodeGpsPos(const CanFrame& in, GpsPos& out);
+
+void packKnock(const Knock& in, CanFrame& out);
+bool decodeKnock(const CanFrame& in, Knock& out);
+
+void packKnockDetail(const KnockDetail& in, CanFrame& out);
+bool decodeKnockDetail(const CanFrame& in, KnockDetail& out);
 
 void packGpsStatus(const GpsStatus& in, CanFrame& out);
 bool decodeGpsStatus(const CanFrame& in, GpsStatus& out);

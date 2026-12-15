@@ -224,5 +224,26 @@ static_assert(noneIn(kSdPins, sizeof(kSdPins), kI2cPins, sizeof(kI2cPins)),
               "SD pin clashes with the I2C bus");
 static_assert(allIn(kSdPins, sizeof(kSdPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every SD pin must be in kBringUpGpioPins");
+// ---------------------------------------------------------------------------
+// Node E: knock monitor. Same board (DevKitC-1 N16R8) and the same CAN pins;
+// every pin below is one Node A also plans to use, so the bring-up firmware
+// tests a Node E board unchanged. See docs/architecture.md "Node E".
+//   TPIC8101 (5 V) through a 74HCT245 for SCK, SI, CS, INT/HOLD and XIN;
+//   its SO through a 10k/20k divider to MISO.
+// ---------------------------------------------------------------------------
+namespace knock_node {
+constexpr uint8_t kIgnitionIn = 21;  // spark pulse, same opto circuit as Node A's RPM input
+constexpr uint8_t kSpiMosi = 11;     // TPIC8101 SI
+constexpr uint8_t kSpiSck = 12;      // TPIC8101 SCLK
+constexpr uint8_t kSpiMiso = 13;     // TPIC8101 SO
+constexpr uint8_t kCs = 14;          // TPIC8101 CS
+constexpr uint8_t kIntHold = 15;     // TPIC8101 INT/HOLD: high = listening window
+constexpr uint8_t kChipClock = 16;   // TPIC8101 XIN, 8 MHz from LEDC
+
+constexpr uint8_t kAll[] = {kIgnitionIn, kSpiMosi, kSpiSck, kSpiMiso, kCs, kIntHold, kChipClock};
+static_assert(listIsUsable(kAll, sizeof(kAll)), "Node E pins: reserved, LED, CAN or duplicate pin");
+static_assert(allIn(kAll, sizeof(kAll), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every Node E pin must be tested by the bring-up firmware");
+}  // namespace knock_node
 
 }  // namespace pins

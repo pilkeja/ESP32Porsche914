@@ -17,8 +17,8 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
-| Suspension travel (x4) | D | Linear sensors | 0x200 | M9 | Future |
-| Knock | D | TPIC8101 | TBD | M9 | Future |
+| Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built (knock PR), test in Wokwi |
+| Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
 
 ## How RPM works
 
@@ -66,11 +66,22 @@ Use **ungrounded** probes: a probe whose tip touches the metal body can't tell a
 
 ## How oil temperature and fuel level work
 
-These two use the classic kind of sender that old gauges use: a part whose **resistance** changes. The oil temperature sender's resistance drops as the oil heats up (about 290 ohms at 40 C, under 40 ohms at 100 C), and the fuel sender is a float on an arm that slides along a resistor (10 ohms empty, 180 ohms full on a VDO-style sender).
+These two use the classic kind of sender that old gauges use: a part whose **resistance** changes. The oil temperature sender's resistance drops as the oil heats up (a typical 2-wire one is about 2500 ohms at 20 C and under 200 ohms at 100 C), and the fuel sender is a float on an arm that slides along a resistor (for example 240 ohms empty and 33 ohms full).
 
 Node A can't measure resistance directly, so each sender gets a small fixed resistor feeding it from the 3.3 V supply. The voltage between the two then tells us the sender's resistance. A small, very precise converter chip, the **ADS1115**, measures those voltages and also measures the 3.3 V supply itself, so a slightly high or low supply doesn't change the answer. It talks to Node A over a two-wire bus called I2C (pins 17 and 18), which other sensors can share later.
 
-A table for each sender turns resistance into degrees or percent. The defaults are for VDO senders; if yours are different, measure them with an ohmmeter (oil sender in water at a known temperature, fuel sender at empty and full) and the table can be changed. Small errors can be trimmed with calibration like any other sensor.
+Senders come in a few standard types, so Node A knows several and you pick yours with the `sender` command (it's saved, like the other settings):
+
+| Sensor | Choices | Default |
+|---|---|---|
+| Oil temperature | `bosch` (common 2-wire NTC), `gm` (GM-style 2-wire NTC), `vdo150` (VDO single-wire sender), `beta` (any NTC, from the two numbers on its data sheet: R25 and B) | `bosch` |
+| Fuel level | `240-33` (aftermarket: 240 ohms empty, 33 full), `0-90` (GM: 0 empty, 90 full), `10-180` (VDO / European) | `240-33` |
+
+Once you know your fuel sender, type `sender fuellevel 240-33` or `sender fuellevel 0-90`. For an oil sensor with a data sheet, `sender oiltemp beta 2000 3500` uses its R25 (2000 ohms) and B (3500). Changing the sender clears that sensor's calibration, because the old fix was for the old sender.
+
+One catch with the GM `0-90` fuel sender: it reads 0 ohms when the tank is empty, which looks exactly like a wire shorted to the body. So with that sender a short shows as "empty" rather than a fault. The `240-33` sender doesn't have that problem.
+
+Check your senders with an ohmmeter (oil sender in water at a known temperature, fuel sender at empty and full); small errors can then be trimmed with calibration like any other sensor.
 
 Each reading is checked the same way as the others:
 
@@ -107,6 +118,8 @@ Until the dash's Sensors screen exists, you set these up by typing into the seri
 | `cal oil reset` | Back to no correction |
 | `cal egt1 -5 1.0` | Takes 5 C off the exhaust temperature |
 | `cal fuellevel -3 1.0` | Takes 3 % off the fuel level |
+| `sender` | Lists the oil temperature and fuel sender types and which one is chosen |
+| `sender fuellevel 0-90` | Picks the GM 0-90 ohm fuel sender |
 
 The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders), [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples) and [the oil temperature and fuel level section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#slow-resistive-senders-oil-temperature-fuel-level).
 

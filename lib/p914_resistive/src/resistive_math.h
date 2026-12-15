@@ -38,13 +38,23 @@ struct ChannelConfig {
   bool log_ohms;           // interpolate in log(ohms) (NTC senders)
   float pull_up_ohms;      // pull-up from the reference rail to the sender
   float open_above_ohms;   // sender ohms above this = open circuit (wire off)
-  float short_below_ohms;  // sender ohms below this = short to ground
+  float short_below_ohms;  // sender ohms below this = short to ground (<= 0 = off,
+                           // for senders that read 0 ohms in normal use)
   float valid_min;         // calibrated value outside [min, max] = out of range
   float valid_max;
   float clamp_min;  // a valid value is clamped into [min, max]
   float clamp_max;
   float ema_alpha;         // weight of the newest reading, (0, 1]
   uint8_t fault_debounce;  // bad reads in a row before a fault is reported (>= 1)
+};
+
+// A named sender curve the user can pick with the console (`sender`).
+// `config` nullptr = an NTC described by R25 and B (beta model), built at
+// run time from the saved R25/B with betaConfig().
+struct Preset {
+  const char* name;         // console name, e.g. "240-33"
+  const char* description;  // one line for the console
+  const ChannelConfig* config;
 };
 
 // Per-channel correction, kept in NVS: value = table(ohms) x scale + offset.
@@ -78,6 +88,40 @@ float senderOhms(float sender_mv, float ref_mv, float pull_up_ohms);
 // the end segments beyond it.
 float tableValue(float ohms, const ChannelConfig& cfg);
 
+// ---------------------------------------------------------------------------
+// NTC thermistors described by the beta model, for a sender with no table:
+//   R(T) = R25 x exp(B x (1/T - 1/298.15 K))
+// R25 and B come from the thermistor's data sheet (B25/85 or similar).
+// ---------------------------------------------------------------------------
+constexpr float kBetaR25Min = 100.0f;
+constexpr float kBetaR25Max = 100000.0f;
+constexpr float kBetaBMin = 2000.0f;
+constexpr float kBetaBMax = 6000.0f;
+
+// True if R25 and B are finite and inside the limits above.
+bool betaValid(float r25_ohms, float beta);
+
+// Thermistor resistance at `temp_c`.
+float betaOhms(float r25_ohms, float beta, float temp_c);
+
+// Fill `out` with `n` (>= 2) points from `t_hi_c` down to `t_lo_c` in equal
+// steps, so the ohms rise as the table requires. Returns false (and leaves
+// `out` alone) for invalid parameters.
+bool fillBetaTable(float r25_ohms, float beta, float t_lo_c, float t_hi_c, Point* out, size_t n);
+
+// Points used by betaConfig(): -40 to 200 C in 20 C steps.
+constexpr size_t kBetaPoints = 13;
+constexpr float kBetaTableLoC = -40.0f;
+constexpr float kBetaTableHiC = 200.0f;
+
+// A full channel config for a beta-model NTC, with `base` supplying the
+// pull-up, plausible range, filter and debounce. The table goes into `buf`
+// (kBetaPoints, must outlive the config). Open circuit = over twice the
+// -40 C resistance, short = under half the 200 C resistance. Returns false
+// for invalid R25/B.
+bool betaConfig(float r25_ohms, float beta, const ChannelConfig& base, Point* buf,
+                ChannelConfig& out);
+
 struct Result {
   float value = 0.0f;  // filtered value for OK, raw value for an out-of-range fault
   float ohms = 0.0f;   // sender resistance of this read (NaN if none)
@@ -92,6 +136,12 @@ struct Result {
 class Processor {
  public:
   explicit Processor(const ChannelConfig& cfg) : cfg_(cfg) {}
+
+  // Use another sender (preset changed). Forgets the filter and debounce.
+  void configure(const ChannelConfig& cfg) {
+    cfg_ = cfg;
+    reset();
+  }
 
   // A good bus read: sender and reference voltages in mV.
   Result update(float sender_mv, float ref_mv, const Calibration& cal);

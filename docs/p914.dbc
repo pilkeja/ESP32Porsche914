@@ -1,4 +1,4 @@
-VERSION "P914 protocol 4"
+VERSION "P914 protocol 5"
 
 
 NS_ :
@@ -11,7 +11,7 @@ NS_ :
 
 BS_:
 
-BU_: NodeA NodeB NodeC NodeD
+BU_: NodeA NodeB NodeC NodeD NodeE
 
 
 BO_ 80 TimeSync: 8 NodeC
@@ -63,6 +63,30 @@ BO_ 260 Slow: 8 NodeA
  SG_ FuelLevelState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ OilTempState : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 272 Knock: 8 NodeE
+ SG_ Ratio1 : 0|8@1+ (0.1,0) [0|25.4] "" NodeA,NodeB
+ SG_ Ratio2 : 8|8@1+ (0.1,0) [0|25.4] "" NodeA,NodeB
+ SG_ Events1 : 16|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ Events2 : 24|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ KnockLevel : 32|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ Threshold : 40|8@1+ (0.1,0) [0|25.4] "" NodeA,NodeB
+ SG_ Bank1State : 48|2@1+ (1,0) [0|3] "" NodeA,NodeB
+ SG_ Bank2State : 50|2@1+ (1,0) [0|3] "" NodeA,NodeB
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
+
+BO_ 273 KnockDetail: 8 NodeE
+ SG_ Background1 : 0|16@1+ (1,0) [0|1023] "" NodeA,NodeB
+ SG_ Background2 : 16|16@1+ (1,0) [0|1023] "" NodeA,NodeB
+ SG_ Rpm : 32|16@1+ (1,0) [0|65534] "rpm" NodeA,NodeB
+ SG_ ChipNoAnswer : 48|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ Bank1NoSignal : 49|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ Bank2NoSignal : 50|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ WindowMissed : 51|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ OutsideRpm : 52|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ Learning : 53|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ ClockFault : 54|1@1+ (1,0) [0|1] "" NodeA,NodeB
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 BO_ 496 NodeADiag: 8 NodeA
  SG_ Index M : 0|8@1+ (1,0) [0|255] "" NodeB,NodeC
@@ -118,12 +142,20 @@ BO_ 1793 HeartbeatNodeA: 8 NodeA
  SG_ ProtocolVersion : 48|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
+BO_ 1797 HeartbeatNodeE: 8 NodeE
+ SG_ UptimeS : 0|32@1+ (1,0) [0|4294967295] "s" NodeA,NodeB
+ SG_ NodeState : 32|8@1+ (1,0) [0|3] "" NodeA,NodeB
+ SG_ ResetReason : 40|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ ProtocolVersion : 48|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
-CM_ "P914 CAN map, protocol version 3. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+
+CM_ "P914 CAN map, protocol version 5. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / GPS, LILYGO T-SIM7000G";
 CM_ BU_ NodeD "Chassis (future)";
+CM_ BU_ NodeE "Knock monitor, ESP32-S3 with TPIC8101";
 CM_ BO_ 256 "Engine fast, 50 Hz. Missing values are 0xFFFF with state 3 (not fitted).";
 CM_ SG_ 256 Rpm "Filtered engine speed. 0xFFFF = not available.";
 CM_ SG_ 256 TpsPct "Throttle position. 0xFFFF = not available.";
@@ -140,7 +172,7 @@ CM_ SG_ 258 Afr "Wideband air-fuel ratio. 0xFFFF = not available (also while the
 CM_ BO_ 260 "Slow values, 2 Hz. Missing values are 0xFFFF / 0x7FFF with state 3 (not fitted).";
 CM_ SG_ 260 BattMv "Battery voltage. 0xFFFF = not available.";
 CM_ SG_ 260 FuelLevelPct "Fuel level, 0 empty to 100 full (resistive float sender on the ADS1115, smoothed). 0xFFFF = not available.";
-CM_ SG_ 260 OilTempC "Oil temperature (VDO 150 C NTC sender on the ADS1115). 0x7FFF = not available.";
+CM_ SG_ 260 OilTempC "Oil temperature (NTC sender on the ADS1115). 0x7FFF = not available.";
 CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 0x7FFF with state 3 (not fitted); a probe fault is 0x7FFF with state 2 (fault), details in 0x1F0 index 6-8.";
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
@@ -177,6 +209,18 @@ CM_ SG_ 496 BoardFailMask "Failed checks: 0 chip, 1 flash size, 2 flash rw, 3 PS
 CM_ SG_ 496 BoardWarnMask "Checks with warnings, same bits as BoardFailMask.";
 CM_ SG_ 496 ResetStreak "Crash, watchdog or brownout resets in a row. 255 = not available.";
 CM_ SG_ 496 BringUpVersion "Bring-up firmware version that passed on this board. 0 = never.";
+CM_ BO_ 272 "Knock from Node E, 20 Hz. Bank 1 = cylinders 1-2, bank 2 = 3-4. Monitor only.";
+CM_ SG_ 272 Ratio1 "Loudest reading of bank 1 in the last 50 ms / learned background. Raw 255 = no reading.";
+CM_ SG_ 272 Ratio2 "Loudest reading of bank 2 in the last 50 ms / learned background. Raw 255 = no reading.";
+CM_ SG_ 272 Events1 "Knock events on bank 1 since boot, wraps at 256.";
+CM_ SG_ 272 Events2 "Knock events on bank 2 since boot, wraps at 256.";
+CM_ SG_ 272 Threshold "Ratio at which a reading counts as knock. Raw 255 = not available.";
+CM_ BO_ 273 "Knock detail from Node E, 2 Hz.";
+CM_ SG_ 273 Background1 "Bank 1 learned background, raw TPIC8101 counts. 65535 = not available.";
+CM_ SG_ 273 Background2 "Bank 2 learned background, raw TPIC8101 counts. 65535 = not available.";
+CM_ SG_ 273 Rpm "Engine speed from Node E's own ignition input. 65535 = not available.";
+CM_ BO_ 1797 "Node E heartbeat, 1 Hz. No sequence byte.";
+CM_ SG_ 1797 BootCount "Low byte of the boot counter kept in NVS.";
 CM_ BO_ 1793 "Node A heartbeat, 1 Hz. No sequence byte.";
 CM_ SG_ 1793 ResetReason "ESP-IDF esp_reset_reason_t of the last reset. 255 = unknown.";
 CM_ SG_ 1793 BootCount "Low byte of the boot counter kept in NVS.";
@@ -194,6 +238,9 @@ BA_ "GenMsgCycleTime" BO_ 768 100;
 BA_ "GenMsgCycleTime" BO_ 769 200;
 BA_ "GenMsgCycleTime" BO_ 1795 1000;
 BA_ "GenMsgCycleTime" BO_ 1793 1000;
+BA_ "GenMsgCycleTime" BO_ 272 50;
+BA_ "GenMsgCycleTime" BO_ 273 500;
+BA_ "GenMsgCycleTime" BO_ 1797 1000;
 
 VAL_ 256 RpmState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 256 TpsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
@@ -213,3 +260,7 @@ VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;
 VAL_ 1793 NodeState 0 "Booting" 1 "Running" 2 "Degraded" 3 "Fault" ;
 VAL_ 1793 ResetReason 0 "Unknown" 1 "PowerOn" 2 "External" 3 "Software" 4 "Panic" 5 "IntWdt" 6 "TaskWdt" 7 "OtherWdt" 8 "DeepSleep" 9 "Brownout" 10 "SDIO" 11 "USB" 12 "JTAG" 13 "Efuse" 14 "PowerGlitch" 15 "CpuLockup" 255 "NA" ;
+VAL_ 272 KnockLevel 0 "None" 1 "Knock" 2 "Heavy" 255 "NA" ;
+VAL_ 272 Bank1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 272 Bank2State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 1797 NodeState 0 "Booting" 1 "Running" 2 "Degraded" 3 "Fault" ;

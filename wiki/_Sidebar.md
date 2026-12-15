@@ -8,6 +8,7 @@
 - [[SD Card Logging|SD-Card-Logging]]
 - [[Dash Display|Dash-Display]]
 - [[Security and GPS|Security-and-GPS]]
+- [[Knock Sensing|Knock-Sensing]]
 - [[Testing in Wokwi|Testing-in-Wokwi]]
 - [[How Checks Work|How-Checks-Work]]
 - [[Roadmap]]

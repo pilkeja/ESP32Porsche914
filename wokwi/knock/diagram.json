@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "P914 Telemetry",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {
+        "flashSize": "16",
+        "psramType": "octal",
+        "psramSize": "8"
+      }
+    },
+    {
+      "type": "wokwi-clock-generator",
+      "id": "sparkgen",
+      "top": 0,
+      "left": -150,
+      "attrs": { "frequency": "100" }
+    },
+    {
+      "type": "chip-tpic8101",
+      "id": "knock",
+      "top": 110,
+      "left": -190,
+      "attrs": { "noise": "20", "knock1": "0", "knock2": "0", "fault": "0" }
+    }
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", ""],
+    ["esp:RX", "$serialMonitor:TX", ""],
+    ["esp:4", "esp:5", "orange", ["v0"]],
+    ["sparkgen:CLK", "esp:21", "green", []],
+    ["knock:SCLK", "esp:12", "green", []],
+    ["knock:SI", "esp:11", "violet", []],
+    ["knock:SO", "esp:13", "blue", []],
+    ["knock:CS", "esp:14", "orange", []],
+    ["knock:INT", "esp:15", "yellow", []],
+    ["knock:VDD", "esp:3V3.1", "red", []],
+    ["knock:GND", "esp:GND.1", "black", []]
+  ],
+  "dependencies": {},
+  "serialMonitor": {
+    "display": "always"
+  }
+}
