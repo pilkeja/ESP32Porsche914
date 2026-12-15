@@ -3,7 +3,6 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <WiFi.h>
-#include <esp_app_desc.h>
 #include <esp_http_server.h>
 #include <esp_mac.h>
 #include <esp_random.h>
@@ -19,6 +18,7 @@
 
 #include "config.h"
 #include "logger.h"
+#include "ota_update.h"
 #include "settings.h"
 
 namespace garage_wifi {
@@ -47,6 +47,7 @@ std::atomic<bool> g_open{false};               // web page may serve (session on
 std::atomic<uint32_t> g_last_request_ms{0};    // last web request (Wokwi device count)
 std::atomic<uint32_t> g_downloads{0};
 std::atomic<uint32_t> g_logins_failed{0};
+std::atomic<bool> g_restart{false};          // Restart clicked after an update
 
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 Status g_status = {};                 // under g_mux
@@ -91,6 +92,11 @@ esp_err_t sendf(httpd_req_t* req, const char* fmt, ...) {
   const size_t len = static_cast<size_t>(n) < sizeof(g_line) ? static_cast<size_t>(n)
                                                              : sizeof(g_line) - 1;
   return httpd_resp_send_chunk(req, g_line, static_cast<ssize_t>(len));
+}
+
+esp_err_t sendRaw(httpd_req_t* req, const char* text) {
+  if (!g_open) return ESP_FAIL;
+  return httpd_resp_send_chunk(req, text, HTTPD_RESP_USE_STRLEN);
 }
 
 void noteRequest() { g_last_request_ms = nowMs(); }
@@ -161,12 +167,55 @@ void formatSize(uint32_t bytes, char* out, size_t cap) {
   }
 }
 
+// Upload with a progress line; the page reloads to show the result.
+constexpr const char* kUploadScript =
+    "<script>function up(){var f=document.getElementById('fw').files[0];if(!f)return;"
+    "var s=document.getElementById('st');var x=new XMLHttpRequest();"
+    "x.upload.onprogress=function(e){s.textContent='Uploading '+Math.round(100*e.loaded/e.total)+"
+    "'%. Keep this page open.';};"
+    "x.onload=function(){s.textContent=x.responseText;setTimeout(function(){location.reload();},1500);};"
+    "x.onerror=function(){s.textContent='Upload failed: connection lost.';};"
+    "x.open('POST','/ota');x.send(f);s.textContent='Uploading...';}</script>";
+
+void sendFirmwareSection(httpd_req_t* req, const ota_update::Status& ota_st) {
+  sendf(req, "<h3>Firmware update</h3>");
+  if (ota_st.pending_verify) {
+    sendf(req, "<p class=note>This firmware is new: it is kept once it has run for 60 s. A reset "
+               "before then goes back to the previous firmware.</p>");
+  }
+  if (ota_st.rolled_back) {
+    sendf(req, "<p class=muted>An earlier update was rolled back.</p>");
+  }
+  if (!ota_st.key_built_in) {
+    sendf(req, "<p class=note>This firmware has no signing key built in, so it accepts no "
+               "updates. Make the key once (PlatformIO &gt; Custom &gt; OTA: make signing key), "
+               "build, and flash it over USB.</p>");
+    return;
+  }
+  if (ota_st.installed) {
+    char build[24];
+    ota::formatBuild(ota_st.installed_build, build, sizeof(build));
+    sendf(req, "<p class=note>Build %s is installed and checked. It starts when Node A restarts."
+               "</p><form method=post action=/restart><button>Restart now</button></form>",
+          build);
+    return;
+  }
+  sendf(req, "<p>Choose <b>firmware_signed.bin</b> from the build folder. Only files signed with "
+             "your key, built for Node A and newer than this one are accepted.%s</p>",
+        ota_st.downgrade_allowed ? " Older builds are allowed once (ota allow-downgrade)." : "");
+  sendf(req, "<p><input type=file id=fw accept=.bin> <button onclick=up()>Install</button></p>"
+             "<p id=st></p>");
+  sendRaw(req, kUploadScript);
+}
+
 esp_err_t sendMainPage(httpd_req_t* req) {
   commonHeaders(req);
   httpd_resp_set_type(req, "text/html");
   const Status st = status();
   const logger::Stats log = logger::stats();
-  const esp_app_desc_t* app = esp_app_get_description();
+  const ota_update::Status ota_st = ota_update::status();
+  char build[24];
+  ota::formatBuild(ota_st.running.build, build, sizeof(build));
   sendf(req, "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width\">"
              "<title>P914 Node A</title>%s</head><body><h2>P914 Node A: SD card logs</h2>",
         kStyle);
@@ -174,9 +223,9 @@ esp_err_t sendMainPage(httpd_req_t* req) {
     sendf(req, "<p class=note>%s</p>", g_notice);
     g_notice[0] = '\0';
   }
-  sendf(req, "<p class=muted>Firmware %s (%s %s), CAN protocol %u. Logger: %s (%s), %lu KiB free. "
-             "Wi-Fi closes in %lu min, or at once if the key goes on or the engine turns.</p>",
-        app->version, app->date, app->time, p914::kProtocolVersion, logger::stateName(log.state),
+  sendf(req, "<p class=muted>Firmware build %s (%s), CAN protocol %u. Logger: %s (%s), %lu KiB "
+             "free. Wi-Fi closes in %lu min, or at once if the key goes on or the engine turns.</p>",
+        build, ota_st.partition, p914::kProtocolVersion, logger::stateName(log.state),
         logger::detailName(log.detail), static_cast<unsigned long>(log.free_kib),
         static_cast<unsigned long>(st.remaining_s / 60u + 1u));
 
@@ -222,6 +271,7 @@ esp_err_t sendMainPage(httpd_req_t* req) {
     }
     sendf(req, "</table>");
   }
+  sendFirmwareSection(req, ota_st);
   sendf(req, "<form method=post action=/logout><p><button>Log out</button></p></form>"
              "</body></html>");
   return httpd_resp_send_chunk(req, nullptr, 0);
@@ -381,6 +431,85 @@ esp_err_t handleDelete(httpd_req_t* req) {
   return redirectHome(req);
 }
 
+esp_err_t replyText(httpd_req_t* req, const char* status, const char* text) {
+  commonHeaders(req);
+  httpd_resp_set_status(req, status);
+  httpd_resp_set_type(req, "text/plain");
+  return httpd_resp_send(req, text, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleOta(httpd_req_t* req) {
+  noteRequest();
+  if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "Log in first.");
+  ota_update::Result why = ota_update::Result::kOk;
+  if (!ota_update::startUpload(req->content_len, why)) {
+    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(why));
+    return replyText(req, "400 Bad Request", g_notice);
+  }
+  size_t got = 0;
+  size_t next_print = cfg::kOtaProgressBytes;
+  uint8_t timeouts = 0;
+  bool ok = true;
+  while (got < req->content_len) {
+    if (!g_open) {  // session ended (key on, engine turning, time up)
+      ok = false;
+      break;
+    }
+    const size_t want = req->content_len - got < sizeof(g_chunk) ? req->content_len - got
+                                                                 : sizeof(g_chunk);
+    const int n = httpd_req_recv(req, reinterpret_cast<char*>(g_chunk), want);
+    if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3) continue;
+    if (n <= 0) {
+      ok = false;
+      break;
+    }
+    timeouts = 0;
+    if (!ota_update::writeUpload(g_chunk, static_cast<size_t>(n))) {
+      ok = false;
+      break;
+    }
+    got += static_cast<size_t>(n);
+    noteRequest();
+    if (got >= next_print) {
+      Serial.printf("[OTA] %lu of %lu bytes\r\n", static_cast<unsigned long>(got),
+                    static_cast<unsigned long>(req->content_len));
+      next_print += cfg::kOtaProgressBytes;
+    }
+  }
+  if (!ok) {
+    ota_update::abortUpload();
+    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.",
+             ota_update::resultName(ota_update::Result::kIncomplete));
+    return ESP_FAIL;  // closes the connection; the browser reports the failure
+  }
+  ota::Verdict verdict = ota::Verdict::kNoRecord;
+  ota::ImageInfo cand;
+  const ota_update::Result r = ota_update::finishUpload(verdict, cand);
+  if (r == ota_update::Result::kRejected) {
+    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota::verdictName(verdict));
+  } else if (r != ota_update::Result::kOk) {
+    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(r));
+  } else {
+    char build[24];
+    ota::formatBuild(cand.build, build, sizeof(build));
+    snprintf(g_notice, sizeof(g_notice), "Installed build %s. Click Restart now to start it.", build);
+  }
+  return replyText(req, r == ota_update::Result::kOk ? "200 OK" : "400 Bad Request", g_notice);
+}
+
+esp_err_t handleRestart(httpd_req_t* req) {
+  noteRequest();
+  if (!loggedIn(req) || !g_open || !ota_update::status().installed) return redirectHome(req);
+  g_restart = true;
+  commonHeaders(req);
+  httpd_resp_set_type(req, "text/html");
+  return httpd_resp_send(req,
+                         "<!DOCTYPE html><html><body><p>Node A is restarting into the new "
+                         "firmware. Wi-Fi goes off now; start a new session (wifi on) to check "
+                         "it. The new firmware is kept after 60 s of running.</p></body></html>",
+                         HTTPD_RESP_USE_STRLEN);
+}
+
 bool startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.task_priority = cfg::kGarageTaskPrio;
@@ -401,7 +530,8 @@ bool startServer() {
   static constexpr Route kRoutes[] = {
       {"/", HTTP_GET, handleRoot},          {"/login", HTTP_POST, handleLogin},
       {"/logout", HTTP_POST, handleLogout}, {"/dl", HTTP_GET, handleDownload},
-      {"/delete", HTTP_POST, handleDelete},
+      {"/delete", HTTP_POST, handleDelete}, {"/ota", HTTP_POST, handleOta},
+      {"/restart", HTTP_POST, handleRestart},
   };
   for (const Route& r : kRoutes) {
     httpd_uri_t h = {};  // the server copies it
@@ -597,6 +727,14 @@ void task(void*) {
                         ? garage::reasonName(g_session.reason())
                         : "");
     }
+    ota_update::service(now);
+    if (g_restart.exchange(false) && g_session.radioOn()) {
+      Serial.println("[OTA] restarting into the new firmware");
+      stopRadio();
+      Serial.flush();
+      esp_restart();
+    }
+
     if (g_session.radioOn() && !g_radio) {
       if (!startRadio()) g_session.cancel();
     } else if (!g_session.radioOn() && g_radio) {
