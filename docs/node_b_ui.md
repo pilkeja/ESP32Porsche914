@@ -53,6 +53,28 @@ Node B sends only its heartbeat 0x702 and, later, replies on 0x682. All values a
 
 The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free UART pins; can_map already gives 0x300/0x301 to Node C; and the immobilizer (decision 1) needs GPS speed locally on Node C, because nothing received over CAN may cut ignition. Node C re-sends the UBX setup (115200 baud, 10 Hz) on every boot, since the BN-220 keeps settings only in battery-backed RAM. Until Node C exists, MPH shows `--`.
 
+## Design references
+
+James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set the visual style: dark round face with a red tick ring, a title tab at the top, big white digits, and segmented bars that fade green to amber to red with a marker line. They are style references; where they differ from this spec, the spec stands until James approves a change.
+
+| Image | Screen |
+| --- | --- |
+| [home-gauges.jpeg](graphics/home-gauges.jpeg) | Home, both tap-to-swap states (RPM outside / MPH inside and the reverse) |
+| [critical-screen.jpeg](graphics/critical-screen.jpeg) | Critical |
+| [engine-tuning.jpeg](graphics/engine-tuning.jpeg) | Engine tuning (AFR arc, MAP and TPS bars); the knock bars follow its bar style |
+| [diagnostics.jpeg](graphics/diagnostics.jpeg) | Diagnostics |
+| [sensor-settings.jpeg](graphics/sensor-settings.jpeg) | Settings, Sensors screen (installed switches and fitted nodes) |
+
+A startup splash image is owner-supplied and kept on James's PC only (not in the repo).
+
+Differences from this spec, not yet decided:
+
+- Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel.
+- Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs (engine, dash, GPS, knock).
+- Every screen shows "Tap to swap"; in this spec tap swaps RPM/MPH on Home only and otherwise acknowledges alerts.
+- The Home design swaps the whole gauge face (RPM outside, MPH inside, and back); this spec swaps the big number.
+- No screen shows the knock bars yet; they go on Engine tuning, under the AFR arc with MAP and TPS.
+
 ## Screens and navigation
 
 Five screens in a loop, plus a settings screen reached only when the car is stopped. Swiping left or right moves to the next or previous screen; dots along the bottom of the circle show where you are. Home is screen 1. James cut the original eight screens to five on 2026-12-14 so that all the basics are on the first screen.
