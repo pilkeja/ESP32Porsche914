@@ -28,11 +28,15 @@ lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   lv_obj_set_style_border_width(cb, 2, LV_PART_INDICATOR);
   lv_obj_set_style_radius(cb, 4, LV_PART_INDICATOR);
   lv_obj_set_style_bg_opa(cb, LV_OPA_TRANSP, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(cb, hex(colour::kGreen), LV_PART_INDICATOR | LV_STATE_CHECKED);
-  lv_obj_set_style_bg_opa(cb, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+  // Part and state are different enum types: combine them as a selector
+  // (C++20 deprecates bitwise operations between two enum types).
+  const lv_style_selector_t checked = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) |
+                                      static_cast<lv_style_selector_t>(LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(cb, hex(colour::kGreen), checked);
+  lv_obj_set_style_bg_opa(cb, LV_OPA_COVER, checked);
   lv_obj_set_style_border_color(cb, hex(colour::kDim), LV_PART_INDICATOR);
-  lv_obj_set_style_border_color(cb, hex(colour::kGreen), LV_PART_INDICATOR | LV_STATE_CHECKED);
-  lv_obj_set_style_text_color(cb, hex(0x000000), LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_set_style_border_color(cb, hex(colour::kGreen), checked);
+  lv_obj_set_style_text_color(cb, hex(0x000000), checked);
   return cb;
 }
 
