@@ -6,9 +6,9 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 ## Where things stand
 
-- **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors (oil and fuel pressure, MAP, throttle, air/fuel ratio, battery) and the cylinder head and exhaust temperatures. All tested in the Wokwi simulator.
-- **In progress:** the SD card black box that records everything on the bus ([[SD Card Logging|SD-Card-Logging]]), plus fuel level and oil temperature.
-- **Next:** the dash display.
+- **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors, cylinder head and exhaust temperatures, oil temperature and fuel level, the SD card black box, and the knock node. All tested in the Wokwi simulator and with PC unit tests.
+- **In progress:** the dash display (logic and screens built, waiting for the board), Node C (GPS and immobilizer built, texting next) and the knock display.
+- **Planned:** garage Wi-Fi for downloading logs and updating firmware ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]), plan approved, building next.
 
 The full plan is on the [[Roadmap]].
 
@@ -23,6 +23,7 @@ The full plan is on the [[Roadmap]].
 | [[SD Card Logging\|SD-Card-Logging]] | The black box: what Node A records on the SD card and how to read it |
 | [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |
 | [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
+| [[Wi-Fi and Updates\|Wi-Fi-and-Updates]] | Downloading logs and updating firmware over Wi-Fi in the garage, and how it stays safe |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |

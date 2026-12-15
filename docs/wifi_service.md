@@ -1,0 +1,197 @@
+# Garage Wi-Fi: log download and firmware updates (spec)
+
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Nothing here is built yet; the build order is below.
+
+Two features, both for the garage only:
+
+1. **Log download:** fetch Node A's SD card logs (the full-bus black box, see [architecture.md](architecture.md#sd-card-logger)) to a phone or PC over Wi-Fi, without pulling the card.
+2. **Over-the-air (OTA) firmware updates:** install new firmware on the nodes without a USB cable.
+
+The system design is in [architecture.md](architecture.md); the CAN layouts are in [can_map.md](can_map.md); the coding rules are in [../CLAUDE.md](../CLAUDE.md). Node C's immobilizer is specified in [node_c.md](node_c.md).
+
+## Safety and security rules
+
+These hold whatever else changes:
+
+1. **Wi-Fi is off while the car can be driven.** Every node starts with the Wi-Fi and Bluetooth radios off. Node A turns Wi-Fi on only in a *garage session*, which needs the key off and the engine stopped, judged from Node A's own inputs (see [When Wi-Fi may be on](#when-wi-fi-may-be-on)). Key on or any engine rotation ends the session at once and powers the radio down.
+2. **Wi-Fi never changes how the car runs.** Nothing reachable over Wi-Fi can touch ignition, fuel or the immobilizer. The CLAUDE.md rule "nothing received over CAN may cut ignition or fuel" applies to Wi-Fi the same way.
+3. **No default passwords and no credentials in the repo.** Wi-Fi will not start until its passwords have been set on the board over USB. Passwords, keys and the firmware signing key never go in the repo, the docs, the wiki, a PR, a log, the console output or on CAN.
+4. **Only firmware signed with James's private key is installed,** and only on the node it was built for. A failed or unsigned upload leaves the running firmware untouched.
+5. **A bad update rolls itself back.** A new image must pass the boot check and run cleanly before it is kept; otherwise the node goes back to the previous firmware on its own.
+6. **Node C (immobilizer) is not updated over Wi-Fi** (recommendation, choice W2). Its radio stays off in every build.
+
+## Threats this design covers
+
+| Threat | Protection |
+|---|---|
+| Someone nearby joins the car's Wi-Fi | WPA2/WPA3 with a long per-car password; the radio is on only in a garage session that James started; at most one connected device |
+| Someone on the Wi-Fi tries the web page | Web password (stored only as a salted hash), 5 wrong tries lock the page for 15 minutes |
+| A tampered or wrong firmware file | Signature check against the public key built into the running firmware; node name and chip checked before anything is written |
+| An old firmware with a known bug is re-installed | Version check: older builds are refused unless downgrade is allowed over USB |
+| An update that crashes or fails its self-test | ESP-IDF app rollback (two app slots), confirmed only after the boot check passes and 60 s of clean running |
+| Wi-Fi switched on while driving | Session needs key off and engine stopped from Node A's own inputs; key on or engine turning ends it within 100 ms |
+| Location history in the logs (0x300 GPS frames) | Logs are downloaded only after the web login, over the encrypted Wi-Fi link |
+
+**Not covered:** an attacker with physical access and a USB cable can re-flash any board, because hardware Secure Boot and flash encryption are off. That is the same today without Wi-Fi. Node C's choice C9 (flash and NVS encryption before the car) stays the plan for the immobilizer; hardware Secure Boot for the other nodes is an optional later step (see [Later options](#later-options)).
+
+## Network: car hotspot (choice W1)
+
+**Recommended: Node A is a Wi-Fi access point** ("car hotspot"). James's phone or PC joins the network `P914-xxxx` (last 4 hex digits of Node A's MAC) and opens `http://192.168.4.1/` (also `http://p914.local/` where the device supports mDNS).
+
+- Works anywhere: in the garage, at a track, at a friend's house. No home router settings, and no home Wi-Fi password stored in the car.
+- WPA2-PSK, with WPA3-SAE where the phone supports it (Arduino-ESP32 4.0.0 builds with WPA3 SAE enabled). Channel 6 by default, `wifi channel` on the console to change it.
+- At most 1 connected device, so a second device cannot join during a session.
+- The phone has no internet while connected to the car; that is expected.
+
+Alternative: Node A joins James's home Wi-Fi as a client. The page then opens from any device at home, but the home password lives in the car, the car's page is visible to every device on the home network, and it fails anywhere else. Not recommended.
+
+## When Wi-Fi may be on
+
+A **garage session** starts only when **all** of these are true, judged by Node A:
+
+1. **Requested:** James asked for it, with the USB console (`wifi on`) or, once Node B runs, the dash Settings > Garage Wi-Fi switch (a new CAN command, see [CAN changes](#can-changes)). The request is remembered until the next key-off for up to 10 minutes, so James can ask with the key on and then turn the key off.
+2. **Key off:** Node A's ignition sense input (GPIO 47) reads off for 5 s. Node A stays powered after key-off through the latched telemetry supply (choice W3).
+3. **Engine stopped:** Node A's own RPM input (GPIO 21) has seen no pulse for 5 s.
+4. **Not moving:** if Node C sends a trusted GPS speed (0x301), it is under 3 km/h. CAN data is used only to *refuse* or *end* a session, never to start one.
+5. **Board healthy:** the boot check passed (no failed board ever turns on its radio).
+
+A session **ends** at once (radio off within 100 ms, any upload in progress abandoned, the running firmware untouched) when any of these happens: key on, an RPM pulse, GPS speed 3 km/h or more, `wifi off` on the console, the dash switch off, 15 minutes with no device connected, or 60 minutes in total. The latched supply then switches the telemetry nodes off.
+
+**Bench and Wokwi:** while `kCanSelfTestLoopback` is true (bench mode, as for the board check), the ignition sense rule is skipped, because no ignition input is wired on the bench, and `wifi on` starts a session as long as RPM reads stopped. Live mode always needs the ignition input.
+
+**Why key off, not key on with the engine stopped:** PerTronix warns that leaving the ignition on with the engine not running can overheat the coil and damage the coil and the Ignitor ([PerTronix instructions, Common Questions](https://images.oreillyauto.com/parts/img/documents/ptx/12830.pdf)). A 15-60 minute session with the key on would risk exactly that. Key off also means the engine cannot run, the same argument Node C's immobilizer rule uses.
+
+## Power during a session (choice W3)
+
+The telemetry nodes run from switched ignition today, so with the key off they are off. Architecture already plans a hold-up supply so the logger can close its file at key-off. **Recommended:** make that a **latched telemetry supply** that feeds Node A, Node B and Node E:
+
+- Key on switches the rail on. At key-off Node A holds it on long enough to close the log file (a few seconds), or for the garage session (at most 60 minutes), then releases it.
+- The latch holds through a node reset (needed for the reboot after an update) and has its own hardware time limit of about 70 minutes, so a crashed node can never flatten the battery.
+- Node A has no free GPIO, so the latch is driven from a small I2C GPIO expander on Node A's existing I2C bus (GPIO 17/18, already through `I2cBus`). The schematic is its own hardware step, done together with the ignition sense input.
+- Node C keeps its own supply (it must watch the car while parked).
+- Load during a session: Node A with Wi-Fi about 0.5-1 W, the dash at full brightness about 1-2 W: under 0.5 Ah from the battery for an hour.
+
+Alternatives: power Node A from a USB charger in the garage (no hardware change in the car, but a cable to plug in each time and only Node A can be reached); or run sessions with the key on (not allowed: coil damage, see above).
+
+## Log download
+
+A small web page served by Node A (Arduino-ESP32's `WebServer` or ESP-IDF's `esp_http_server`, picked in build step 1 after checking their current docs):
+
+- **Login:** the web password, set over USB (`wifi webpass set`, typed without echo) and stored only as a salted SHA-256 hash in NVS, reusing `lib/p914_auth` (the same salted records and lockout Node C uses). 5 wrong tries lock the page for 15 minutes. A login gives a random session token (cookie) valid for the session only.
+- **List:** every `LOGnnnnn.LOG` in `/P914` with its `.TXT` note, size, boot number and reset reason, newest first, plus free card space. The current log is marked "recording".
+- **Download:** one file per click, streamed from the card in 4 KiB pieces under the SD bus lock (`SpiBus::Lock`), so the logger keeps writing between pieces. The current log downloads up to its last commit (at most about 1 s old). Expected speed is limited by the SD card's SPI bus at about 1-2 MB/s: a 64 MiB file takes about a minute.
+- **Delete:** delete one closed log (with its `.TXT`) after a confirmation. The current log cannot be deleted. Nothing is ever deleted without a click.
+- **Status:** node versions (from the heartbeats and Node A's own build), logger state, card health.
+- No file upload except firmware (below), no console over the web page, no settings changes over Wi-Fi in this version.
+
+**HTTP inside an encrypted Wi-Fi, not HTTPS (recommended):** the Wi-Fi link itself is WPA2/WPA3 encrypted and only one device can join, so the password and logs are not readable on the air. HTTPS with a self-signed certificate would add browser warnings on every visit, use about 40 KB more RAM per connection and slow downloads, for little gain on a one-device private network. Firmware integrity never depends on the transport: it comes from the signature. HTTPS can be added later without changing anything else.
+
+Heap: the Wi-Fi driver, network stack and web server allocate memory when a session starts and free it when it ends. That is a new, limited exception to the CLAUDE.md "no heap after setup()" rule, of the same kind as the SD library's exception: allocation happens only at session start and end, never per CAN frame and never while the car can be driven. James approved it with the spec (2026-12-15); it goes in CLAUDE.md in the first build step.
+
+## Firmware updates (OTA)
+
+### Signing
+
+- James creates an ECDSA P-256 key pair once on his PC with Arduino-ESP32's `tools/bin_signing.py`. The **private key stays on his PC** (and a backup on a USB stick in a safe place), outside the repo folder. `.gitignore` also blocks `*.pem` and `*private*key*` as a safety net.
+- The **public key** goes in the repo (`src/ota_public_key.h`); it is not a secret.
+- A PlatformIO post-build script (`tools/sign_firmware.py`) signs each board build when the environment variable `P914_SIGNING_KEY` points to the private key file, producing `firmware_signed.bin` next to `firmware.bin`. Without the variable it prints a note and skips signing, so CI and other machines still build. CI never sees the private key.
+- Nodes check the signature with the Arduino-ESP32 Update library's built-in verifier (`UpdaterECDSAVerifier`, enabled with the `UPDATE_SIGN` build flag; present in Arduino-ESP32 4.0.0). The image is written to the spare app slot while it arrives, and the signature is checked at the end, before the slot is ever made bootable. A bad signature leaves the running firmware in charge.
+
+If the private key is ever lost or leaked: re-flash each node once over USB with a firmware that carries a new public key. Nothing is bricked.
+
+### Checks before anything is written
+
+The first 4 KiB of the upload carry the ESP-IDF app description. Node A refuses the upload before writing a byte unless:
+
+- the project name matches the target node (`p914-node-a`, `p914-node-b`, `p914-node-e`), so Node E firmware can never land on Node A;
+- the chip type matches;
+- the build number is higher than the running one, or downgrade has been allowed over USB (`ota allow-downgrade`, valid for the next update only);
+- the image fits the spare slot.
+
+### Install and rollback
+
+1. Upload on the web page ("Update Node A", choose `firmware_signed.bin`). Progress shows on the page.
+2. Signature checked at the end. On success the spare slot is marked to boot next; the page asks "Restart now?" and Node A reboots only after that click, and only while the session's rules still hold.
+3. The new firmware starts in ESP-IDF's "pending verify" state (app rollback is enabled in the Arduino-ESP32 4.0.0 bootloader). Node A defers the confirmation (`verifyRollbackLater()` returns true) and confirms the image only after: the boot check passes, CAN starts (loopback self-test where used), every task has fed the watchdog, and 60 s of running without a reset.
+4. A failed boot check marks the image invalid and rolls back at once. A crash, watchdog reset or power loss before the confirmation also rolls back: the bootloader starts the old slot at the next boot.
+5. The result (new version kept, or rolled back and why) is shown on the web page when the browser reconnects, printed on the console and recorded in the log `.TXT` note.
+
+Both boards already have two app slots: Node A's `default_16MB.csv` (2 x 6.5 MB) and Node C's `default.csv` (2 x 1.25 MB). Node B and Node E use the same partition table as Node A.
+
+### Updating Node B and Node E (later step)
+
+**Recommended: Node A is the update hub.** James always connects to Node A only.
+
+1. James uploads the signed image for Node B or Node E to Node A's page. Node A checks the node name, chip and version, and keeps the file on the SD card (`/P914/OTA/`).
+2. Node A sends a CAN command "update available" to that node, with the image size and a short hash.
+3. The target node turns on Wi-Fi as a client of Node A's hotspot only if Node A's garage session is open and its own local evidence agrees (Node E: no spark pulses on its own ignition input; Node B: no RPM or speed on the bus), downloads the file from Node A, **checks the signature itself** with the same public key, installs, reboots and confirms with the same rollback rules. So a compromised Node A still cannot install unsigned code on another node.
+4. Each node turns its radio off afterwards and reports the result on CAN. Node A shows it on the page.
+
+Alternative: every node runs its own hotspot and page. Simpler code per node, but four Wi-Fi networks to join one by one and more things listening on the air.
+
+## Node C: no Wi-Fi updates (choice W2)
+
+**Recommended: Node C is updated over USB only, and its Wi-Fi and Bluetooth stay off in every build.**
+
+- Node C decides the immobilizer. A remote path into it is the most valuable target in the car; USB needs physical access to a hidden board, which also defeats any immobilizer anyway.
+- It updates rarely (bug fixes, the SMS step), and it sits on its own permanent supply, so a USB visit is no extra hardship.
+- Node C's own spec already plans flash and NVS encryption before the car (C9). Hardware Secure Boot can be added to Node C at the same time, so even USB flashing needs the signing key.
+
+Alternative if James wants Wi-Fi updates for Node C too: only through Node A's hub, only in mode Disarmed, only after a press of the hidden button within the last 2 minutes (physical presence), plus the same signature and rollback rules, and the relay held off during the whole update. More code in the safety-critical node; not recommended.
+
+## CAN changes
+
+None in this spec. In the build step that adds the dash switch (protocol bump then, with `can_map.md`, `p914.dbc` and `lib/p914_can` in the same commit):
+
+- **Command 2 "garage Wi-Fi"** from Node B (0x602) to Node A: request on or off; answered on 0x681 with the session state. Refused while the engine turns.
+- **Wi-Fi state** in Node A's 0x1F0 node health record (off, requested, on, device connected, update in progress), so the dash can show a Wi-Fi icon and the network name.
+- **Command 3 "update available"** and its reply, for the hub step (Node B and Node E).
+
+## Console commands (Node A, USB)
+
+| Command | Does |
+|---|---|
+| `wifi status` | Session state and why it is refused or ended, connected device, time left |
+| `wifi on` / `wifi off` | Request or end a session |
+| `wifi pass set` | Set the Wi-Fi password (asked on the next line, not echoed; 12-63 characters) |
+| `wifi webpass set` | Set the web page password (not echoed, stored as a salted hash) |
+| `wifi channel <1-13>` | Hotspot channel |
+| `ota status` | Running version and build number, spare slot state, last update result |
+| `ota allow-downgrade` | Allow one older build at the next update |
+
+The Wi-Fi password is stored in NVS (the access point needs it in clear, so it cannot be a hash). Neither password is ever printed.
+
+## Testing
+
+| What | Where |
+|---|---|
+| Session rules (start, refuse, end), login lockout, image header checks, version rule, upload state machine | `pio test -e native` (pure code in new `lib/p914_garage`) |
+| Web page, log list and download, firmware upload, signature failure, rollback after a failed boot check | Wokwi: Wokwi cannot simulate a hotspot, so in bench mode in Wokwi Node A joins the simulated `Wokwi-GUEST` network as a client instead, and `wokwi.toml` forwards `http://localhost:8180` to the page (`[[net.forward]]`). James opens that address in his PC browser while the simulation runs. The Wokwi RPM clock gets a switch so the engine can be "stopped" |
+| Hotspot, phone connection, WPA3, real download speed, latched supply, key-off rules | Real board after its bring-up pass, then the car |
+
+## Build order (one change each, after approval)
+
+1. **Garage session and log download** on Node A: session rules, hotspot, login, log list, download and delete, console commands, Wokwi network test, CLAUDE.md heap exception.
+2. **Node A firmware updates:** signing script, public key, upload, header and version checks, signature, rollback confirmation, key-pair instructions for James.
+3. **Latched telemetry supply and ignition sense** (hardware design plus the logger's clean key-off): makes sessions work in the car with the key off.
+4. **Dash Garage Wi-Fi switch and Wi-Fi icon** (CAN commands, protocol bump).
+5. **Node B and Node E updates through Node A.**
+
+Steps 1 and 2 work on the bench and in Wokwi now. In the car they wait for step 3.
+
+## Later options
+
+- HTTPS on the page (self-signed certificate).
+- Hardware Secure Boot v2 and flash encryption for every node (one-way eFuse step per board; needs a custom bootloader, since the Arduino-ESP32 prebuilt bootloader does not enable it).
+- ESP-IDF anti-rollback (secure version in eFuse) instead of the NVS build-number check.
+
+## James's choices
+
+Approved 2026-12-15: every recommendation taken.
+
+
+- [x] **W1 Network.** Recommended: Node A is its own hotspot (`P914-xxxx`, WPA2/WPA3, one device). Alternative: join the home Wi-Fi.
+- [x] **W2 Node C.** Recommended: USB updates only, Wi-Fi and Bluetooth off in every Node C build. Alternative: Wi-Fi updates through Node A with the extra protection above.
+- [x] **W3 Power in the garage.** Recommended: latched telemetry supply for Nodes A, B and E, with the key off. Alternative: USB charger to Node A in the garage (Node A only).
+
+Recommended defaults that come with approval unless James says otherwise: session started by console or dash and only with the key off; 15 minutes idle / 60 minutes maximum; HTTP inside the encrypted Wi-Fi; web login with lockout; delete only with a click; ECDSA P-256 signing on James's PC only; downgrades only after `ota allow-downgrade` over USB; Node A as the update hub for Nodes B and E; the limited heap exception for Wi-Fi sessions.

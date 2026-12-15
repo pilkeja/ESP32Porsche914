@@ -9,6 +9,7 @@
 - [[Dash Display|Dash-Display]]
 - [[Security and GPS|Security-and-GPS]]
 - [[Knock Sensing|Knock-Sensing]]
+- [[Wi-Fi and Updates|Wi-Fi-and-Updates]]
 - [[Testing in Wokwi|Testing-in-Wokwi]]
 - [[How Checks Work|How-Checks-Work]]
 - [[Roadmap]]
