@@ -547,7 +547,8 @@ constexpr uint32_t kLogRetryMinMs = 1000;
 constexpr uint32_t kLogRetryMaxMs = 30000;
 // SD card SPI clock (the card starts at 400 kHz; the SD library caps at 25 MHz).
 constexpr uint32_t kSdSpiHz = 20000000;
-// Wait at most this long for the SD bus mutex (only the logger task uses it).
+// Wait at most this long for the SD bus mutex (the logger task; the garage
+// Wi-Fi download uses kGarageCardLockMs).
 constexpr uint32_t kSdLockTimeoutMs = 1000;
 // Console summary of the logger, at most once per this period.
 constexpr uint32_t kLogStatsPeriodMs = 5000;
@@ -556,6 +557,54 @@ static_assert(kLogWriteChunkBytes * 2 <= kLogBufferBytes, "Logger buffer must ho
 static_assert(kLogCardWriteBytes > 0 && kLogCardWriteBytes <= 512, "One card sector per write at most");
 static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTaskPeriodMs,
               "Logger flush faster than its task runs");
+
+// ---------------------------------------------------------------------------
+// Garage Wi-Fi: log download (src/garage_wifi.*, rules in lib/p914_garage).
+// docs/wifi_service.md. The radio is off unless a garage session is open.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kGarageTaskPeriodMs = 100;   // session rules and web requests
+constexpr uint32_t kGarageTaskStack = 8192;     // web server, FatFs names, page text
+constexpr uint32_t kGarageTaskPrio = 1;         // as low as the logger: never delays CAN or sensors
+// A request waits this long for key off and engine stopped.
+constexpr uint32_t kGarageRequestMs = 10u * 60u * 1000u;
+// Key off and engine stopped this long before the radio starts.
+constexpr uint32_t kGarageKeyOffSettleMs = 5000;
+constexpr uint32_t kGarageEngineStoppedMs = 5000;
+// A session ends after this long without a device, and never runs longer
+// than kGarageMaxMs.
+constexpr uint32_t kGarageIdleMs = 15u * 60u * 1000u;
+constexpr uint32_t kGarageMaxMs = 60u * 60u * 1000u;
+// Node C's speed (0x301) at or above this, fresh, ends or refuses a session.
+constexpr uint16_t kGarageMovingKphX10 = 30;      // 3 km/h
+constexpr uint32_t kGarageGpsFreshMs = 2000;
+// Hotspot: default channel, one device at a time.
+constexpr uint8_t kGarageDefaultChannel = 6;
+constexpr uint8_t kGarageMaxDevices = 1;
+// Web login: this many wrong passwords lock the page for kGarageLockoutMs.
+constexpr uint8_t kGarageLoginStrikes = 5;
+constexpr uint32_t kGarageLockoutMs = 15u * 60u * 1000u;
+// In Wokwi (client mode) a web request counts as a connected device for this long.
+constexpr uint32_t kGarageClientActiveMs = 60000;
+// Downloads: piece size, SD bus lock per piece, and the longest one piece may
+// wait for the card before the download is abandoned.
+constexpr size_t kGarageChunkBytes = 4096;
+constexpr uint32_t kGarageCardLockMs = 200;
+constexpr uint32_t kGarageCardRetryMs = 1500;
+// Web server socket timeouts (seconds). Ending a session waits for the web
+// server to stop: at most one send timeout plus one card wait, which must
+// stay well inside the 5 s task watchdog of the garage task.
+constexpr uint16_t kGarageSocketTimeoutS = 2;
+// Newest logs listed on the page.
+constexpr size_t kGarageListMax = 40;
+// Wokwi only (bench mode, `wifi on wokwi`): Wokwi's simulated open network.
+constexpr const char* kGarageWokwiSsid = "Wokwi-GUEST";
+constexpr uint8_t kGarageWokwiChannel = 6;
+
+static_assert(kGarageIdleMs <= kGarageMaxMs, "Idle limit longer than the session limit");
+static_assert(kGarageChunkBytes % 512 == 0, "Download pieces are whole card sectors");
+static_assert(kGarageSocketTimeoutS * 1000u + kGarageCardRetryMs + kGarageCardLockMs < 4000u,
+              "Stopping the web server could trip the 5 s task watchdog");
+static_assert(kGarageTaskPrio <= kLogTaskPrio, "Garage Wi-Fi must not outrank the logger");
 
 // ---------------------------------------------------------------------------
 // Sensor registry

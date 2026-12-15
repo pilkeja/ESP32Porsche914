@@ -1,6 +1,6 @@
 # Garage Wi-Fi: log download and firmware updates (spec)
 
-**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Nothing here is built yet; the build order is below.
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Step 1 (garage session and log download on Node A) is built; see [As built (step 1)](#as-built-step-1). The build order is below.
 
 Two features, both for the garage only:
 
@@ -75,7 +75,7 @@ Alternatives: power Node A from a USB charger in the garage (no hardware change 
 
 ## Log download
 
-A small web page served by Node A (Arduino-ESP32's `WebServer` or ESP-IDF's `esp_http_server`, picked in build step 1 after checking their current docs):
+A small web page served by Node A (ESP-IDF's `esp_http_server`; see [As built](#as-built-step-1) for why not Arduino's `WebServer`):
 
 - **Login:** the web password, set over USB (`wifi webpass set`, typed without echo) and stored only as a salted SHA-256 hash in NVS, reusing `lib/p914_auth` (the same salted records and lockout Node C uses). 5 wrong tries lock the page for 15 minutes. A login gives a random session token (cookie) valid for the session only.
 - **List:** every `LOGnnnnn.LOG` in `/P914` with its `.TXT` note, size, boot number and reset reason, newest first, plus free card space. The current log is marked "recording".
@@ -86,7 +86,21 @@ A small web page served by Node A (Arduino-ESP32's `WebServer` or ESP-IDF's `esp
 
 **HTTP inside an encrypted Wi-Fi, not HTTPS (recommended):** the Wi-Fi link itself is WPA2/WPA3 encrypted and only one device can join, so the password and logs are not readable on the air. HTTPS with a self-signed certificate would add browser warnings on every visit, use about 40 KB more RAM per connection and slow downloads, for little gain on a one-device private network. Firmware integrity never depends on the transport: it comes from the signature. HTTPS can be added later without changing anything else.
 
-Heap: the Wi-Fi driver, network stack and web server allocate memory when a session starts and free it when it ends. That is a new, limited exception to the CLAUDE.md "no heap after setup()" rule, of the same kind as the SD library's exception: allocation happens only at session start and end, never per CAN frame and never while the car can be driven. James approved it with the spec (2026-12-15); it goes in CLAUDE.md in the first build step.
+Heap: the Wi-Fi driver, network stack and web server allocate memory when a session starts, for each web request, and free it when the session ends. That is a new, limited exception to the CLAUDE.md "no heap after setup()" rule, of the same kind as the SD library's exception: allocation happens only at session start and end, never per CAN frame and never while the car can be driven. James approved it with the spec (2026-12-15); it goes in CLAUDE.md in the first build step.
+
+## As built (step 1)
+
+`src/garage_wifi.*` on Node A; the rules are pure code in `lib/p914_garage` (native tests in `test/test_garage`).
+
+- **Tasks:** the `garage` task (priority 1, 100 ms, on the task watchdog) feeds `garage::Session` with Node A's own inputs every cycle and starts or stops the radio to match. The web page runs in ESP-IDF's HTTP server task (priority 1, created at session start and deleted at session end). ESP-IDF's `esp_http_server` was chosen over Arduino's `WebServer` because its socket timeouts are set per server (2 s here), so a slow or stalled browser can never hold a task long enough to trip the watchdog; `WebServer` waits up to 5 s inside the calling task.
+- **Inputs:** RPM installed and turning from Node A's RPM sensor; Node C's 0x301 speed (fresh within 2 s, 2D/3D fix, 3 km/h or more) only refuses or ends a session; the boot check result (a failed board never starts the radio). The ignition sense input is not built yet (step 3), so **live mode always refuses** with "ignition sense not fitted"; bench mode (CAN self-test loopback) skips the key rule.
+- **Ending a session:** the web page stops sending at its next piece (it checks the session before each 4 KiB piece and each line of the page), the HTTP server is stopped, the hotspot or station is ended and Wi-Fi is switched off (`WiFi.mode(WIFI_OFF)`). The worst case is one 2 s socket timeout plus one card wait.
+- **Network:** hotspot `P914-xxxx` (last two bytes of the soft-AP MAC), WPA2/WPA3 (`WIFI_AUTH_WPA2_WPA3_PSK`, CCMP only), one device, channel from NVS (default 6), address `http://192.168.4.1/`. `WiFi.persistent(false)`, so the password is never copied into the Wi-Fi driver's own NVS area. In bench mode only, `wifi on wokwi` joins `Wokwi-GUEST` instead; there a web request in the last 60 s counts as a connected device.
+- **NVS** (namespace `garage`): `wifi_pass` (the hotspot needs it in clear), `web_rec` (salted SHA-256 record from `lib/p914_auth`), `channel`.
+- **Web page:** `GET /` (login form, or the status and log list), `POST /login`, `POST /logout`, `GET /dl?f=LOGnnnnn.LOG|TXT`, `POST /delete` (form field `f`, closed logs only, the browser asks to confirm). A login sets a random 128-bit session token in an `HttpOnly; SameSite=Strict` cookie; only one token exists at a time and it is wiped when the session ends. File names are accepted only as `LOGnnnnn.LOG` or `.TXT` (no paths). 5 wrong passwords lock the login for 15 minutes (counted across sessions until a reboot). Responses carry `Cache-Control: no-store`.
+- **Card access:** only through new logger functions (`logger::listLogs`, `openReader`, `readNext`, `closeReader`, `deleteLog`) that take the SD bus lock for at most 200 ms each, so the logger keeps recording during a download. Reads go in 512-byte sector pieces like the writes. The current log downloads up to its last commit and cannot be deleted. A card failure closes the reader and the download stops. The logger now allows 3 open files (log, its note, one download).
+- **Console:** see [Console commands](#console-commands-node-a-usb); `wifi pass set` and `wifi webpass set` read the password on the next line without echoing it and wipe the line after use. `ota ...` commands come with step 2.
+- **Wokwi:** a slide switch (`sw_engine`) between the RPM clock generator and GPIO 21 stops the "engine" (switch to the right = stopped, the pin is held low). `wokwi.toml` forwards `http://localhost:8180` to port 80 of the simulated board (`[[net.forward]]`).
 
 ## Firmware updates (OTA)
 
@@ -153,6 +167,7 @@ None in this spec. In the build step that adds the dash switch (protocol bump th
 |---|---|
 | `wifi status` | Session state and why it is refused or ended, connected device, time left |
 | `wifi on` / `wifi off` | Request or end a session |
+| `wifi on wokwi` | Bench mode only: join Wokwi's simulated network instead of the hotspot |
 | `wifi pass set` | Set the Wi-Fi password (asked on the next line, not echoed; 12-63 characters) |
 | `wifi webpass set` | Set the web page password (not echoed, stored as a salted hash) |
 | `wifi channel <1-13>` | Hotspot channel |

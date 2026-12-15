@@ -13,7 +13,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light, security and knock logic done and tested on the PC; all screens built and drawn as pictures on every PR (the current look is a placeholder: James will redesign the visuals); display and touch drivers wait for the board ([[Dash Display|Dash-Display]]) |
 | **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat), step 2 (GPS) and step 3 (immobilizer logic) built; modem and texting next ([[Security and GPS|Security-and-GPS]]) |
 | **M9 Knock sensing** | Node E listens for knock with two sensors and a TPIC8101 chip, and the dash shows it ([[Knock Sensing\|Knock-Sensing]]). Near term | In progress: knock node built (knock PR) and the dash's knock bars and alerts built and tested on the PC; real-board and in-car tuning next |
-| **M11 Garage Wi-Fi** | Download the SD card logs to a phone or PC over Wi-Fi, and install signed firmware updates without a USB cable, only while the car is parked with the key off ([[Wi-Fi and Updates\|Wi-Fi-and-Updates]]) | Spec approved (PR 27); building step 1 next: garage session and log download |
+| **M11 Garage Wi-Fi** | Download the SD card logs to a phone or PC over Wi-Fi, and install signed firmware updates without a USB cable, only while the car is parked with the key off ([[Wi-Fi and Updates\|Wi-Fi-and-Updates]]) | In progress: spec approved (PR 27); step 1 built: garage session and log download on Node A, testable in Wokwi. Signed updates next |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 
 ## The hardware gate
@@ -41,3 +41,4 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 24:** Node C step 3: the immobilizer logic: relay, key sense, relay check, hidden button and USB commands.
 - **PR 25:** all the dash screens built and drawn as pictures on every PR.
 - **PR 26:** the dash can switch sensors on and off on Node A over CAN (only with the engine stopped).
+- **PR 27:** the plan for garage Wi-Fi: log download and safe firmware updates.

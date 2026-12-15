@@ -22,6 +22,13 @@
       "attrs": { "frequency": "100" }
     },
     {
+      "type": "wokwi-slide-switch",
+      "id": "sw_engine",
+      "top": -70,
+      "left": -150,
+      "attrs": { "value": "", "bounce": "0" }
+    },
+    {
       "type": "wokwi-slide-potentiometer",
       "id": "pot_supply",
       "top": -40,
@@ -111,7 +118,9 @@
     ["esp:TX", "$serialMonitor:RX", ""],
     ["esp:RX", "$serialMonitor:TX", ""],
     ["esp:4", "esp:5", "orange", ["v0"]],
-    ["rpmgen:CLK", "esp:21", "green", []],
+    ["rpmgen:CLK", "sw_engine:1", "green", []],
+    ["sw_engine:2", "esp:21", "green", []],
+    ["sw_engine:3", "esp:GND.1", "black", []],
     ["pot_supply:SIG", "esp:10", "red", []],
     ["pot_supply:VCC", "esp:3V3.1", "red", []],
     ["pot_supply:GND", "esp:GND.1", "black", []],

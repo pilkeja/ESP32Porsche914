@@ -18,6 +18,9 @@
 //                   also carries out queued CAN commands and replies on 0x681
 //   logger        - SD card black box: every frame sent and received (lowest
 //                   priority; producers never wait on it, see src/logger.*)
+//   garage        - garage Wi-Fi session: radio off unless requested with the
+//                   key off and the engine stopped; log download web page
+//                   (src/garage_wifi.*, docs/wifi_service.md)
 //
 // SPI: each bus goes through SpiBus (src/spi_bus.*), which holds a mutex: the
 // thermocouples on SPI2 (sensor task), the SD card on SPI3 (logger task).
@@ -36,6 +39,7 @@
 #include "config.h"
 #include "console.h"
 #include "frame_table.h"
+#include "garage_wifi.h"
 #include "i2c_bus.h"
 #include "logger.h"
 #include "pins.h"
@@ -133,6 +137,7 @@ void canRxTask(void*) {
     const int64_t now_us = esp_timer_get_time();
     logger::push(frame, canlog::Direction::kRx, now_us);
     can_commands::onFrame(frame);
+    garage_wifi::onFrame(frame, now_us);
     monitor.onFrame(frame, now_us);
   }
 }
@@ -310,6 +315,11 @@ void setup() {
                 log_ok ? "started, looking for a card" : "FAILED to start", pins::kSdSck,
                 pins::kSdMosi, pins::kSdMiso, pins::kSdCs);
   startTask(logger::task, "logger", cfg::kLogTaskStack, cfg::kLogTaskPrio);
+
+  // Garage Wi-Fi: the radio stays off until `wifi on` and the session rules
+  // allow it. A board that failed its check never turns the radio on.
+  garage_wifi::begin(!g_blocked, &engineTurning);
+  startTask(garage_wifi::task, "garage", cfg::kGarageTaskStack, cfg::kGarageTaskPrio);
 
   can_commands::begin(&emitFrame, &engineTurning);
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);

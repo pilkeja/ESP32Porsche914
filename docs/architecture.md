@@ -68,6 +68,7 @@ The sensor registry, SignalStore and frame scheduler all run in the one sensor t
 | sensors | 3 | 10 ms | Registry sample, then frame scheduler |
 | logger | 1 | 100 ms | SD writes in 4 KiB chunks, fsync every 1 s, file rotation, card retry |
 | console | 1 | 50 ms | Serial commands: installed sensors, calibration (writes NVS); carries out queued CAN commands (dash "set installed") and replies on 0x681 |
+| garage | 1 | 100 ms | Garage Wi-Fi session rules; starts and stops the radio and the web page ([wifi_service.md](wifi_service.md)). The web page itself runs in ESP-IDF's HTTP server task (priority 1) only while a session is open |
 
 Every task subscribes to the task watchdog and feeds it once per loop. Producers never block on the logger: if its queue is full they drop the frame and count it.
 
@@ -203,9 +204,9 @@ In Wokwi the card is a `wokwi-microsd-card` part (SPI only). `wokwi.toml` loads 
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter. Details in "SD card logger" above.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
-- **Garage Wi-Fi (log download and OTA):** approved 2026-12-15, see [wifi_service.md](wifi_service.md). Wi-Fi only in a garage session (key off, engine stopped, judged by Node A's own inputs), signed firmware with automatic rollback, Node C updated over USB only. Keep the two-slot app partition tables.
+- **Garage Wi-Fi (log download and OTA):** approved 2026-12-15, see [wifi_service.md](wifi_service.md). Step 1 (session rules and log download) is built: `src/garage_wifi.*`, rules in `lib/p914_garage`. Wi-Fi only in a garage session (key off, engine stopped, judged by Node A's own inputs), signed firmware with automatic rollback, Node C updated over USB only. Keep the two-slot app partition tables.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_resistive`, `lib/p914_log`, `lib/p914_dash`, `lib/p914_knock` and other pure math (scaling, packing). Every test in `test/` is native-only; the board envs set `test_ignore = *` so `pio test` and the VS Code Testing panel never try to run them on a board. They need a host C++ compiler (MinGW-w64 on Windows); GitHub CI runs them on every PR and is the source of truth.
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_resistive`, `lib/p914_log`, `lib/p914_dash`, `lib/p914_knock`, `lib/p914_garage` and other pure math (scaling, packing). Every test in `test/` is native-only; the board envs set `test_ignore = *` so `pio test` and the VS Code Testing panel never try to run them on a board. They need a host C++ compiler (MinGW-w64 on Windows); GitHub CI runs them on every PR and is the source of truth.
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -320,7 +321,7 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 | SD card logger: every frame sent and received, candump text, one file per boot, 1 s fsync, oldest-log cleanup, card retry with backoff, `logger_state` in 0x1F0 node health, console `log`; logic in `lib/p914_log` with native tests; Wokwi microSD card | Done (SD logger change). Real card checks: write speed and stalls (watch `dropped`), power-cut test, card swap |
 | CAN "set installed" command: Node A carries it out (`src/can_commands.*`, NVS, reply 0x681, refused while the engine turns), dash side `InstalledSetter` in `lib/p914_dash` (resend and answer matching), codecs in `lib/p914_can`, protocol 7, console `dash install` bench test in Wokwi | Done (settings change, M5). The dash calls it from the Sensors screen once the Node B board runs |
 | Ignition sense for a clean key-off | Later |
-| Garage Wi-Fi: log download and signed OTA updates ([wifi_service.md](wifi_service.md)) | Spec approved 2026-12-15 (M11); build step 1 next |
+| Garage Wi-Fi step 1: session rules in `lib/p914_garage` with native tests, Node A hotspot (Wokwi: Wokwi-GUEST plus port forward), web login, log list, download and delete through the logger's card-access functions, console `wifi` commands ([wifi_service.md](wifi_service.md)) | Built (M11 step 1). Live mode needs the ignition sense input (step 3); signed updates are step 2 |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node B screens: `lib/p914_dash_ui` (LVGL 9.6.0: Home, Critical, Engine tuning, Peaks, Diagnostics, Settings > Sensors, alert ring and banner, security shield, splash, boot failure), `dash_view` display model and `peaks` in `lib/p914_dash` with native tests, `env:dash_render` PNG previews in CI ([node_b_ui.md](node_b_ui.md#screen-previews)) | Built (dash screens change, M7); display and touch drivers wait for the Node B board self-test |

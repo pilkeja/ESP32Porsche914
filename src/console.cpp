@@ -10,10 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <auth.h>
+#include <garage.h>
 #include <p914_can.h>
 
 #include "can_commands.h"
 #include "config.h"
+#include "garage_wifi.h"
 #include "logger.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
@@ -28,6 +31,10 @@ size_t g_count = 0;
 ThermocoupleSensor* const* g_thermo = nullptr;
 size_t g_thermo_count = 0;
 ResistiveSensor* g_resistive = nullptr;
+
+// The next line is a password (not echoed, not lower-cased, wiped after use).
+enum class SecretInput : uint8_t { kNone, kWifiPass, kWebPass };
+SecretInput g_expect = SecretInput::kNone;
 
 constexpr const char* kNames =
     "rpm supply tps map oil fuel afr batt cht1 cht2 egt1 oiltemp fuellevel";
@@ -242,6 +249,14 @@ void printHelp() {
   say("  cal <name> reset             offset 0, scale 1");
   say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
   say("  log                          SD card logger status");
+  say("  wifi status                  garage Wi-Fi session (log download)");
+  say("  wifi on | off                start or end a garage session (key off, engine stopped)");
+  if (cfg::kCanSelfTestLoopback) {
+    say("  wifi on wokwi                bench/Wokwi: join Wokwi-GUEST instead of the hotspot");
+  }
+  say("  wifi pass set                hotspot password, 12-63 chars (asked next, not shown)");
+  say("  wifi webpass set             web page password, 8-63 chars (asked next, not shown)");
+  say("  wifi channel <1-13>          hotspot channel");
   if (cfg::kCanSelfTestLoopback) {
     say("  dash install <name|all> on|off  bench test: send the dash's CAN command (0x602)");
   }
@@ -440,6 +455,83 @@ void printLog() {
       static_cast<unsigned long>(l.mounts));
 }
 
+void printWifi() {
+  const garage_wifi::Status st = garage_wifi::status();
+  say("Garage Wi-Fi: %s%s%s", garage::stateName(st.state),
+      st.reason != garage::Reason::kNone ? " - " : "",
+      st.reason != garage::Reason::kNone ? garage::reasonName(st.reason) : "");
+  say("  network   %s%s%s, channel %u", garage_wifi::networkName(st.network),
+      st.ssid[0] != '\0' ? " " : "", st.ssid, st.channel);
+  if (st.state == garage::State::kOn) {
+    say("  address   %s%s, %u device(s), closes in %lu s at most",
+        st.ip[0] != '\0' ? "http://" : "(joining)", st.ip, st.devices,
+        static_cast<unsigned long>(st.remaining_s));
+  }
+  say("  passwords Wi-Fi %s, web page %s", st.wifi_password_set ? "set" : "NOT SET",
+      st.web_password_set ? "set" : "NOT SET");
+  say("  since boot %lu sessions, %lu downloads, %lu wrong web passwords",
+      static_cast<unsigned long>(st.sessions), static_cast<unsigned long>(st.downloads),
+      static_cast<unsigned long>(st.logins_failed));
+  if (cfg::kLiveMode) {
+    say("  live mode: a session needs the ignition sense input (not built yet)");
+  }
+}
+
+void doWifi(const char* a, const char* b) {
+  if (a == nullptr || strcmp(a, "status") == 0) {
+    printWifi();
+  } else if (strcmp(a, "on") == 0) {
+    const bool wokwi = b != nullptr && strcmp(b, "wokwi") == 0;
+    if (b != nullptr && !wokwi) {
+      say("Usage: wifi on [wokwi]");
+      return;
+    }
+    const char* why = nullptr;
+    if (!garage_wifi::request(wokwi ? garage_wifi::Network::kWokwi : garage_wifi::Network::kHotspot,
+                              &why)) {
+      say("Not started: %s", why != nullptr ? why : "refused");
+      return;
+    }
+    say("Garage Wi-Fi requested (%s). It starts once the engine has been stopped for 5 s%s; "
+        "'wifi status' shows why it waits.",
+        wokwi ? "Wokwi-GUEST" : "hotspot", cfg::kLiveMode ? " and the key has been off for 5 s" : "");
+  } else if (strcmp(a, "off") == 0) {
+    garage_wifi::cancel();
+    say("Garage Wi-Fi off");
+  } else if (strcmp(a, "pass") == 0 && b != nullptr && strcmp(b, "set") == 0) {
+    g_expect = SecretInput::kWifiPass;
+    say("Type the hotspot password (12-63 characters) and press Enter. It is not shown.");
+  } else if (strcmp(a, "webpass") == 0 && b != nullptr && strcmp(b, "set") == 0) {
+    g_expect = SecretInput::kWebPass;
+    say("Type the web page password (8-63 characters) and press Enter. It is not shown.");
+  } else if (strcmp(a, "channel") == 0 && b != nullptr) {
+    const long ch = strtol(b, nullptr, 10);
+    if (ch < 1 || ch > 13 || !garage_wifi::setChannel(static_cast<uint8_t>(ch))) {
+      say("Channel must be 1-13");
+      return;
+    }
+    say("Hotspot channel %ld (used from the next session)", ch);
+  } else {
+    say("Usage: wifi status | on [wokwi] | off | pass set | webpass set | channel <1-13>");
+  }
+}
+
+// A password line: never echoed or lower-cased; wiped after use.
+void takeSecret(char* line, size_t len) {
+  const SecretInput what = g_expect;
+  g_expect = SecretInput::kNone;
+  bool ok = false;
+  if (what == SecretInput::kWifiPass) {
+    ok = garage_wifi::setWifiPassword(line);
+    say(ok ? "Hotspot password saved." : "Not saved: it must be 12-63 printable characters.");
+  } else if (what == SecretInput::kWebPass) {
+    ok = garage_wifi::setWebPassword(line);
+    say(ok ? "Web password saved (only a salted hash is kept)."
+           : "Not saved: it must be 8-63 printable characters.");
+  }
+  auth::wipe(line, len);
+}
+
 void execute(char* line) {
   for (char* p = line; *p != '\0'; ++p) *p = static_cast<char>(tolower(static_cast<unsigned char>(*p)));
   char* save = nullptr;
@@ -462,6 +554,8 @@ void execute(char* line) {
     printLog();
   } else if (strcmp(cmd, "dash") == 0) {
     doDash(a1, a2, a3);
+  } else if (strcmp(cmd, "wifi") == 0) {
+    doWifi(a1, a2);
   } else {
     say("Unknown command '%s'. Type 'help'.", cmd);
   }
@@ -495,8 +589,15 @@ void task(void*) {
       const int c = Serial.read();
       if (c < 0) break;
       if (c == '\r' || c == '\n') {
-        if (overflow) {
+        if (overflow && g_expect != SecretInput::kNone) {
+          g_expect = SecretInput::kNone;
+          auth::wipe(line, sizeof(line));
+          say("Not saved: too long.");
+        } else if (overflow) {
           say("Line too long (max %u characters)", static_cast<unsigned>(sizeof(line) - 1));
+        } else if (len > 0 && g_expect != SecretInput::kNone) {
+          line[len] = '\0';
+          takeSecret(line, sizeof(line));
         } else if (len > 0) {
           line[len] = '\0';
           say("> %s", line);
