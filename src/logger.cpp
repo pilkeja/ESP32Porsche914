@@ -244,11 +244,25 @@ void writeBuffer(int64_t now_us) {
       return;
     }
   }
-  const size_t written = g_file.write(reinterpret_cast<const uint8_t*>(g_buf), g_len);
-  if (written != g_len) {
-    ++g_write_errors;
-    fail(Detail::kWriteError, now_us);
-    return;
+  // Hand the text to the file one card sector at a time. FatFs then always
+  // writes single blocks (CMD24): a larger write lets it send several whole
+  // sectors at once as a multi-block write (ACMD23 + CMD25), which the Wokwi
+  // card fails, and single blocks are plenty for a few KB/s.
+  size_t written = 0;
+  while (written < g_len) {
+    const size_t remaining = g_len - written;
+    const size_t piece = remaining < cfg::kLogCardWriteBytes ? remaining : cfg::kLogCardWriteBytes;
+    const size_t n = g_file.write(reinterpret_cast<const uint8_t*>(g_buf + written), piece);
+    written += n;
+    if (n != piece) {
+      ++g_write_errors;
+      Serial.printf("[LOG] write failed after %lu of %lu bytes (file LOG%05lu.LOG at %lu bytes)\r\n",
+                    static_cast<unsigned long>(written), static_cast<unsigned long>(g_len),
+                    static_cast<unsigned long>(g_file_number.load()),
+                    static_cast<unsigned long>(g_file_bytes + written));
+      fail(Detail::kWriteError, now_us);
+      return;
+    }
   }
   g_file_bytes += written;
   g_bytes_written += static_cast<uint32_t>(written);
