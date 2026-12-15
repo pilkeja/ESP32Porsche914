@@ -298,12 +298,23 @@ void test_bar_scale_and_colours() {
   TEST_ASSERT_EQUAL(KnockBarColour::kGreen, bars.bar(0).colour);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.75f, bars.bar(1).fill);
   TEST_ASSERT_EQUAL(KnockBarColour::kRed, bars.bar(1).colour);
-  b.car.ratio1_x10 = 15;  // 0.75x threshold: amber
+  b.car.ratio1_x10 = 16;  // 0.8x threshold (1.6x): amber
   b.car.ratio2_x10 = 100; // past the end: bar full
   b.run(50);
   bars.update(b.store, b.now_us);
   TEST_ASSERT_EQUAL(KnockBarColour::kAmber, bars.bar(0).colour);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, bars.bar(1).fill);
+}
+
+void test_amber_starts_at_one_and_a_half() {
+  Bench b = makeCar();
+  dash::KnockBars bars;
+  b.car.ratio1_x10 = 14;
+  b.car.ratio2_x10 = 15;
+  b.run(50);
+  bars.update(b.store, b.now_us);
+  TEST_ASSERT_EQUAL(KnockBarColour::kGreen, bars.bar(0).colour);
+  TEST_ASSERT_EQUAL(KnockBarColour::kAmber, bars.bar(1).colour);
 }
 
 void test_bar_uses_threshold_from_frame() {
@@ -335,8 +346,8 @@ void test_bar_holds_peak_for_one_second() {
   b.run(50);
   bars.update(b.store, b.now_us);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, bars.bar(0).peak_ratio);
-  // 1.0x is exactly half the 2.0x threshold: amber, as the spec reads.
-  TEST_ASSERT_EQUAL(KnockBarColour::kAmber, bars.bar(0).colour);
+  // 1.0x (a healthy engine) is under 1.5x: green.
+  TEST_ASSERT_EQUAL(KnockBarColour::kGreen, bars.bar(0).colour);
 }
 
 void test_bar_no_spark_counts_as_zero() {
@@ -366,7 +377,8 @@ void test_bar_dashes_when_not_listening_or_lost() {
 }
 
 void test_segment_colours_and_lit_count() {
-  // 16 segments over 0-2x threshold: 4 green, 4 amber, 8 red.
+  // 16 segments over 0-2x threshold: 6 green (to 0.75x threshold), 2 amber,
+  // 8 red.
   constexpr size_t n = 16;
   size_t green = 0, amber = 0, red = 0;
   for (size_t i = 0; i < n; ++i) {
@@ -376,8 +388,8 @@ void test_segment_colours_and_lit_count() {
       case KnockBarColour::kRed: ++red; break;
     }
   }
-  TEST_ASSERT_EQUAL_UINT32(4, green);
-  TEST_ASSERT_EQUAL_UINT32(4, amber);
+  TEST_ASSERT_EQUAL_UINT32(6, green);
+  TEST_ASSERT_EQUAL_UINT32(2, amber);
   TEST_ASSERT_EQUAL_UINT32(8, red);
   TEST_ASSERT_EQUAL_UINT32(0, dash::knockSegmentsLit(0.0f, n));
   TEST_ASSERT_EQUAL_UINT32(8, dash::knockSegmentsLit(0.5f, n));
@@ -450,6 +462,7 @@ int main(int, char**) {
   RUN_TEST(test_knock_node_not_fitted_stays_quiet);
   RUN_TEST(test_bank_not_fitted_is_hidden_and_quiet);
   RUN_TEST(test_bar_scale_and_colours);
+  RUN_TEST(test_amber_starts_at_one_and_a_half);
   RUN_TEST(test_bar_uses_threshold_from_frame);
   RUN_TEST(test_bar_holds_peak_for_one_second);
   RUN_TEST(test_bar_no_spark_counts_as_zero);

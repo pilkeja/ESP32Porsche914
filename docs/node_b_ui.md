@@ -153,7 +153,7 @@ Starting values for the Type 4, adjustable in settings.
 
 Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md#node-e-knock-monitor)); built in the dash knock change, after Node E.
 
-- **Tuning screen:** one bar per bank (cyl 1-2, cyl 3-4), 0 to 2x the threshold, from 0x110 `ratioN_x10` / `threshold_x10`, so the threshold sits in the middle of the bar. The bar holds its peak for 1 s. Under 50 % of the threshold it is green, up to the threshold amber, above it red. A bank that is not fitted is hidden; stale shows grey dashes.
+- **Tuning screen:** one bar per bank (cyl 1-2, cyl 3-4), 0 to 2x the threshold, from 0x110 `ratioN_x10` / `threshold_x10`, so the threshold sits in the middle of the bar. The bar holds its peak for 1 s. Under 75 % of the threshold it is green (under 1.5x at the default 2.0x threshold; James, 2026-12-15, so a healthy engine at about 1.0x reads green), up to the threshold amber, above it red. The split is `KnockBarConfig::amber_from`. A bank that is not fitted is hidden; stale shows grey dashes.
   - Drawn as a segmented bar like the MAP and TPS bars in James's Engine tuning design: lit segments up to the live reading, each segment coloured by where it sits on the scale (green, amber, red, as above), and a marker line at the held peak. The number shown beside it is the held peak (for example "1.4x").
   - A bank that reads OK with no value (0xFF: listening, but no spark on that bank in the last 50 ms, common at idle) counts as 0, so the held peak still drops back after 1 s.
   - The bar needs a valid threshold from Node E; without one it shows dashes.
@@ -162,7 +162,6 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
   - HEAVY KNOCK replaces the KNOCK banner while it is active (like CHT CRITICAL replaces CHT HIGH). An unknown `level` (0xFF, frame missing, Node E lost) clears both; no hold time, because Node E already debounces.
   - The alert value is the louder bank's live ratio.
 - **Peaks screen:** the highest ratio per bank and the number of knock events per bank since the last peak reset (counted from the wrapping 0x110 counters). The dash adds up the counter differences frame by frame; after a gap longer than the stale time (Node E restarting) it starts again from the new counter value instead of counting the jump. Only OK readings count towards the highest ratio.
-- **Open point for James:** Node E's ratio is relative to the engine's normal noise, so a healthy engine reads about 1.0x, which is exactly 50 % of the default 2.0x threshold. With the colour bands as agreed, the bar sits on the green/amber edge at normal running. Moving amber to start at 75 % of the threshold (1.5x) would keep a healthy engine green. The split is one setting (`KnockBarConfig::amber_from`); it stays at 50 % until James decides.
 - **Log:** nothing extra: the SD black box on Node A records 0x110 and 0x111 like every frame.
 
 ### Behaviour

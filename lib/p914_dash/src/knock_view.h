@@ -38,11 +38,14 @@ struct KnockBar {
 struct KnockBarConfig {
   uint32_t peak_hold_ms = 1000;  // the bar holds its peak this long
   float full_scale = 2.0f;       // bar end, in multiples of the threshold
-  float amber_from = 0.5f;       // amber from this fraction of the threshold
+  // Amber from this fraction of the threshold. 0.75 = 1.5x background at
+  // the default 2.0x threshold (James, 2026-12-15), so a healthy engine at
+  // about 1.0x reads green.
+  float amber_from = 0.75f;
 };
 
-// Colour of segment `i` of `segments` (0 = left end): green under half the
-// threshold, amber up to the threshold, red above it.
+// Colour of segment `i` of `segments` (0 = left end): green under
+// amber_from of the threshold, amber up to the threshold, red above it.
 KnockBarColour knockSegmentColour(size_t i, size_t segments,
                                   const KnockBarConfig& cfg = KnockBarConfig{});
 // Number of lit segments for a fill of 0..1 (rounded, so a reading just
