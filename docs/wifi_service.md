@@ -1,6 +1,6 @@
 # Garage Wi-Fi: log download and firmware updates (spec)
 
-**Status: proposed 2026-12-15, waiting for James's approval.** Nothing here is built yet. Choices W1-W3 at the end are James's; every other choice below is a recommendation that he can override when he approves.
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Nothing here is built yet; the build order is below.
 
 Two features, both for the garage only:
 
@@ -86,7 +86,7 @@ A small web page served by Node A (Arduino-ESP32's `WebServer` or ESP-IDF's `esp
 
 **HTTP inside an encrypted Wi-Fi, not HTTPS (recommended):** the Wi-Fi link itself is WPA2/WPA3 encrypted and only one device can join, so the password and logs are not readable on the air. HTTPS with a self-signed certificate would add browser warnings on every visit, use about 40 KB more RAM per connection and slow downloads, for little gain on a one-device private network. Firmware integrity never depends on the transport: it comes from the signature. HTTPS can be added later without changing anything else.
 
-Heap: the Wi-Fi driver, network stack and web server allocate memory when a session starts and free it when it ends. That is a new, limited exception to the CLAUDE.md "no heap after setup()" rule, of the same kind as the SD library's exception: allocation happens only at session start and end, never per CAN frame and never while the car can be driven. It needs James's approval with the spec and goes in CLAUDE.md in the first build step.
+Heap: the Wi-Fi driver, network stack and web server allocate memory when a session starts and free it when it ends. That is a new, limited exception to the CLAUDE.md "no heap after setup()" rule, of the same kind as the SD library's exception: allocation happens only at session start and end, never per CAN frame and never while the car can be driven. James approved it with the spec (2026-12-15); it goes in CLAUDE.md in the first build step.
 
 ## Firmware updates (OTA)
 
@@ -187,8 +187,11 @@ Steps 1 and 2 work on the bench and in Wokwi now. In the car they wait for step 
 
 ## James's choices
 
-- [ ] **W1 Network.** Recommended: Node A is its own hotspot (`P914-xxxx`, WPA2/WPA3, one device). Alternative: join the home Wi-Fi.
-- [ ] **W2 Node C.** Recommended: USB updates only, Wi-Fi and Bluetooth off in every Node C build. Alternative: Wi-Fi updates through Node A with the extra protection above.
-- [ ] **W3 Power in the garage.** Recommended: latched telemetry supply for Nodes A, B and E, with the key off. Alternative: USB charger to Node A in the garage (Node A only).
+Approved 2026-12-15: every recommendation taken.
+
+
+- [x] **W1 Network.** Recommended: Node A is its own hotspot (`P914-xxxx`, WPA2/WPA3, one device). Alternative: join the home Wi-Fi.
+- [x] **W2 Node C.** Recommended: USB updates only, Wi-Fi and Bluetooth off in every Node C build. Alternative: Wi-Fi updates through Node A with the extra protection above.
+- [x] **W3 Power in the garage.** Recommended: latched telemetry supply for Nodes A, B and E, with the key off. Alternative: USB charger to Node A in the garage (Node A only).
 
 Recommended defaults that come with approval unless James says otherwise: session started by console or dash and only with the key off; 15 minutes idle / 60 minutes maximum; HTTP inside the encrypted Wi-Fi; web login with lockout; delete only with a click; ECDSA P-256 signing on James's PC only; downgrades only after `ota allow-downgrade` over USB; Node A as the update hub for Nodes B and E; the limited heap exception for Wi-Fi sessions.

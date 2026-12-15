@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan written on 15 Dec 2026, waiting for James's approval.** Nothing is built yet. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Nothing is built yet. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -35,9 +35,9 @@ There are no default passwords: Wi-Fi won't start until you've set both password
 - **Dash (Node B) and knock node (Node E):** later, you'd still only connect to Node A. You upload their firmware there, and Node A hands it to them. Each node checks your signature itself before installing.
 - **Node C (immobilizer):** recommended to stay **USB only**, with its Wi-Fi switched off for good. It's the security node, so it shouldn't have a way in over the air.
 
-## Decisions for James
+## Decisions (James chose all the recommendations)
 
-| | Question | Recommended |
+| | Question | Chosen |
 |---|---|---|
 | W1 | Car's own Wi-Fi network, or join your home Wi-Fi? | The car's own network: works anywhere, no home password stored in the car |
 | W2 | Can Node C be updated over Wi-Fi? | No, USB only |
