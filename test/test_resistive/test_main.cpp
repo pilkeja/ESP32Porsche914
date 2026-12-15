@@ -1,6 +1,7 @@
 // Native unit tests for lib/p914_resistive: divider maths, sender tables
 // (VDO oil temperature NTC, VDO fuel float), calibration limits, fault
-// detection and debounce, filtering, and the ADS1115 register maths.
+// detection and debounce, filtering, the ADS1115 register maths, and the
+// sender presets (240-33 and 0-90 ohm fuel, Bosch NTC, beta-model NTC).
 // No hardware calls.
 //
 // Run with: pio test -e native
@@ -29,6 +30,22 @@ constexpr resistive::ChannelConfig kOil = {
     kOilTable, 8, true, kPullUp, 20000.0f, 3.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
 constexpr resistive::ChannelConfig kFuel = {
     kFuelTable, 2, false, kPullUp, 400.0f, 3.0f, -10.0f, 110.0f, 0.0f, 100.0f, 0.03f, 3};
+
+constexpr resistive::Point kFuel240Table[] = {{33.0f, 100.0f}, {240.0f, 0.0f}};
+constexpr resistive::ChannelConfig kFuel240 = {
+    kFuel240Table, 2, false, kPullUp, 400.0f, 10.0f, -10.0f, 110.0f, 0.0f, 100.0f, 0.03f, 3};
+constexpr resistive::Point kFuel090Table[] = {{0.0f, 0.0f}, {90.0f, 100.0f}};
+constexpr resistive::ChannelConfig kFuel090 = {
+    kFuel090Table, 2, false, kPullUp, 200.0f, 0.0f, -10.0f, 110.0f, 0.0f, 100.0f, 0.03f, 3};
+constexpr resistive::Point kBoschTable[] = {
+    {57.7f, 150.0f},  {89.3f, 130.0f},  {113.0f, 120.0f}, {186.0f, 100.0f},
+    {323.0f, 80.0f},  {596.0f, 60.0f},  {1175.0f, 40.0f}, {2500.0f, 20.0f},
+    {5896.0f, 0.0f},  {15462.0f, -20.0f}, {45313.0f, -40.0f},
+};
+constexpr resistive::ChannelConfig kBosch = {
+    kBoschTable, 11, true, kPullUp, 100000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+constexpr resistive::ChannelConfig kBetaBase = {
+    nullptr, 0, true, kPullUp, 0.0f, 0.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
 
 constexpr resistive::Calibration kNoCal{};
 
@@ -213,6 +230,93 @@ void test_ads1115_counts_to_mv() {
   TEST_ASSERT_EQUAL_UINT32(8594, ads1115::conversionUs(ads1115::Rate::k128));
 }
 
+void test_fuel_240_33_preset() {
+  TEST_ASSERT_TRUE(resistive::tableValid(kFuel240));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, resistive::tableValue(240.0f, kFuel240));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, resistive::tableValue(33.0f, kFuel240));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 50.0f, resistive::tableValue(136.5f, kFuel240));
+  // Range check on the ADS1115: 33-240 ohm on 1 k from 3.3 V = 105-639 mV.
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 105.4f, mvFor(33.0f));
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 638.7f, mvFor(240.0f));
+  resistive::Processor p(kFuel240);
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 50.0f, settle(p, 136.5f).value);
+  resistive::Processor s(kFuel240);
+  resistive::Result r;
+  for (int i = 0; i < 3; ++i) r = s.update(mvFor(2.0f), kRef, kNoCal);
+  TEST_ASSERT_EQUAL_HEX8(fault::kShortCircuit, r.faults);
+}
+
+void test_fuel_0_90_preset_has_no_short_fault() {
+  TEST_ASSERT_TRUE(resistive::tableValid(kFuel090));
+  // 0-90 ohm = 0-272 mV: still about 2200 ADS1115 counts from empty to full.
+  TEST_ASSERT_TRUE(mvFor(90.0f) / 0.125f > 2000.0f);
+  resistive::Processor p(kFuel090);
+  resistive::Result r = settle(p, 0.0f);  // empty tank is a dead short
+  TEST_ASSERT_EQUAL(SignalState::kOk, r.state);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, r.value);
+  resistive::Processor f(kFuel090);
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 100.0f, settle(f, 90.0f).value);
+  resistive::Processor o(kFuel090);
+  for (int i = 0; i < 3; ++i) r = o.update(kRef, kRef, kNoCal);
+  TEST_ASSERT_EQUAL_HEX8(fault::kOpenCircuit, r.faults);
+}
+
+void test_bosch_ntc_preset() {
+  TEST_ASSERT_TRUE(resistive::tableValid(kBosch));
+  resistive::Processor p(kBosch);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 100.0f, settle(p, 186.0f).value);
+  resistive::Processor c(kBosch);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 20.0f, settle(c, 2500.0f).value);
+  // -30 C (about 26 k) is still a reading, not an open wire.
+  resistive::Processor cold(kBosch);
+  const resistive::Result r = settle(cold, 26000.0f);
+  TEST_ASSERT_EQUAL(SignalState::kOk, r.state);
+  TEST_ASSERT_FLOAT_WITHIN(2.0f, -30.0f, r.value);
+}
+
+void test_beta_model() {
+  TEST_ASSERT_TRUE(resistive::betaValid(2000.0f, 3500.0f));
+  TEST_ASSERT_FALSE(resistive::betaValid(50.0f, 3500.0f));
+  TEST_ASSERT_FALSE(resistive::betaValid(2000.0f, 9000.0f));
+  TEST_ASSERT_FALSE(resistive::betaValid(NAN, 3500.0f));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 2000.0f, resistive::betaOhms(2000.0f, 3500.0f, 25.0f));
+  // 10k B3950 thermistor at 100 C: 10000 x exp(3950 x (1/373.15 - 1/298.15)) = 697.5 ohm.
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 697.5f, resistive::betaOhms(10000.0f, 3950.0f, 100.0f));
+  resistive::Point t[resistive::kBetaPoints];
+  TEST_ASSERT_TRUE(resistive::fillBetaTable(2000.0f, 3500.0f, -40.0f, 200.0f, t,
+                                            resistive::kBetaPoints));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 200.0f, t[0].value);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, -40.0f, t[resistive::kBetaPoints - 1].value);
+  for (size_t i = 1; i < resistive::kBetaPoints; ++i) TEST_ASSERT_TRUE(t[i].ohms > t[i - 1].ohms);
+  TEST_ASSERT_FALSE(resistive::fillBetaTable(10.0f, 3500.0f, -40.0f, 200.0f, t, 13));
+}
+
+void test_beta_config_reads_back_its_curve() {
+  resistive::Point buf[resistive::kBetaPoints];
+  resistive::ChannelConfig c{};
+  TEST_ASSERT_TRUE(resistive::betaConfig(2000.0f, 3500.0f, kBetaBase, buf, c));
+  TEST_ASSERT_TRUE(resistive::tableValid(c));
+  TEST_ASSERT_TRUE(c.open_above_ohms > resistive::betaOhms(2000.0f, 3500.0f, -40.0f));
+  TEST_ASSERT_TRUE(c.short_below_ohms < resistive::betaOhms(2000.0f, 3500.0f, 200.0f));
+  // Between table points (log interpolation of a beta curve): within 1 C.
+  for (float t = -30.0f; t <= 150.0f; t += 7.0f) {
+    const float ohms = resistive::betaOhms(2000.0f, 3500.0f, t);
+    TEST_ASSERT_FLOAT_WITHIN(1.0f, t, resistive::tableValue(ohms, c));
+  }
+  resistive::Processor p(c);
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 90.0f, settle(p, resistive::betaOhms(2000.0f, 3500.0f, 90.0f)).value);
+  TEST_ASSERT_FALSE(resistive::betaConfig(2000.0f, 100.0f, kBetaBase, buf, c));
+}
+
+void test_configure_switches_sender() {
+  resistive::Processor p(kFuel240);
+  settle(p, 136.5f);  // 50 % on 240-33
+  p.configure(kFuel090);
+  TEST_ASSERT_FALSE(p.hasValue());
+  const resistive::Result r = p.update(mvFor(45.0f), kRef, kNoCal);
+  TEST_ASSERT_FLOAT_WITHIN(0.2f, 50.0f, r.value);  // no filtering from the old sender
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_sender_ohms_from_divider);
@@ -231,5 +335,11 @@ int main() {
   RUN_TEST(test_ads1115_start_word);
   RUN_TEST(test_ads1115_conversion_done);
   RUN_TEST(test_ads1115_counts_to_mv);
+  RUN_TEST(test_fuel_240_33_preset);
+  RUN_TEST(test_fuel_0_90_preset_has_no_short_fault);
+  RUN_TEST(test_bosch_ntc_preset);
+  RUN_TEST(test_beta_model);
+  RUN_TEST(test_beta_config_reads_back_its_curve);
+  RUN_TEST(test_configure_switches_sender);
   return UNITY_END();
 }

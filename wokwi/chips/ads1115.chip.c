@@ -13,8 +13,10 @@
 // The model finishes it at once, so the config register always reads OS = 1.
 //
 // Sliders (click the chip while the simulation runs):
-//   Oil temp sender (ohms): 51 = about 90 C, 38.5 = 100 C, 291.5 = 40 C
-//   Fuel sender (ohms):     10 = empty, 95 = half, 180 = full
+//   Oil temp sender (ohms), firmware default Bosch-style NTC preset:
+//                           243 = about 90 C, 186 = 100 C, 1175 = 40 C
+//   Fuel sender (ohms), firmware default 240-33 preset:
+//                           240 = empty, 136 = half, 33 = full
 //   Fault: 0 none, 1 oil sender open, 2 oil sender shorted, 3 fuel sender
 //          open, 4 fuel sender shorted, 5 chip does not answer
 //
@@ -117,8 +119,8 @@ static void on_disconnect(void *user_data) {
 
 void chip_init(void) {
   chip_state_t *chip = &chip_state;
-  chip->attr_oil = attr_init_float("oilOhms", 51.0f);
-  chip->attr_fuel = attr_init_float("fuelOhms", 95.0f);
+  chip->attr_oil = attr_init_float("oilOhms", 243.0f);
+  chip->attr_fuel = attr_init_float("fuelOhms", 136.0f);
   chip->attr_fault = attr_init("fault", 0);
   chip->pointer = 0;
   chip->byte_index = 0;

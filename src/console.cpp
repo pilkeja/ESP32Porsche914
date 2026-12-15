@@ -78,6 +78,8 @@ int channelOf(const char* name) {
   return r >= 0 ? kResistiveChannels[r].can_channel : -1;
 }
 
+const char* presetName(ResistiveChannel ch, const SenderChoice& c);
+
 void printResistive(size_t i) {
   const ResistiveChannelDef& def = kResistiveChannels[i];
   const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
@@ -106,12 +108,87 @@ void printResistive(size_t i) {
   } else {
     snprintf(ohms, sizeof(ohms), "%7s", "open");
   }
-  say("  %-9s ON   ADS1115 AIN%u sender %6.1f mV  ref %6.1f mV  %s ohm  value %7.1f %-2s %-5s "
-      "faults=0x%02X  cal %+.2f x%.3f",
-      def.name, def.ads_input, static_cast<double>(snap.sender_mv),
+  const SenderChoice sender = settings::resistiveSender(ch);
+  say("  %-9s ON   ADS1115 AIN%u [%s] sender %6.1f mV  ref %6.1f mV  %s ohm  value %7.1f %-2s "
+      "%-5s faults=0x%02X  cal %+.2f x%.3f",
+      def.name, def.ads_input, presetName(ch, sender), static_cast<double>(snap.sender_mv),
       static_cast<double>(snap.ref_mv), ohms, static_cast<double>(snap.value), def.unit,
       p914::stateName(snap.state), snap.faults, static_cast<double>(cal.offset),
       static_cast<double>(cal.scale));
+}
+
+// Preset name of a sender choice, e.g. "240-33".
+const char* presetName(ResistiveChannel ch, const SenderChoice& c) {
+  const ResistiveChannelDef& def = resistiveChannel(ch);
+  return c.preset < def.preset_count ? def.presets[c.preset].name : "?";
+}
+
+void printSender(size_t i) {
+  const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+  const ResistiveChannelDef& def = kResistiveChannels[i];
+  const SenderChoice c = settings::resistiveSender(ch);
+  if (c.preset < def.preset_count && def.presets[c.preset].config == nullptr) {
+    say("%s: sender %s, R25 %.0f ohm, B %.0f", def.name, presetName(ch, c),
+        static_cast<double>(c.r25), static_cast<double>(c.beta));
+  } else {
+    say("%s: sender %s", def.name, presetName(ch, c));
+  }
+  for (uint8_t p = 0; p < def.preset_count; ++p) {
+    say("  %c %-7s %s", p == c.preset ? '*' : ' ', def.presets[p].name, def.presets[p].description);
+  }
+}
+
+bool parseFloat(const char* s, float& out);
+
+// sender                        list the presets and the current choice
+// sender <channel> <preset>     pick a preset (saved; resets that calibration)
+// sender oiltemp beta <R25> <B> any NTC by its data-sheet R25 and B
+void doSender(const char* name, const char* preset, const char* a, const char* b) {
+  if (name == nullptr) {
+    for (size_t i = 0; i < kResistiveChannelCount; ++i) printSender(i);
+    say("Change with: sender <oiltemp|fuellevel> <preset>  (beta: sender oiltemp beta <R25> <B>)");
+    return;
+  }
+  const int r = findResistive(name);
+  if (r < 0) {
+    say("Usage: sender <oiltemp|fuellevel> <preset>. Type 'sender' for the list.");
+    return;
+  }
+  const ResistiveChannel ch = static_cast<ResistiveChannel>(r);
+  const ResistiveChannelDef& def = kResistiveChannels[r];
+  if (preset == nullptr) {
+    printSender(static_cast<size_t>(r));
+    return;
+  }
+  const int p = findPreset(ch, preset);
+  if (p < 0) {
+    say("%s: unknown sender '%s'. Type 'sender %s' for the list.", def.name, preset, def.name);
+    return;
+  }
+  SenderChoice c = settings::resistiveSender(ch);
+  c.preset = static_cast<uint8_t>(p);
+  if (def.presets[p].config == nullptr) {
+    if (a != nullptr || b != nullptr) {
+      if (!parseFloat(a, c.r25) || !parseFloat(b, c.beta)) {
+        say("Usage: sender %s %s <R25 ohm> <B>   e.g. sender %s %s 2000 3500", def.name, preset,
+            def.name, preset);
+        return;
+      }
+    } else if (!resistive::betaValid(c.r25, c.beta)) {
+      c.r25 = def.beta_default_r25;
+      c.beta = def.beta_default_b;
+    }
+    if (!resistive::betaValid(c.r25, c.beta)) {
+      say("%s: rejected. R25 must be %.0f-%.0f ohm and B %.0f-%.0f", def.name,
+          static_cast<double>(resistive::kBetaR25Min), static_cast<double>(resistive::kBetaR25Max),
+          static_cast<double>(resistive::kBetaBMin), static_cast<double>(resistive::kBetaBMax));
+      return;
+    }
+  }
+  const bool ok = settings::setResistiveSender(ch, c);
+  say("%s: sender %s%s", def.name, def.presets[p].name,
+      ok ? " (saved; calibration reset to none)" : " - NVS write FAILED");
+  if (ok) printSender(static_cast<size_t>(r));
 }
 
 // Chip fault code as words, e.g. "open", "short-gnd".
@@ -161,6 +238,7 @@ void printHelp() {
   say("  install <name|all> on|off    switch a sensor channel on or off (saved)");
   say("  cal <name> <offset> <scale>  value = curve x scale + offset (saved)");
   say("  cal <name> reset             offset 0, scale 1");
+  say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
   say("  log                          SD card logger status");
   say("Names: %s", kNames);
 }
@@ -261,14 +339,15 @@ void doResistiveCal(size_t i, const char* a, const char* b) {
     say("Usage: cal %s <offset %s> <scale>   e.g. cal %s -2 1.0", def.name, def.unit, def.name);
     return;
   }
-  if (!resistive::calibrationValid(cal, *def.sender)) {
+  const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+  float offset_max = 0.0f;
+  if (!calibrationValid(ch, settings::resistiveSender(ch), cal, &offset_max)) {
     say("%s: rejected. Scale must be %.1f-%.1f and |offset| at most %.1f %s", def.name,
         static_cast<double>(resistive::kCalScaleMin), static_cast<double>(resistive::kCalScaleMax),
-        static_cast<double>(resistive::tableSpan(*def.sender) * resistive::kCalOffsetSpanFraction),
-        def.unit);
+        static_cast<double>(offset_max), def.unit);
     return;
   }
-  const bool ok = settings::setResistiveCalibration(static_cast<ResistiveChannel>(i), cal);
+  const bool ok = settings::setResistiveCalibration(ch, cal);
   say("%s: offset %+.2f %s, scale %.4f%s", def.name, static_cast<double>(cal.offset), def.unit,
       static_cast<double>(cal.scale), ok ? " (saved)" : " - NVS write FAILED");
 }
@@ -336,6 +415,8 @@ void execute(char* line) {
     printSensors();
   } else if (strcmp(cmd, "install") == 0) {
     doInstall(a1, a2);
+  } else if (strcmp(cmd, "sender") == 0) {
+    doSender(a1, a2, a3, strtok_r(nullptr, " \t", &save));
   } else if (strcmp(cmd, "cal") == 0) {
     doCal(a1, a2, a3);
   } else if (strcmp(cmd, "log") == 0) {

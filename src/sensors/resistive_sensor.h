@@ -13,6 +13,8 @@
 //   - installed: OK, or fault (open circuit, short to ground, out of range,
 //     no answer from the ADS1115, reference rail out of range). A bad read is
 //     reported only after a few in a row; until then the last value stays.
+// Each channel's sender curve is the preset chosen in the NVS settings
+// (console `sender`); a change takes effect at the next reading.
 #pragma once
 
 #include <Arduino.h>
@@ -54,10 +56,16 @@ class ResistiveSensor final : public ISensor {
   float finishConversion();
   void startConversion(uint8_t input);
   void processChannel(size_t i, float mv, int64_t now_us, SignalStore& store);
+  // Load channel i's sender from the settings if it changed.
+  void applySender(size_t i);
   void publish(size_t i, const Snapshot& s);
 
   I2cBus& bus_;
   resistive::Processor processors_[kResistiveChannelCount];
+  SenderChoice senders_[kResistiveChannelCount];  // what processors_ use now
+  bool sender_loaded_[kResistiveChannelCount] = {};
+  // Tables for beta-model NTC presets (built once per change, no heap).
+  resistive::Point beta_tables_[kResistiveChannelCount][resistive::kBetaPoints] = {};
   uint8_t channel_faults_[kResistiveChannelCount] = {};  // sensor task only
   bool started_ = false;  // a conversion is running
   uint16_t start_word_ = 0;
