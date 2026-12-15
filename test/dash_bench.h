@@ -45,6 +45,9 @@ struct Car {
   uint8_t gps_protocol = p914::kProtocolVersion;
   uint8_t immobilizer = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
   bool gps_status_on = true;
+  uint16_t speed_kph_x10 = p914::kNaU16;  // no fix: speed not available
+  uint8_t sats = p914::kNaU8;
+  uint8_t fix_type = p914::kNaU8;
   // Node E (knock monitor): both banks fitted and listening, quiet engine.
   bool knock_node_on = false;
   bool knock_frame_on = true;  // 0x110 sent (false = that frame goes silent)
@@ -127,6 +130,9 @@ struct Bench {
       if (car.gps_status_on) {
         p914::GpsStatus gs;
         gs.immobilizer_state = car.immobilizer;
+        gs.speed_kph_x10 = car.speed_kph_x10;
+        gs.sats = car.sats;
+        gs.fix_type = car.fix_type;
         p914::packGpsStatus(gs, f);
         send(f);
       }
