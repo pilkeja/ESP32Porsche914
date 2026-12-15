@@ -67,7 +67,7 @@ James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set
 
 A startup splash image is owner-supplied and kept on James's PC only (not in the repo). The firmware uses a plain placeholder splash ("914", a red line and the version) until a splash James can publish is chosen.
 
-The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-previews)). Where the designs differ from this spec, the build follows the spec. These differences wait for James's OK:
+The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-previews)). Their visual style is a placeholder: James found it too far from his designs (2026-12-15) and will redesign it; content and behaviour stay as specified. Where the designs differ from this spec, the build follows the spec. These differences wait for James's OK:
 
 - Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel. Built: no transmission temperature, one EGT tile.
 - Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs. Built: ENGINE, DASH, GPS, KNOCK (and CHASSIS once fitted).

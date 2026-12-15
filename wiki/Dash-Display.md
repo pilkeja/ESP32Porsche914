@@ -32,6 +32,8 @@ The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/E
 
 ## The screens as built
 
+**The look of these screens is a placeholder.** They are not close enough to James's designs yet; James will give visual feedback and the screens get redesigned in a later change. What each screen shows and how it behaves stays as agreed.
+
 These are the real dash screens, drawn by the actual dash code with made-up car data. The simulator can't run this display, so GitHub draws them on every change instead (see [[How Checks Work|How-Checks-Work]]). Colours and brightness will be fine-tuned on the real screen.
 
 | Home | Home after a tap | Critical |
