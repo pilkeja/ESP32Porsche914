@@ -250,6 +250,12 @@ void fillRect(int x0, int y0, int x1, int y1, uint16_t colour) {
 
 void fill(uint16_t colour) { fillRect(0, 0, cfg::kLcdWidth - 1, cfg::kLcdHeight - 1, colour); }
 
+bool drawBitmap(int x1, int y1, int x2, int y2, const void* pixels) {
+  if (g_panel == nullptr) return false;
+  // esp_lcd takes the end coordinates exclusive.
+  return esp_lcd_panel_draw_bitmap(g_panel, x1, y1, x2 + 1, y2 + 1, pixels) == ESP_OK;
+}
+
 void colourBars() {
   constexpr uint16_t kBars[] = {kRed, kGreen, kBlue, kWhite};
   constexpr int kBand = cfg::kLcdHeight / 4;
@@ -307,7 +313,7 @@ Outcome touchBegin(I2cBus& bus) {
   return o;
 }
 
-bool touchRead(I2cBus& bus, uint16_t& x, uint16_t& y) {
+bool touchPoll(I2cBus& bus, bool& pressed, uint16_t& x, uint16_t& y) {
   if (g_touch_addr == 0) return false;
   const uint8_t status_reg[2] = {0x81, 0x4E};
   uint8_t status = 0;
@@ -315,19 +321,24 @@ bool touchRead(I2cBus& bus, uint16_t& x, uint16_t& y) {
     return false;
   }
   if ((status & 0x80u) == 0) return false;  // no new data
-  bool got = false;
+  pressed = false;
   if ((status & 0x0Fu) > 0) {
     const uint8_t point_reg[2] = {0x81, 0x50};  // first point: x lo, x hi, y lo, y hi
     uint8_t p[4] = {};
     if (bus.writeRead(g_touch_addr, point_reg, sizeof(point_reg), p, sizeof(p), cfg::kI2cLockMs)) {
       x = static_cast<uint16_t>(p[0] | (p[1] << 8));
       y = static_cast<uint16_t>(p[2] | (p[3] << 8));
-      got = true;
+      pressed = true;
     }
   }
   const uint8_t clear[3] = {0x81, 0x4E, 0x00};  // hand the buffer back to the GT911
   bus.write(g_touch_addr, clear, sizeof(clear), cfg::kI2cLockMs);
-  return got;
+  return true;
+}
+
+bool touchRead(I2cBus& bus, uint16_t& x, uint16_t& y) {
+  bool pressed = false;
+  return touchPoll(bus, pressed, x, y) && pressed;
 }
 
 }  // namespace dash_hw

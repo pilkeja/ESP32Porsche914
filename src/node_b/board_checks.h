@@ -44,7 +44,17 @@ void canLoopback(selftest::Report& r);
 // Normal mode: is our frame acknowledged, and which nodes can we hear?
 void canBus(selftest::Report& r);
 void resetHistory(selftest::Report& r, const BootInfo& boot);
+// NVS as seen by readBootInfo() at this boot (no extra write).
+void nvsFromBoot(selftest::Report& r, const BootInfo& boot);
+// Did the bring-up firmware pass on this board (NVS "bringup_ver")?
+void bringUpRecord(selftest::Report& r, const BootInfo& boot, bool required);
 void skip(selftest::Report& r, uint16_t check, const char* why);
+
+// The short check the dash firmware runs at every boot (hardware gate):
+// chip, flash and PSRAM size, a PSRAM pattern on part of it, internal RAM,
+// NVS, CAN loopback, reset history and the bring-up record. The display,
+// touch and I2C chips are checked by the dash firmware with dash_hw.
+selftest::Report runBootCheck(const BootInfo& boot);
 
 // "psram_rw can_loopback" (checks in `mask`, else "none").
 void listChecks(uint16_t mask, char* buf, size_t len);

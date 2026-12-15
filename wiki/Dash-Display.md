@@ -92,7 +92,7 @@ Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). What's left is the part that talks to the real board: running the screens on the display, the shift-light LEDs and the CAN connection. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). What's left: the shift-light LEDs, remembering your settings and last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
 
 ## Testing the board (self-test)
 
@@ -105,3 +105,15 @@ Like every board, the dash gets a self-test before anything else runs on it. It'
 At the end the screen turns **green** (pass) or **red** (fail), and you can draw on it with a finger to try the touch everywhere. The same result is printed on the serial monitor every 10 seconds and saved on the board.
 
 You need the board on its own, the USB-C cable in the socket marked **UART**, and one jumper wire on the 12-pin header from **D-** to **D+**. Step-by-step instructions are in `docs/node_b_ui.md` ("Board bring-up").
+
+## Running the screens on the board
+
+Once the board has passed its self-test, the dash firmware `node_b` puts the real screens on it, with today's placeholder look (the redesign comes later). It listens on CAN and shows whatever the other nodes send.
+
+Every time it starts, it first runs a short version of the self-test (memory, CAN, screen, touch, and a check that the full self-test passed on this board). If anything fails, the screen shows **BOOT CHECK FAILED** with the reason and the dash doesn't run, so a faulty board never shows numbers you might trust.
+
+Then a "914" splash shows for about 1.5 seconds and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert (on Home, a tap also swaps the big RPM and MPH), hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics to open Settings > Sensors.
+
+**On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical, Engine tuning and Peaks screens have nothing to show yet, so swiping may skip them. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
+
+Step-by-step flashing instructions are in `docs/node_b_ui.md` ("Dash firmware").

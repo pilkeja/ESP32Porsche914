@@ -1,0 +1,405 @@
+// main.cpp - P914 Node B (dash) firmware, step 1: the dash screens live on
+// the Waveshare ESP32-S3-Touch-LCD-2.8C. PlatformIO env "node_b".
+//
+// What runs: the board check at every boot (hardware gate), then the five
+// dash screens from lib/p914_dash_ui (placeholder look, see
+// docs/node_b_ui.md) fed by real CAN frames through lib/p914_dash: store,
+// alerts, knock bars, peaks and the display model. Swipe to change screen,
+// tap to acknowledge alerts (and swap RPM / MPH on Home), hold 2 s on Peaks
+// to reset them, hold 2 s on Diagnostics for Settings > Sensors.
+//
+// Not yet: the shift light LEDs, saving settings and the last screen in NVS,
+// sending the Sensors screen's changes to Node A, and the RTC. The switches
+// on the Sensors screen move, but Save does not send anything yet.
+//
+// A failed boot check keeps the dash out of normal operation: the screen
+// shows "BOOT CHECK FAILED" and the reason, no values are drawn, only the
+// heartbeat (state 3 = fault) goes out, and the console repeats why.
+//
+// Tasks (periodic work uses vTaskDelayUntil; each task feeds the watchdog):
+//   ui        - LVGL (the only task that touches it), alerts, buzzer, 100 Hz
+//   can_rx    - drains the TWAI RX queue into the dash store
+//   can_health- TWAI state changes and bus-off recovery, status line every 5 s
+//   heartbeat - 0x702 once a second
+#include <Arduino.h>
+#include <Wire.h>
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <esp_task_wdt.h>
+#include <esp_timer.h>
+#include <freertos/FreeRTOS.h>
+
+#include <p914_can.h>
+#include <p914_dash.h>
+#include <p914_dash_ui.h>
+#include <selftest.h>
+
+#include "../i2c_bus.h"
+#include "board_checks.h"
+#include "boot_info.h"
+#include "can_bus.h"
+#include "config.h"
+#include "dash_hw.h"
+#include "lvgl_port.h"
+#include "pins.h"
+
+namespace {
+
+using selftest::Outcome;
+
+I2cBus g_i2c(Wire, "dash");
+BootInfo g_boot;
+
+// Written once in setup() before the tasks start.
+bool g_blocked = false;
+bool g_degraded = false;
+bool g_can_ok = false;
+bool g_display_ok = false;
+char g_reason[96] = {};
+
+// The dash store: written by can_rx, copied by the UI task. Shared through
+// this spinlock; the UI works on its own copy and never draws under it.
+portMUX_TYPE g_store_mux = portMUX_INITIALIZER_UNLOCKED;
+dash::DashStore g_store;
+
+// UI task only.
+dash::DashStore g_snapshot;
+dash::AlertEngine g_alerts;
+dash::KnockBars g_knock;
+dash::KnockPeaks g_knock_peaks;
+dash::Peaks g_peaks;
+dash::ViewSettings g_settings;
+dash::DashView g_view;
+dash_ui::DashUi g_ui;
+bool g_buzzer_on = false;
+
+void subscribeWatchdog(const char* task_name) {
+  const esp_err_t err = esp_task_wdt_add(nullptr);
+  if (err != ESP_OK) {
+    Serial.printf("WARNING: task '%s' could not subscribe to the watchdog: %s\r\n", task_name,
+                  esp_err_to_name(err));
+  }
+}
+
+const char* screenName(dash_ui::Screen s) {
+  switch (s) {
+    case dash_ui::Screen::kHome: return "Home";
+    case dash_ui::Screen::kCritical: return "Critical";
+    case dash_ui::Screen::kTuning: return "Engine tuning";
+    case dash_ui::Screen::kPeaks: return "Peaks";
+    case dash_ui::Screen::kDiagnostics: return "Diagnostics";
+    case dash_ui::Screen::kSensors: return "Settings > Sensors";
+    default: return "?";
+  }
+}
+
+// Touch events, from inside lv_timer_handler() in the UI task.
+void onUiEvent(dash_ui::UiEvent ev, void*) {
+  using dash_ui::Screen;
+  using dash_ui::UiEvent;
+  switch (ev) {
+    case UiEvent::kTap:
+      g_alerts.acknowledge();
+      // On Home a tap also swaps RPM and MPH, unless it was acknowledging a
+      // critical alert.
+      if (g_ui.current() == Screen::kHome && g_view.alert.ring == dash::Ring::kNone) {
+        g_settings.home_big = g_settings.home_big == dash::HomeBig::kRpm ? dash::HomeBig::kSpeed
+                                                                         : dash::HomeBig::kRpm;
+      }
+      break;
+    case UiEvent::kLongPress:
+      if (g_ui.current() == Screen::kPeaks) {
+        g_peaks.reset();
+        g_knock_peaks.reset(g_snapshot);
+        Serial.println("[DASH] peaks reset");
+      } else if (g_ui.current() == Screen::kDiagnostics) {
+        g_ui.show(Screen::kSensors);
+      }
+      break;
+    case UiEvent::kSensorsSave:
+      Serial.println("[DASH] Sensors: Save is not sent to Node A yet (later step)");
+      g_ui.show(Screen::kDiagnostics);
+      break;
+    case UiEvent::kSensorsCancel:
+      g_ui.show(Screen::kDiagnostics);
+      break;
+    case UiEvent::kScreenChanged:
+    case UiEvent::kSensorToggled:
+      break;
+  }
+}
+
+// Copy the store, run the alert engine and the peaks, and hand the screens
+// a fresh view. 20 Hz, the rate the alert rules are written for.
+void refreshView() {
+  const int64_t now_us = esp_timer_get_time();
+  portENTER_CRITICAL(&g_store_mux);
+  g_snapshot = g_store;
+  portEXIT_CRITICAL(&g_store_mux);
+
+  g_alerts.evaluate(g_snapshot, now_us);
+  g_knock.update(g_snapshot, now_us);
+  g_knock_peaks.update(g_snapshot, now_us);
+  g_peaks.update(g_snapshot, now_us);
+
+  dash::ViewSources src;
+  src.store = &g_snapshot;
+  src.alerts = &g_alerts;
+  src.knock = &g_knock;
+  src.knock_peaks = &g_knock_peaks;
+  src.peaks = &g_peaks;
+  src.settings = g_settings;
+  if (g_can_ok) {
+    const can_bus::Counters c = can_bus::counters();
+    src.can.rx_frames = c.rx_frames;
+    src.can.tx_frames = c.tx_queued;
+    src.can.errors = c.bus_errors;
+  }
+  dash::buildView(src, now_us, g_view);
+  g_ui.update(g_view);
+
+  if (g_view.alert.buzzer_on != g_buzzer_on && dash_hw::buzzer(g_i2c, g_view.alert.buzzer_on)) {
+    g_buzzer_on = g_view.alert.buzzer_on;
+  }
+}
+
+void uiTask(void*) {
+  subscribeWatchdog("ui");
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kUiPeriodMs);
+  const int64_t splash_end_us = esp_timer_get_time() + static_cast<int64_t>(cfg::kSplashMs) * 1000;
+  bool splash = true;
+  uint32_t view_ms = 0;
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    if (splash && esp_timer_get_time() >= splash_end_us) {
+      splash = false;
+      g_ui.hideSplash();
+    }
+    view_ms += cfg::kUiPeriodMs;
+    if (!g_blocked && view_ms >= cfg::kViewPeriodMs) {
+      view_ms = 0;
+      refreshView();
+    }
+    lv_timer_handler();
+  }
+}
+
+void canRxTask(void*) {
+  subscribeWatchdog("can_rx");
+  p914::CanFrame frame;
+  for (;;) {
+    esp_task_wdt_reset();
+    if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
+    const int64_t now_us = esp_timer_get_time();
+    portENTER_CRITICAL(&g_store_mux);
+    g_store.onFrame(frame, now_us);
+    portEXIT_CRITICAL(&g_store_mux);
+  }
+}
+
+p914::NodeState nodeState() {
+  if (g_blocked) return p914::NodeState::kFault;
+  if (g_degraded) return p914::NodeState::kDegraded;
+  return p914::NodeState::kRunning;
+}
+
+void heartbeatTask(void*) {
+  subscribeWatchdog("heartbeat");
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kHeartbeatIntervalMs);
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    p914::Heartbeat hb;
+    hb.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+    hb.node_state = nodeState();
+    hb.reset_reason = g_boot.reset_reason;
+    hb.node_specific = cfg::kHeartbeatNodeSpecificNa;
+    p914::CanFrame f;
+    p914::packHeartbeat(cfg::kNodeId, hb, f);
+    can_bus::transmit(f);  // failures are counted by the driver
+  }
+}
+
+// CAN recovery and the 5 s status line (serial output stays well under 1 Hz).
+void healthTask(void*) {
+  subscribeWatchdog("can_health");
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kCanHealthPeriodMs);
+  const int64_t status_period_us = static_cast<int64_t>(cfg::kStatusPrintMs) * 1000;
+  int64_t next_status_us = esp_timer_get_time() + status_period_us;
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    if (g_can_ok) can_bus::service();
+    const int64_t now_us = esp_timer_get_time();
+    if (now_us < next_status_us) continue;
+    next_status_us += status_period_us;
+
+    if (g_blocked) {
+      Serial.printf("[BOARD] boot check FAILED (%s): dash not running. Fix the board, then re-run "
+                    "node_b_bringup.\r\n",
+                    g_reason);
+      continue;
+    }
+    bool engine_heard = false;
+    portENTER_CRITICAL(&g_store_mux);
+    engine_heard = g_store.heartbeatSeen(p914::kNodeEngine);
+    portEXIT_CRITICAL(&g_store_mux);
+    const can_bus::Counters c = can_bus::counters();
+    Serial.printf("[DASH] screen=%s engine node=%s | CAN %s rx=%lu tx=%lu tx_fail=%lu "
+                  "bus_err=%lu TEC=%lu REC=%lu\r\n",
+                  screenName(g_ui.current()), engine_heard ? "heard" : "not heard",
+                  g_can_ok ? can_bus::stateName(c.state) : "OFF",
+                  static_cast<unsigned long>(c.rx_frames), static_cast<unsigned long>(c.tx_queued),
+                  static_cast<unsigned long>(c.tx_failed + c.tx_unconfirmed),
+                  static_cast<unsigned long>(c.bus_errors), static_cast<unsigned long>(c.tec),
+                  static_cast<unsigned long>(c.rec));
+  }
+}
+
+void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t prio) {
+  if (xTaskCreatePinnedToCore(fn, name, stack, nullptr, prio, nullptr, ARDUINO_RUNNING_CORE) !=
+      pdPASS) {
+    Serial.printf("FATAL: could not create task '%s'\r\n", name);
+  }
+}
+
+void addReason(const char* text) {
+  const size_t used = strlen(g_reason);
+  snprintf(g_reason + used, sizeof(g_reason) - used, "%s%s", used > 0 ? " " : "", text);
+}
+
+// The dash parts of the boot check: I2C chips, display, backlight, touch.
+// Returns false if any of them failed (the reason is added to g_reason).
+bool dashHardwareCheck(bool& touch_ok) {
+  touch_ok = false;
+  Serial.println("--- Dash hardware ---");
+  if (!g_i2c.begin(pins::kI2cSda, pins::kI2cScl, cfg::kI2cHz, cfg::kI2cTimeoutMs)) {
+    dash_hw::printOutcome(Outcome::kFail, "i2c_chips", "could not start I2C on GPIO15/7");
+    addReason("i2c");
+    return false;
+  }
+  bool ok = true;
+  if (dash_hw::checkI2cDevices(g_i2c) != Outcome::kPass) {
+    addReason("i2c_chips");
+    ok = false;
+  }
+  if (!dash_hw::expanderBegin(g_i2c)) {
+    dash_hw::printOutcome(Outcome::kFail, "display", "needs the I/O expander (LCD reset and CS)");
+    addReason("expander");
+    return false;
+  }
+  g_display_ok = dash_hw::displayBegin(g_i2c) == Outcome::kPass;
+  if (!g_display_ok) {
+    addReason("display");
+    ok = false;
+  }
+  if (!dash_hw::backlightBegin()) {
+    dash_hw::printOutcome(Outcome::kFail, "backlight", "PWM on GPIO%u did not start",
+                          pins::kLcdBacklight);
+    addReason("backlight");
+    ok = false;
+  }
+  touch_ok = dash_hw::touchBegin(g_i2c) == Outcome::kPass;
+  if (!touch_ok) {
+    addReason("touch");
+    ok = false;
+  }
+  return ok;
+}
+
+}  // namespace
+
+void setup() {
+  Serial.begin(cfg::kSerialBaud);
+  Serial.println();
+  Serial.printf("=== P914 Node B - dash v%s (step 1: screens on the board) ===\r\n",
+                cfg::kFirmwareVersion);
+  Serial.printf("Chip: %s rev %d | Flash: %lu bytes | PSRAM: %lu bytes\r\n", ESP.getChipModel(),
+                ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()),
+                static_cast<unsigned long>(ESP.getPsramSize()));
+
+  g_boot = readBootInfo();
+  Serial.printf("Boot #%lu, reset reason: %s (%u)%s\r\n",
+                static_cast<unsigned long>(g_boot.boot_count), resetReasonName(g_boot.reset_reason),
+                g_boot.reset_reason,
+                g_boot.nvs_ok ? "" : " - NVS unavailable, boot counter not saved");
+  Serial.printf("Protocol version %u, node %u (B)\r\n", p914::kProtocolVersion, cfg::kNodeId);
+
+  esp_task_wdt_add(nullptr);
+  const selftest::Report board = board_checks::runBootCheck(g_boot);
+  bool touch_ok = false;
+  const bool dash_ok = dashHardwareCheck(touch_ok);
+  esp_task_wdt_delete(nullptr);
+
+  g_blocked = board.blocksLiveOperation() || !dash_ok;
+  g_degraded = board.verdict() == p914::BoardVerdict::kPassWithWarnings;
+  if (board.blocksLiveOperation()) {
+    char list[96] = {};
+    board_checks::listChecks(board.failMask(), list, sizeof(list));
+    addReason(list);
+  }
+
+  const bool can_hw_ok = (board.failMask() & p914::board_check::kCanLoopback) == 0;
+  if (can_hw_ok) {
+    g_can_ok = can_bus::begin();
+    Serial.printf("CAN: %s (%lu bit/s, TX=GPIO%u RX=GPIO%u, normal mode)\r\n",
+                  g_can_ok ? "started" : "FAILED", static_cast<unsigned long>(cfg::kCanBitrate),
+                  pins::kCanTx, pins::kCanRx);
+  } else {
+    Serial.println("CAN: NOT started - loopback check failed, staying off the bus (check the "
+                   "GPIO19-GPIO20 jumper or the transceiver)");
+  }
+
+  g_store.begin(esp_timer_get_time());
+
+  if (g_display_ok) {
+    lv_display_t* disp = lvgl_port::begin(g_i2c, touch_ok);
+    if (disp == nullptr) {
+      Serial.println("FATAL: no RAM for the LVGL draw buffer - screen stays black");
+      g_display_ok = false;
+    } else {
+      g_ui.create(disp);
+      g_ui.setHandler(onUiEvent, nullptr);
+      char version[24] = {};
+      snprintf(version, sizeof(version), "FIRMWARE %s", cfg::kFirmwareVersion);
+      g_ui.showSplash(version);
+      if (g_blocked) {
+        char upper[sizeof(g_reason)] = {};
+        for (size_t i = 0; i + 1 < sizeof(upper) && g_reason[i] != '\0'; ++i) {
+          upper[i] = static_cast<char>(toupper(static_cast<unsigned char>(g_reason[i])));
+        }
+        g_ui.showBootFailure(upper);
+      }
+      lv_timer_handler();  // first frame before the backlight comes on
+      dash_hw::backlight(cfg::kBacklightPercent);
+    }
+  }
+
+  if (g_blocked) {
+    Serial.printf("LIVE OPERATION BLOCKED by the boot check (%s). The screen shows the failure; "
+                  "only the heartbeat (state 3 = fault) is sent.\r\n",
+                  g_reason);
+  } else {
+    Serial.println("Dash running. Swipe left/right to change screen. With no engine node on the "
+                   "bus every value shows grey dashes and an amber ENGINE NODE LOST banner.");
+  }
+
+  if (g_display_ok) startTask(uiTask, "ui", cfg::kUiTaskStack, cfg::kUiTaskPrio);
+  if (g_can_ok) {
+    startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
+    startTask(heartbeatTask, "heartbeat", cfg::kHeartbeatTaskStack, cfg::kHeartbeatTaskPrio);
+  }
+  startTask(healthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
+}
+
+void loop() {
+  // All work runs in tasks; free the Arduino loop task.
+  vTaskDelete(nullptr);
+}

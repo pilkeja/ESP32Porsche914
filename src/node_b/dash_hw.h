@@ -1,9 +1,10 @@
 // dash_hw.h - Node B board hardware: TCA9554 I/O expander, the ST7701 round
 // LCD on its RGB bus, backlight, GT911 touch and buzzer.
 //
-// Step 1 (board bring-up) uses it to light the screen, draw test pictures
-// and read touches. The dash firmware will hand the same frame buffer to
-// LVGL (lib/p914_dash_ui) later.
+// The board bring-up uses it to light the screen, draw test pictures and
+// read touches. The dash firmware (src/node_b/lvgl_port.*) copies LVGL's
+// drawing into the same frame buffer with drawBitmap() and reads the touch
+// with touchPoll().
 //
 // Every I2C access goes through the I2cBus wrapper (one mutex). Call the
 // init functions from setup() only, in this order: expander, display,
@@ -53,6 +54,9 @@ bool displayReady();
 void fill(uint16_t colour);
 void fillRect(int x0, int y0, int x1, int y1, uint16_t colour);  // inclusive
 void colourBars();  // red, green, blue, white bands, top to bottom
+// Copy an RGB565 block (x1..x2, y1..y2 inclusive, rows packed) into the
+// frame buffer. Returns false if the display is not running.
+bool drawBitmap(int x1, int y1, int x2, int y2, const void* pixels);
 
 // Backlight on GPIO 6, 0-100 %.
 bool backlightBegin();
@@ -62,5 +66,9 @@ void backlight(uint8_t percent);
 selftest::Outcome touchBegin(I2cBus& bus);
 // One touch point, if a finger is on the glass. False: no touch or no answer.
 bool touchRead(I2cBus& bus, uint16_t& x, uint16_t& y);
+// Poll the GT911. True when it had a new report: `pressed` says whether a
+// finger is on the glass (then x, y are its first point). False: nothing
+// new since the last poll (keep the previous state) or no answer.
+bool touchPoll(I2cBus& bus, bool& pressed, uint16_t& x, uint16_t& y);
 
 }  // namespace dash_hw
