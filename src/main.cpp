@@ -11,9 +11,11 @@
 // Tasks (all periodic work uses vTaskDelayUntil; no delay()). Each one
 // subscribes to the task watchdog and feeds it once per loop.
 //   sensorTask    - sensor registry, then the frame scheduler
-//   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries
+//   canRxTask     - blocks on the TWAI RX queue, rate-limited decoded summaries;
+//                   queues commands for Node A (the dash's "set installed")
 //   canHealthTask - logs TWAI state changes, runs bus-off recovery, dumps counters
-//   console       - serial commands: installed sensors and calibration (NVS)
+//   console       - serial commands: installed sensors and calibration (NVS);
+//                   also carries out queued CAN commands and replies on 0x681
 //   logger        - SD card black box: every frame sent and received (lowest
 //                   priority; producers never wait on it, see src/logger.*)
 //
@@ -29,6 +31,7 @@
 #include "board_checks.h"
 #include "boot_info.h"
 #include "can_bus.h"
+#include "can_commands.h"
 #include "can_monitor.h"
 #include "config.h"
 #include "console.h"
@@ -95,6 +98,8 @@ bool emitFrame(const p914::CanFrame& frame) {
   return sent;
 }
 
+bool engineTurning() { return g_rpm.engineTurning(); }
+
 void subscribeWatchdog(const char* task_name) {
   const esp_err_t err = esp_task_wdt_add(nullptr);
   if (err != ESP_OK) {
@@ -127,6 +132,7 @@ void canRxTask(void*) {
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
     const int64_t now_us = esp_timer_get_time();
     logger::push(frame, canlog::Direction::kRx, now_us);
+    can_commands::onFrame(frame);
     monitor.onFrame(frame, now_us);
   }
 }
@@ -305,6 +311,7 @@ void setup() {
                 pins::kSdMosi, pins::kSdMiso, pins::kSdCs);
   startTask(logger::task, "logger", cfg::kLogTaskStack, cfg::kLogTaskPrio);
 
+  can_commands::begin(&emitFrame, &engineTurning);
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);

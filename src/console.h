@@ -6,10 +6,12 @@
 //   install <name|all> on|off     switch a sensor channel on or off
 //   cal <name> <offset> <scale>   value = reading x scale + offset
 //   cal <name> reset              back to offset 0, scale 1
+//   dash install <name|all> on|off  bench only: send the dash's CAN command
 //
 // Names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1, oiltemp,
 // fuellevel. Changes are saved to NVS at once (src/settings.*) and survive a reboot. The dash Sensors screen
-// will send the same "installed" change over CAN later.
+// sends the same "installed" change over CAN (0x602); this task carries it
+// out too (src/can_commands.*), so it stays the only settings writer.
 //
 // Runs in its own low-priority task (polls Serial every cfg::kConsolePeriodMs)
 // and only reads sensor snapshots, so it never blocks the sensor task.

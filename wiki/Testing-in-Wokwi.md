@@ -43,7 +43,7 @@ At start-up, a short banner like:
 
 ```
 === P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
-Protocol version 4, node 1
+Protocol version 7, node 1, bench mode
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
@@ -205,5 +205,27 @@ The clock generator makes 100 sparks a second (3000 RPM). The small chip to the 
 **What Wokwi can't show:** real engine vibration, the chip's filter and gain, the 8 MHz chip clock (switched off in the simulator build) and how well a sensor hears through the case. Those get tuned on the real engine, after the board self-test.
 
 When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+
+## 13. Try switching sensors from the dash (CAN command)
+
+The dash's Sensors screen switches sensors on and off by sending Node A a "set installed" command over CAN. There's no dash board in Wokwi, so on the bench Node A can send that same command to itself: the CAN loopback brings it back and Node A answers it exactly as it would answer the dash. This uses the normal Node A setup (env **esp32-s3-devkitc-1** and the top-level `wokwi.toml`).
+
+1. **Refused while the engine turns.** The clock generator makes the "engine" run at 3000 RPM, so type `dash install oil on`. Within a second you should see:
+
+   ```
+   dash: sent 0x602 set installed change=0x0008 on=0x0008; watch for the [CMD] and [RX] 0x681 lines
+   [RX] 0x602 x1 CMD from=2 to=1 SET_INSTALLED change=0x0008 on=0x0008 token=1
+   [CMD] from node 2: set installed change=0x0008 on=0x0008 -> engine running, installed now 0x....
+   [RX] 0x681 x1 REPLY from=1 to=2 SET_INSTALLED result=engine running installed=0x.... token=1
+   ```
+
+   Node A said no, and oil pressure is unchanged (`sensors` shows it as before).
+2. **"Stop the engine".** Type `install rpm off` (Node A can no longer see the engine turning, so it treats it as stopped), then `dash install oil on`. This time: `-> ok`, `result=ok`, and the installed number now includes the `0x0008` bit. `sensors` shows `oil ON`, and the `[RX] 0x102` line shows `oil_psi` at about 40 psi.
+3. Type `dash install oil off`: `result=ok`, `sensors` shows `oil off`, and the `[RX] 0x102` line shows `oil_psi=--(n/f)` (not fitted, no warning).
+4. Type `dash install all off`, then `sensors`: every channel is off. Then `install all on` (or `install rpm on` plus the ones you had) to put things back.
+5. Within 4 seconds of each change the `[RX] 0x1F0 ... SENSOR_SETUP installed=0x....` line shows the same list: that's what the dash reads.
+6. Stop and start the simulator: the last change is still there (it's saved in Node A's memory).
+
+What the codes mean: `0x0001` RPM, `0x0008` oil pressure, `0x1FFF` everything. The full bit list is in [the CAN map](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/can_map.md#commands).
 
 ## Things that are normal in Wokwi

@@ -63,11 +63,11 @@ The sensor registry, SignalStore and frame scheduler all run in the one sensor t
 
 | Task | Priority | Period | Job |
 |---|---|---|---|
-| can_rx | 5 | blocks, 100 ms timeout | Receive, decode, push to logger, rate-limited console summary |
+| can_rx | 5 | blocks, 100 ms timeout | Receive, decode, push to logger, queue commands for Node A, rate-limited console summary |
 | can_health | 4 | 50 ms | Bus-off recovery with backoff and cap, counters |
 | sensors | 3 | 10 ms | Registry sample, then frame scheduler |
 | logger | 1 | 100 ms | SD writes in 4 KiB chunks, fsync every 1 s, file rotation, card retry |
-| console | 1 | 50 ms | Serial commands: installed sensors, calibration (writes NVS) |
+| console | 1 | 50 ms | Serial commands: installed sensors, calibration (writes NVS); carries out queued CAN commands (dash "set installed") and replies on 0x681 |
 
 Every task subscribes to the task watchdog and feeds it once per loop. Producers never block on the logger: if its queue is full they drop the frame and count it.
 
@@ -199,7 +199,7 @@ In Wokwi the card is a `wokwi-microsd-card` part (SPI only). `wokwi.toml` loads 
 ### Cross-cutting services
 
 - **Watchdog and reset reason:** task watchdog on all tasks; `esp_reset_reason()` and a boot counter go in the heartbeat and the log header.
-- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog, thermocouple and resistive channel (settings version 3; version 1 and 2 blobs are migrated, keeping what they hold). A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. For now the serial console changes them (`install`, `cal`); later the dash Sensors screen will send the same change over CAN (see [node_b_ui.md](node_b_ui.md)). The console task writes, the sensor task reads, under a spinlock.
+- **Settings** (`src/settings.*`): defaults stay in `config.h`; a versioned blob in NVS (Arduino `Preferences`, key `settings`) overrides them. Write NVS only when a value changes. It holds an installed flag per sensor channel (bits in [can_map.md](can_map.md), 0x1F0 index 0xFD) and an offset and scale per analog, thermocouple and resistive channel (settings version 3; version 1 and 2 blobs are migrated, keeping what they hold). A channel that is not installed is sent as not fitted and never counts as a fault. A fresh board has only RPM installed. The serial console changes them (`install`, `cal`), and the dash Sensors screen switches the installed flags over CAN with the "set installed" command (0x602 to Node A, answered on 0x681; rules in [can_map.md](can_map.md#commands)). The can_rx task only queues that command (`src/can_commands.*`, 4 deep, a full queue drops and counts); the console task carries it out, so it stays the only settings writer. The sensor task reads, under a spinlock. Node A refuses the command while the engine turns (RPM installed and turning), so a stray command can never hide a sensor on the move.
 - **SD logging:** SPI mode, because Wokwi only simulates SPI SD cards and the data rate is a few KB/s. Use a bare 3.3 V socket, not a 5 V module with a level shifter. Details in "SD card logger" above.
 - **Time:** wall-clock time comes from Node C's 0x050 frame once GPS has a fix; until then logs use uptime and the file header says so.
 - **Key-off:** ignition sense plus a hold-up supply (supercap or latching regulator) so the logger can flush and close. Until then, flushing every 1-2 s limits the loss.
@@ -318,7 +318,8 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 | Thermocouples: one `ThermocoupleSensor` class for CHT1, CHT2 and EGT1 on MAX31855K, `SpiBus` wrapper, maths in `lib/p914_thermo` with native tests, 0x103 on the bus, 0x1F0 thermocouple records (protocol 4), installed switches and calibration (settings version 2), Wokwi custom chip model | Done (thermocouples change). Real-board checks listed under Thermocouples |
 | Oil temperature and fuel level: ADS1115 on I2C through the `I2cBus` wrapper, one `ResistiveSensor` for both, sender tables and ADS1115 maths in `lib/p914_resistive` with native tests, installed switches and calibration (settings version 3), Wokwi custom chip model. No CAN layout change (0x104 already carried them) | Done (slow channels change, M5). Real-sender checks listed under Slow resistive senders |
 | SD card logger: every frame sent and received, candump text, one file per boot, 1 s fsync, oldest-log cleanup, card retry with backoff, `logger_state` in 0x1F0 node health, console `log`; logic in `lib/p914_log` with native tests; Wokwi microSD card | Done (SD logger change). Real card checks: write speed and stalls (watch `dropped`), power-cut test, card swap |
-| CAN "set sensor installed" command (with Node B), ignition sense for a clean key-off | Later, one per change |
+| CAN "set installed" command: Node A carries it out (`src/can_commands.*`, NVS, reply 0x681, refused while the engine turns), dash side `InstalledSetter` in `lib/p914_dash` (resend and answer matching), codecs in `lib/p914_can`, protocol 7, console `dash install` bench test in Wokwi | Done (settings change, M5). The dash calls it from the Sensors screen once the Node B board runs |
+| Ignition sense for a clean key-off | Later |
 | Node B dash UI spec ([node_b_ui.md](node_b_ui.md)) | Approved 2026-12-14; five screens and security icon added the same day |
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node B screens: `lib/p914_dash_ui` (LVGL 9.6.0: Home, Critical, Engine tuning, Peaks, Diagnostics, Settings > Sensors, alert ring and banner, security shield, splash, boot failure), `dash_view` display model and `peaks` in `lib/p914_dash` with native tests, `env:dash_render` PNG previews in CI ([node_b_ui.md](node_b_ui.md#screen-previews)) | Built (dash screens change, M7); display and touch drivers wait for the Node B board self-test |

@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <esp_task_wdt.h>
+#include <esp_timer.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,7 @@
 
 #include <p914_can.h>
 
+#include "can_commands.h"
 #include "config.h"
 #include "logger.h"
 #include "settings.h"
@@ -240,6 +242,9 @@ void printHelp() {
   say("  cal <name> reset             offset 0, scale 1");
   say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
   say("  log                          SD card logger status");
+  if (cfg::kCanSelfTestLoopback) {
+    say("  dash install <name|all> on|off  bench test: send the dash's CAN command (0x602)");
+  }
   say("Names: %s", kNames);
 }
 
@@ -300,6 +305,40 @@ void doInstall(const char* name, const char* onoff) {
   say("%s: %s%s", name, on ? "installed" : "not installed", ok ? " (saved)" : " - NVS write FAILED");
   if (ok && (ch == p914::sensor_channel::kBattery || ch == p914::sensor_channel::kSensorSupply)) {
     say("%s: the boot check %s this supply from the next boot", name, on ? "tests" : "skips");
+  }
+}
+
+// Bench test of the dash's "set installed" CAN command: Node A sends the
+// 0x602 frame itself, the loopback brings it back, and Node A answers it on
+// 0x681 exactly as it would answer the dash (engine-running rule included).
+void doDash(const char* what, const char* name, const char* onoff) {
+  if (!cfg::kCanSelfTestLoopback) {
+    say("dash: only in the self-test loopback build (Node B owns 0x602 on a real bus)");
+    return;
+  }
+  if (what == nullptr || strcmp(what, "install") != 0 || name == nullptr || onoff == nullptr ||
+      (strcmp(onoff, "on") != 0 && strcmp(onoff, "off") != 0)) {
+    say("Usage: dash install <name|all> on|off");
+    return;
+  }
+  uint16_t change = 0;
+  if (strcmp(name, "all") == 0) {
+    change = p914::kAllSensorChannels;
+  } else {
+    const int ch = channelOf(name);
+    if (ch < 0) {
+      say("Unknown sensor '%s'. Names: %s", name, kNames);
+      return;
+    }
+    change = p914::sensor_channel::mask(static_cast<uint8_t>(ch));
+  }
+  const uint16_t bits = strcmp(onoff, "on") == 0 ? change : 0;
+  if (can_commands::sendBenchSetInstalled(change, bits)) {
+    say("dash: sent 0x602 set installed change=0x%04X on=0x%04X; watch for the [CMD] and "
+        "[RX] 0x681 lines",
+        static_cast<unsigned>(change), static_cast<unsigned>(bits));
+  } else {
+    say("dash: could not send the frame (CAN not running?)");
   }
 }
 
@@ -421,6 +460,8 @@ void execute(char* line) {
     doCal(a1, a2, a3);
   } else if (strcmp(cmd, "log") == 0) {
     printLog();
+  } else if (strcmp(cmd, "dash") == 0) {
+    doDash(a1, a2, a3);
   } else {
     say("Unknown command '%s'. Type 'help'.", cmd);
   }
@@ -447,6 +488,9 @@ void task(void*) {
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
     esp_task_wdt_reset();
+    // CAN commands are carried out here too: this task is the only writer
+    // of the NVS settings.
+    can_commands::service(esp_timer_get_time());
     while (Serial.available() > 0) {
       const int c = Serial.read();
       if (c < 0) break;

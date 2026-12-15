@@ -109,6 +109,10 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::BoardCheck bc;
   p914::Diag dg;
   p914::Heartbeat hb;
+  p914::Command cmd;
+  p914::Reply rp;
+  p914::SetInstalled si;
+  p914::SetInstalledReply sir;
   uint8_t node = 0;
 
   if (p914::decodeEngineFast(f, ef)) {
@@ -175,6 +179,19 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   } else if (p914::decodeDiag(f, dg)) {
     line.add(" DIAG index=%u faults=0x%02X raw=%u detail=0x%08lX", dg.index, dg.fault_flags,
              static_cast<unsigned>(dg.raw), static_cast<unsigned long>(dg.detail));
+  } else if (p914::decodeCommand(f, cmd) && p914::decodeSetInstalled(cmd, si)) {
+    line.add(" CMD from=%u to=%u SET_INSTALLED change=0x%04X on=0x%04X token=%u", cmd.sender,
+             cmd.target, static_cast<unsigned>(si.change_mask),
+             static_cast<unsigned>(si.installed_bits), si.token);
+  } else if (p914::decodeCommand(f, cmd)) {
+    line.add(" CMD from=%u to=%u cmd=%u", cmd.sender, cmd.target, cmd.cmd_id);
+  } else if (p914::decodeReply(f, rp) && p914::decodeSetInstalledReply(rp, sir)) {
+    line.add(" REPLY from=%u to=%u SET_INSTALLED result=%s installed=0x%04X token=%u", rp.sender,
+             rp.to_node, p914::cmdResultName(sir.result),
+             static_cast<unsigned>(sir.installed_mask), sir.token);
+  } else if (p914::decodeReply(f, rp)) {
+    line.add(" REPLY from=%u to=%u cmd=%u result=%s", rp.sender, rp.to_node, rp.cmd_id,
+             p914::cmdResultName(rp.result));
   } else if (p914::decodeHeartbeat(f, node, hb)) {
     line.add(" HEARTBEAT node=%u uptime=%lus state=%u reset=%s proto=%u boot#=%u", node,
              static_cast<unsigned long>(hb.uptime_s),

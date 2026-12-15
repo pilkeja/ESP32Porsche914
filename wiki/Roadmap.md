@@ -8,7 +8,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M2 Board self-test** | A bring-up program flashed first on every new board, plus a quick check at every boot. A board that fails never runs live. | Done (PR 5, PR 6) |
 | **M3 Analog sensors** | Oil and fuel pressure, MAP, throttle, air/fuel ratio, battery and 5 V supply, with an installed switch and calibration per sensor | Done (PR 10) |
 | **M4 SD card logging** | Full-bus black box on Node A, one file per drive ([[SD Card Logging\|SD-Card-Logging]]) | Done (PR 15) |
-| **M5 Settings and slow channels** | More saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115 | Done (PR 13) |
+| **M5 Settings and slow channels** | Saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115, and the dash's Sensors screen switching sensors on and off over CAN | Done (PR 13, PR 17, PR 26) |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done (PR 12) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light, security and knock logic done and tested on the PC; all screens built and drawn as pictures on every PR (the current look is a placeholder: James will redesign the visuals); display and touch drivers wait for the board ([[Dash Display|Dash-Display]]) |
 | **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat), step 2 (GPS) and step 3 (immobilizer logic) built; modem and texting next ([[Security and GPS|Security-and-GPS]]) |
@@ -38,3 +38,5 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 17:** choose your oil temperature and fuel sender type from a list.
 - **PR 22:** the dash shows knock: a bar per side, KNOCK and HEAVY KNOCK alerts, and knock on the Peaks screen.
 - **PR 24:** Node C step 3: the immobilizer logic: relay, key sense, relay check, hidden button and USB commands.
+- **PR 25:** all the dash screens built and drawn as pictures on every PR.
+- **PR 26:** the dash can switch sensors on and off on Node A over CAN (only with the engine stopped).

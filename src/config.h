@@ -478,13 +478,26 @@ static_assert(kSlowAdcIntervalMs >= kSensorTaskPeriodMs, "Polls faster than the 
 // Installed sensors (NVS settings, src/settings.*)
 // ---------------------------------------------------------------------------
 // A fresh board has only RPM installed; switch the others on as they are
-// fitted (console `install` now, the dash Sensors screen later).
+// fitted (console `install`, or the dash Sensors screen over CAN).
 constexpr uint16_t kDefaultInstalledMask = p914::sensor_channel::mask(p914::sensor_channel::kRpm);
 // Bump when the settings blob layout changes: older blobs are then ignored
 // and the defaults load (src/settings.cpp migrates versions 1 to 3).
 // 2: thermocouple calibration added; 3: oil temperature and fuel level calibration;
 // 4: oil temperature and fuel level sender presets (and the oil NTC R25/B).
 constexpr uint8_t kSettingsVersion = 4;
+
+// ---------------------------------------------------------------------------
+// CAN commands to Node A (src/can_commands.*): the dash's "set installed"
+// ---------------------------------------------------------------------------
+// The can_rx task queues commands addressed to Node A; the console task
+// carries them out (it is the only settings writer) and replies on 0x681.
+// A full queue drops the command and counts it; the dash sends it again.
+constexpr uint32_t kCanCmdQueueLen = 4;
+// Shortest gap between two accepted set-installed commands. One sooner is
+// answered "busy", so a stuck sender cannot wear out the NVS flash.
+constexpr uint32_t kCanCmdMinIntervalMs = 250;
+// At most one [CMD] console line per this period; the rest are counted.
+constexpr uint32_t kCanCmdPrintIntervalMs = 1000;
 
 // ---------------------------------------------------------------------------
 // Serial console commands (src/console.*)

@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 6 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 7 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -40,9 +40,20 @@ Protocol version 6 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
 | 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
 | 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
-| 0x600 + node | B, C, D, E | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]: peak reset, shift RPM, config values |
+| 0x600 + node | B, C, D, E | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
 | 0x680 + node | A, B, C, D, E | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
 | 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
+
+### Commands
+
+A node acts only on a command whose `target_node` is itself and reads only a reply whose `to_node` is itself. Each command is answered once on the target's reply ID (0x680 + target). No command can affect ignition or fuel.
+
+| cmd_id | From, to | Params (bytes 2-7) | Reply data (bytes 3-7) |
+|---|---|---|---|
+| 0 | (reply only) | | Self-test echo at boot, `to_node` = the sender itself |
+| 1 set installed | B (0x602) to A, reply 0x681 | [u16 change_mask][u16 installed_bits][u8 token][u8 rsv 0] | [u16 installed_mask][u8 token][u8 rsv 0][u8 rsv 0] |
+
+Reply `result`: 0 ok, 1 unknown command, 2 bad parameter, 3 not allowed (this sender may not send it), 4 engine running, 5 busy (send it again shortly), 6 save failed.
 
 Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
 
@@ -58,6 +69,7 @@ Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (ab
 - **0x1F0 index 6, 7, 8 (thermocouple CHT1, CHT2, EGT1):** the index is the channel's sensor channel number. `fault_flags` = that channel's fault bits (0 = OK; open circuit, short circuit, comm error or out of range; stale while an installed channel has no fresh reading). `raw` = i16 cold-junction (MAX31855 chip) temperature in 0.1 C, 0x7FFF = not available. `detail` = [u8 chip_faults][u8 rsv 0][u16 bad_reads]. `chip_faults`: bit 0 probe open, bit 1 probe shorted to GND, bit 2 probe shorted to VCC, bit 3 no answer on SPI (chip missing, wiring, bus busy), bit 4 chip temperature outside -40 to 125 C. `bad_reads` counts every bad read since boot, including single glitches that were never reported (saturates at 0xFFFF): a count that keeps rising with no fault points at ignition noise on the probe leads. A channel that is not installed sends 0 faults and 0x7FFF.
 - **0x1F0 rotation:** 0x1F0 rotates four slots, one record per frame: node health (0xFF), board check (0xFE), sensor setup (0xFD), then one thermocouple record (6, 7, 8 in turn). Each of the first three repeats every 4 s, each thermocouple record every 12 s.
 - **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
+- **Set installed (command 1, 0x602 to Node A, reply 0x681):** sent by the dash Sensors screen. Every sensor channel whose bit is set in `change_mask` becomes installed (its bit in `installed_bits` is 1) or not installed (0); the other channels keep their setting. Bits are the 0x1F0 sensor setup bits (0 RPM ... 12 5 V sensor supply). Node A saves the result in NVS and answers with its `installed_mask` after the command and the command's `token`, so the dash can match the answer and shows Node A's real list even when the command is refused. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `change_mask` is 0, names a channel above 12, or `installed_bits` has a bit outside `change_mask`; engine running while RPM is installed and the engine turns (settings change only when stopped, as on the dash); busy when it comes less than 250 ms after the previous accepted one (an NVS wear guard); save failed when NVS could not be written (nothing changed). The command sets absolute values, so the dash simply sends it again after 0.5 s without an answer, or after busy, up to 4 times. The new list also shows in the next 0x1F0 sensor setup record. While Node A runs its self-test loopback (bench and Wokwi), its console command `dash install <name> on|off` sends this command itself so the whole path can be tested without Node B.
 - **0x681 / 0x683 / 0x685 self-test echo:** at boot Node A (and Node C, Node E) sends a few frames on its own reply ID (0x681, 0x683, 0x685) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x300 / 0x301 without a fix:** latitude and longitude 0x7FFFFFFF, speed and heading 0xFFFF; `sats` and `fix_type` are 0xFF when no GPS data arrives at all.

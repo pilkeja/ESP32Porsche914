@@ -20,7 +20,9 @@ namespace p914 {
 // 3: 0x1F0 sensor setup record (index 0xFD): installed, fault and stale channels
 // 4: 0x1F0 thermocouple records (index 6-8)
 // 5: knock node (Node E): 0x110 knock, 0x111 knock detail, heartbeat 0x705
-constexpr uint8_t kProtocolVersion = 6;
+// 6: 0x301 immobilizer mode 4 "block pending"
+// 7: command / reply layouts; command 1 "set installed" (0x602 -> Node A, reply 0x681)
+constexpr uint8_t kProtocolVersion = 7;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -410,6 +412,91 @@ constexpr uint16_t mask(uint8_t channel) {
 }  // namespace sensor_channel
 
 // ---------------------------------------------------------------------------
+// Commands (0x600 + sender node) and replies (0x680 + sender node), on demand
+// Command: [u8 target_node][u8 cmd_id][u8 param0..5]
+// Reply:   [u8 to_node][u8 cmd_id][u8 result][u8 data0..4]
+// A node acts only on commands whose target_node is itself and reads only
+// replies whose to_node is itself. Commands never touch ignition or fuel.
+// ---------------------------------------------------------------------------
+namespace cmd {
+constexpr uint8_t kSelfTestEcho = 0;  // reply only: boot-time CAN path check
+constexpr uint8_t kSetInstalled = 1;  // B -> A: switch sensor channels installed or not
+}  // namespace cmd
+
+enum class CmdResult : uint8_t {
+  kOk = 0,
+  kUnknownCommand = 1,  // this node has no such command
+  kBadParam = 2,        // parameters out of range
+  kNotAllowed = 3,      // this sender may not send this command
+  kEngineRunning = 4,   // refused while the engine turns (settings only when stopped)
+  kBusy = 5,            // too soon after the last change: send it again later
+  kSaveFailed = 6,      // accepted, but NVS could not save it (nothing changed)
+};
+
+const char* cmdResultName(CmdResult r);
+
+struct Command {
+  uint8_t sender = 0;  // node number, from the frame ID
+  uint8_t target = 0;
+  uint8_t cmd_id = 0;
+  uint8_t param[6] = {};
+};
+
+struct Reply {
+  uint8_t sender = 0;  // node number, from the frame ID
+  uint8_t to_node = 0;
+  uint8_t cmd_id = 0;
+  CmdResult result = CmdResult::kOk;
+  uint8_t data[5] = {};
+};
+
+// ---------------------------------------------------------------------------
+// Command 1, set installed (0x602, Node B -> Node A).
+// params: [u16 change_mask][u16 installed_bits][u8 token][u8 rsv 0]
+// Every channel whose bit is set in change_mask becomes installed or not, as
+// its bit in installed_bits says; the others keep their setting. Sending the
+// same command twice is harmless, so the dash can simply repeat it when no
+// reply comes. token: any number; the reply echoes it.
+// Reply (0x681): data [u16 installed_mask after the command][u8 token][u8 rsv 0][u8 rsv 0]
+// Node A sends its installed mask in every reply, so a refused command still
+// tells the dash what is set.
+// ---------------------------------------------------------------------------
+struct SetInstalled {
+  uint16_t change_mask = 0;
+  uint16_t installed_bits = 0;
+  uint8_t token = 0;
+};
+
+struct SetInstalledReply {
+  CmdResult result = CmdResult::kOk;
+  uint16_t installed_mask = 0;
+  uint8_t token = 0;
+};
+
+// Every sensor channel bit (sensor_channel::kCount bits).
+constexpr uint16_t kAllSensorChannels =
+    static_cast<uint16_t>((1u << sensor_channel::kCount) - 1u);
+
+// Node A's rule for a set-installed command: only the dash may send it, it
+// must name at least one real channel and set no bit outside change_mask,
+// and it is refused while the engine turns.
+constexpr CmdResult checkSetInstalled(uint8_t sender, const SetInstalled& req,
+                                      bool engine_running) {
+  return sender != kNodeDash ? CmdResult::kNotAllowed
+         : (req.change_mask == 0 || (req.change_mask & ~kAllSensorChannels) != 0 ||
+            (req.installed_bits & ~req.change_mask) != 0)
+             ? CmdResult::kBadParam
+         : engine_running ? CmdResult::kEngineRunning
+                          : CmdResult::kOk;
+}
+
+// The installed mask after applying an accepted command.
+constexpr uint16_t applySetInstalled(uint16_t current, const SetInstalled& req) {
+  return static_cast<uint16_t>((current & static_cast<uint16_t>(~req.change_mask)) |
+                               (req.installed_bits & req.change_mask));
+}
+
+// ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
 // Index 0xFD = sensor setup and 0xFE = board check (below); index 0xFF = node health: raw = free internal heap KiB,
@@ -596,6 +683,21 @@ bool decodeSensorSetup(const CanFrame& in, SensorSetup& out);  // false unless i
 // False unless the index is a thermocouple channel (isThermoDiagIndex).
 void packThermoDiag(const ThermoDiag& in, CanFrame& out);
 bool decodeThermoDiag(const CanFrame& in, ThermoDiag& out);
+
+// Commands and replies. The frame ID carries the sender (0x600 / 0x680 +
+// node); decode* return false for any other ID or a sender outside 1..kNodeMax.
+void packCommand(const Command& in, CanFrame& out);
+bool decodeCommand(const CanFrame& in, Command& out);
+void packReply(const Reply& in, CanFrame& out);
+bool decodeReply(const CanFrame& in, Reply& out);
+
+// Set installed (command 1): from `sender` to Node A, and Node A's reply.
+// decode* return false unless the command / reply is a set-installed one
+// (the command also only when it targets Node A).
+Command makeSetInstalled(uint8_t sender, const SetInstalled& in);
+bool decodeSetInstalled(const Command& in, SetInstalled& out);
+Reply makeSetInstalledReply(uint8_t to_node, const SetInstalledReply& in);
+bool decodeSetInstalledReply(const Reply& in, SetInstalledReply& out);
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

@@ -87,7 +87,8 @@ bool save(const Blob& b) {
   return n == sizeof(b);
 }
 
-// Saves `next` and makes it current. Only the console task writes, so no
+// Saves `next` and makes it current. Only the console task writes (console
+// commands and the CAN set-installed command both run there), so no
 // other writer can slip in between the snapshot and this store.
 bool commit(const Blob& next) {
   if (!save(next)) return false;
@@ -239,6 +240,18 @@ bool setInstalled(uint8_t can_channel, bool on) {
   const uint16_t mask =
       on ? static_cast<uint16_t>(next.installed_mask | bit)
          : static_cast<uint16_t>(next.installed_mask & static_cast<uint16_t>(~bit));
+  if (mask == next.installed_mask) return true;  // no change, no NVS write
+  next.installed_mask = mask;
+  return commit(next);
+}
+
+bool setInstalledBits(uint16_t change_mask, uint16_t installed_bits) {
+  if (change_mask == 0 || (change_mask & ~kValidMask) != 0) return false;
+  Blob next = snapshot();
+  p914::SetInstalled req;
+  req.change_mask = change_mask;
+  req.installed_bits = installed_bits;
+  const uint16_t mask = p914::applySetInstalled(next.installed_mask, req);
   if (mask == next.installed_mask) return true;  // no change, no NVS write
   next.installed_mask = mask;
   return commit(next);

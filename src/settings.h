@@ -5,7 +5,9 @@
 //
 // Defaults come from config.h. A versioned blob in NVS overrides them; it is
 // written only when a value changes. Readers (the sensor task, the frame
-// table) and the writer (the console task) share it under a spinlock.
+// table) and the one writer (the console task, which also carries out the
+// dash's "set installed" CAN command, src/can_commands.*) share it under a
+// spinlock.
 //
 // A channel that is not installed is sent as "not fitted" and never counts as
 // a fault (docs/node_b_ui.md, "Installed sensors").
@@ -44,6 +46,10 @@ SenderChoice resistiveSender(ResistiveChannel ch);
 // Change a value and save it to NVS if it changed. Return false if the value
 // was rejected or could not be saved (the RAM copy then stays unchanged).
 bool setInstalled(uint8_t can_channel, bool on);
+// Several channels at once, in one NVS write: each channel in change_mask
+// becomes installed or not as its bit in installed_bits says (the CAN
+// "set installed" command, already checked with p914::checkSetInstalled).
+bool setInstalledBits(uint16_t change_mask, uint16_t installed_bits);
 bool setCalibration(AnalogChannel ch, const analog::Calibration& cal);
 bool setThermoCalibration(ThermoChannel ch, const thermo::Calibration& cal);
 bool setResistiveCalibration(ResistiveChannel ch, const resistive::Calibration& cal);

@@ -98,6 +98,8 @@ Use **dedicated senders** for Node A. A sender that also drives one of your exis
 
 Sensors go into the car one at a time, so each one has an **installed** switch. A sensor that isn't installed is sent as "not fitted": the dash hides it and nothing counts it as a fault. Once it's switched on, a broken wire or dead sender shows up as a fault. A fresh board has only RPM switched on. The switches are saved on Node A, so they survive a restart.
 
+You can flip them two ways: from the serial console (below), or from the dash's **Sensors** screen (Settings > Sensors), which sends the change to Node A over CAN. Node A only accepts the dash's change while the engine is stopped, so a sensor can't vanish from the dash while you're driving.
+
 Switching the battery or 5 V supply sensor on also adds them to the start-up board check: a weak battery gives a warning, while a bad 5 V supply stops Node A from running live, because every sensor powered from it would read wrong.
 
 ## Calibration
@@ -106,7 +108,7 @@ If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A
 
 ## Serial console commands
 
-Until the dash's Sensors screen exists, you set these up by typing into the serial monitor (in Wokwi or over USB) and pressing Enter:
+On the bench (and until the dash board is running) you set these up by typing into the serial monitor (in Wokwi or over USB) and pressing Enter:
 
 | Command | What it does |
 |---|---|
@@ -120,6 +122,7 @@ Until the dash's Sensors screen exists, you set these up by typing into the seri
 | `cal fuellevel -3 1.0` | Takes 3 % off the fuel level |
 | `sender` | Lists the oil temperature and fuel sender types and which one is chosen |
 | `sender fuellevel 0-90` | Picks the GM 0-90 ohm fuel sender |
+| `dash install oil on` | Bench test only: Node A pretends to be the dash and sends itself the dash's CAN command, so you can watch the whole round trip in Wokwi |
 
 The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders), [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples) and [the oil temperature and fuel level section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#slow-resistive-senders-oil-temperature-fuel-level).
 

@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(6, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(7, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -702,6 +702,155 @@ void test_sensor_channel_masks() {
   TEST_ASSERT_EQUAL_HEX16(0x0000, sc::mask(sc::kCount));  // out of range = no bit
 }
 
+// ---------------------------------------------------------------------------
+// Commands and replies (0x600 / 0x680 + node), set installed (command 1)
+// ---------------------------------------------------------------------------
+void test_set_installed_command_layout() {
+  p914::SetInstalled req;
+  req.change_mask = 0x0408;  // oil pressure, oil temperature
+  req.installed_bits = 0x0008;
+  req.token = 0x42;
+  CanFrame f;
+  p914::packCommand(p914::makeSetInstalled(p914::kNodeDash, req), f);
+  TEST_ASSERT_EQUAL_HEX32(0x602, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_FALSE(f.extended);
+  const uint8_t expected[8] = {0x01, 0x01, 0x08, 0x04, 0x08, 0x00, 0x42, 0x00};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+
+  p914::Command c;
+  TEST_ASSERT_TRUE(p914::decodeCommand(f, c));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeDash, c.sender);
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, c.target);
+  TEST_ASSERT_EQUAL_UINT8(p914::cmd::kSetInstalled, c.cmd_id);
+  p914::SetInstalled out;
+  TEST_ASSERT_TRUE(p914::decodeSetInstalled(c, out));
+  TEST_ASSERT_EQUAL_HEX16(0x0408, out.change_mask);
+  TEST_ASSERT_EQUAL_HEX16(0x0008, out.installed_bits);
+  TEST_ASSERT_EQUAL_HEX8(0x42, out.token);
+}
+
+void test_set_installed_decode_only_for_node_a_and_command_1() {
+  p914::Command c = p914::makeSetInstalled(p914::kNodeDash, p914::SetInstalled{});
+  p914::SetInstalled out;
+  c.target = p914::kNodeKnock;
+  TEST_ASSERT_FALSE(p914::decodeSetInstalled(c, out));
+  c.target = p914::kNodeEngine;
+  c.cmd_id = 2;
+  TEST_ASSERT_FALSE(p914::decodeSetInstalled(c, out));
+}
+
+void test_set_installed_reply_layout() {
+  p914::SetInstalledReply r;
+  r.result = p914::CmdResult::kEngineRunning;
+  r.installed_mask = 0x0009;
+  r.token = 0x42;
+  CanFrame f;
+  p914::packReply(p914::makeSetInstalledReply(p914::kNodeDash, r), f);
+  TEST_ASSERT_EQUAL_HEX32(0x681, f.id);
+  const uint8_t expected[8] = {0x02, 0x01, 0x04, 0x09, 0x00, 0x42, 0x00, 0x00};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+
+  p914::Reply reply;
+  TEST_ASSERT_TRUE(p914::decodeReply(f, reply));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, reply.sender);
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeDash, reply.to_node);
+  p914::SetInstalledReply out;
+  TEST_ASSERT_TRUE(p914::decodeSetInstalledReply(reply, out));
+  TEST_ASSERT_EQUAL(p914::CmdResult::kEngineRunning, out.result);
+  TEST_ASSERT_EQUAL_HEX16(0x0009, out.installed_mask);
+  TEST_ASSERT_EQUAL_HEX8(0x42, out.token);
+}
+
+void test_self_test_echo_is_not_a_set_installed_reply() {
+  // Node A's boot echo: 0x681, to itself, command 0.
+  CanFrame f;
+  f.id = p914::replyId(p914::kNodeEngine);
+  f.dlc = 8;
+  f.data[0] = p914::kNodeEngine;
+  f.data[1] = p914::cmd::kSelfTestEcho;
+  p914::Reply reply;
+  TEST_ASSERT_TRUE(p914::decodeReply(f, reply));
+  p914::SetInstalledReply out;
+  TEST_ASSERT_FALSE(p914::decodeSetInstalledReply(reply, out));
+}
+
+void test_command_decode_rejects_other_frames() {
+  CanFrame f;
+  p914::packCommand(p914::makeSetInstalled(p914::kNodeDash, p914::SetInstalled{}), f);
+  p914::Command c;
+  p914::Reply r;
+  TEST_ASSERT_FALSE(p914::decodeReply(f, r));  // a command is not a reply
+
+  CanFrame bad = f;
+  bad.id = 0x600;  // no node 0
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+  bad.id = p914::cmdId(p914::kNodeMax + 1);
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+  bad = f;
+  bad.dlc = 7;
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+  bad = f;
+  bad.extended = true;
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+  bad = f;
+  bad.rtr = true;
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+  bad = f;
+  bad.id = p914::heartbeatId(p914::kNodeDash);
+  TEST_ASSERT_FALSE(p914::decodeCommand(bad, c));
+}
+
+void test_check_set_installed_rules() {
+  using p914::CmdResult;
+  p914::SetInstalled ok;
+  ok.change_mask = p914::sensor_channel::mask(p914::sensor_channel::kOilPressure);
+  ok.installed_bits = ok.change_mask;
+  TEST_ASSERT_EQUAL(CmdResult::kOk, p914::checkSetInstalled(p914::kNodeDash, ok, false));
+  // Only the dash may switch sensors.
+  TEST_ASSERT_EQUAL(CmdResult::kNotAllowed, p914::checkSetInstalled(p914::kNodeGps, ok, false));
+  TEST_ASSERT_EQUAL(CmdResult::kNotAllowed, p914::checkSetInstalled(p914::kNodeKnock, ok, false));
+  // Not while the engine turns.
+  TEST_ASSERT_EQUAL(CmdResult::kEngineRunning, p914::checkSetInstalled(p914::kNodeDash, ok, true));
+  // Switching off is refused while running too.
+  p914::SetInstalled off = ok;
+  off.installed_bits = 0;
+  TEST_ASSERT_EQUAL(CmdResult::kEngineRunning,
+                    p914::checkSetInstalled(p914::kNodeDash, off, true));
+  TEST_ASSERT_EQUAL(CmdResult::kOk, p914::checkSetInstalled(p914::kNodeDash, off, false));
+
+  p914::SetInstalled bad;
+  bad.change_mask = 0;  // names no channel
+  TEST_ASSERT_EQUAL(CmdResult::kBadParam, p914::checkSetInstalled(p914::kNodeDash, bad, false));
+  bad.change_mask = 1u << p914::sensor_channel::kCount;  // no such channel
+  bad.installed_bits = 0;
+  TEST_ASSERT_EQUAL(CmdResult::kBadParam, p914::checkSetInstalled(p914::kNodeDash, bad, false));
+  bad.change_mask = 0x0001;
+  bad.installed_bits = 0x0003;  // sets a bit outside change_mask
+  TEST_ASSERT_EQUAL(CmdResult::kBadParam, p914::checkSetInstalled(p914::kNodeDash, bad, false));
+  bad.change_mask = p914::kAllSensorChannels;
+  bad.installed_bits = p914::kAllSensorChannels;
+  TEST_ASSERT_EQUAL(CmdResult::kOk, p914::checkSetInstalled(p914::kNodeDash, bad, false));
+}
+
+void test_apply_set_installed() {
+  p914::SetInstalled req;
+  req.change_mask = 0x0018;     // oil and fuel pressure
+  req.installed_bits = 0x0008;  // oil on, fuel off
+  TEST_ASSERT_EQUAL_HEX16(0x0009, p914::applySetInstalled(0x0011, req));  // RPM kept
+  TEST_ASSERT_EQUAL_HEX16(0x0009, p914::applySetInstalled(0x0009, req));  // repeat: no change
+  req.change_mask = p914::kAllSensorChannels;
+  req.installed_bits = 0;
+  TEST_ASSERT_EQUAL_HEX16(0x0000, p914::applySetInstalled(0x1FFF, req));
+}
+
+void test_cmd_result_names() {
+  TEST_ASSERT_EQUAL_STRING("ok", p914::cmdResultName(p914::CmdResult::kOk));
+  TEST_ASSERT_EQUAL_STRING("engine running",
+                           p914::cmdResultName(p914::CmdResult::kEngineRunning));
+  TEST_ASSERT_EQUAL_STRING("?", p914::cmdResultName(static_cast<p914::CmdResult>(99)));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_little_endian_u16_u32);
@@ -739,5 +888,13 @@ int main() {
   RUN_TEST(test_knock_round_trip_and_layout);
   RUN_TEST(test_knock_defaults_not_available);
   RUN_TEST(test_knock_detail_round_trip);
+  RUN_TEST(test_set_installed_command_layout);
+  RUN_TEST(test_set_installed_decode_only_for_node_a_and_command_1);
+  RUN_TEST(test_set_installed_reply_layout);
+  RUN_TEST(test_self_test_echo_is_not_a_set_installed_reply);
+  RUN_TEST(test_command_decode_rejects_other_frames);
+  RUN_TEST(test_check_set_installed_rules);
+  RUN_TEST(test_apply_set_installed);
+  RUN_TEST(test_cmd_result_names);
   return UNITY_END();
 }
