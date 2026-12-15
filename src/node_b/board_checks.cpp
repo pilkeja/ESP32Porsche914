@@ -256,6 +256,19 @@ class CanProbe {
     return xQueueReceive(g_probe_rx, &out, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
   }
 
+  // Wait for a frame with this ID, skipping other nodes' traffic: the boot
+  // check runs on a live bus, where their frames arrive between our echoes.
+  bool receiveId(uint32_t id, p914::CanFrame& out, uint32_t timeout_ms) {
+    const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(timeout_ms) * 1000;
+    for (;;) {
+      const int64_t left_us = deadline - esp_timer_get_time();
+      if (left_us <= 0) return false;
+      const uint32_t wait_ms = static_cast<uint32_t>(left_us / 1000) + 1;
+      if (!receive(out, wait_ms)) return false;
+      if (out.id == id && !out.extended) return true;
+    }
+  }
+
   void close() {
     if (node_ == nullptr) return;
     if (enabled_) twai_node_disable(node_);
@@ -527,7 +540,7 @@ void canLoopback(Report& r) {
     bool acked = false;  // self-test mode needs no ACK: judged by the echo
     if (!probe.send(sent, acked)) break;
     p914::CanFrame got;
-    if (!probe.receive(got, cfg::kCanCheckTimeoutMs)) continue;
+    if (!probe.receiveId(sent.id, got, cfg::kCanCheckTimeoutMs)) continue;
     if (sameFrame(sent, got)) {
       ++echoed;
     } else {
