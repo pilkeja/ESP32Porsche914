@@ -49,12 +49,12 @@ Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the 
 | GPIO | Connected to | Status |
 |---|---|---|
 | 21 / 22 | CAN receive / transmit | In use (step 1) |
-| 19 / 32 | GPS: data from the BN-220 / setup commands to it | Planned (step 2) |
-| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | Held off (step 1); used in step 3 |
-| 34 | Relay feedback: is the ignition circuit really live? | Planned (step 3) |
-| 33 | Ignition key on/off | Planned (step 3) |
-| 18 | Hidden release button | Planned (step 3) |
-| 39 | Car 12 V monitor | Planned (step 3) |
+| 19 / 32 | GPS: data from the BN-220 / setup commands to it | In use (step 2) |
+| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | In use (step 3): on only to block a restart |
+| 34 | Relay feedback: is the ignition circuit really live? | In use (step 3) |
+| 33 | Ignition key on/off | In use (step 3) |
+| 18 | Hidden release button | In use (step 3) |
+| 39 | Car 12 V monitor | Planned (step 4, with the low-battery rule) |
 | 4, 25, 26, 27 | The modem (power key, sleep, serial) | Wired on the board |
 | 2, 13, 14, 15 | microSD card | Wired on the board, unused |
 | 12 | Blue LED | Wired on the board |

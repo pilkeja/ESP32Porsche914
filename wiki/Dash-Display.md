@@ -42,11 +42,12 @@ A small shield at the top of every screen tells you at a glance whether the immo
 | Green with a tick | Armed and working: the security node is healthy and connected |
 | Grey outline | Disarmed |
 | Red with a lock | The immobilizer is blocking a restart |
+| Red with a lock and "!" | A stop command is waiting: the next restart will be blocked once the car is parked |
 | Amber with "!" | Security can't be confirmed: the security node has gone quiet, reports a problem, or has lost its phone connection |
 | Dim grey | The security node is still starting up |
 | No shield | No security node fitted yet |
 
-It only shows status. The dash can't arm, disarm or trigger the immobilizer, and it never stops the engine. The security node (Node C) isn't built yet, so for now the shield stays hidden.
+It only shows status. The dash can't arm, disarm or trigger the immobilizer, and it never stops the engine. Node C now reports its immobilizer state; until the modem step, "Armed" shows amber because there's no phone connection yet.
 
 ## Speed (MPH)
 

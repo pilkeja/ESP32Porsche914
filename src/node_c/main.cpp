@@ -1,14 +1,17 @@
 // main.cpp - P914 Node C (LILYGO T-SIM7000G): GPS, cellular, immobilizer.
 //
-// Steps 1-2 of docs/node_c.md: board check at every boot, CAN with bus-off
-// recovery, the 1 Hz heartbeat 0x703, the kill relay held off, and the BN-220
-// GPS (0x050 time, 0x300 position, 0x301 speed and fix). The immobilizer
-// (step 3) and the modem / SMS (step 4) come in their own changes.
+// Steps 1-3 of docs/node_c.md: board check at every boot, CAN with bus-off
+// recovery, the 1 Hz heartbeat 0x703, the BN-220 GPS (0x050 time, 0x300
+// position, 0x301 speed and fix) and the immobilizer (relay, ignition sense,
+// relay feedback, hidden button, USB console). The modem / SMS is step 4.
 //
 // Safety: the relay drive pin is driven low first thing in setup() (it also
-// has an external 10k pull-down), and nothing in this firmware ever drives it
-// high. A failed board check keeps the node out of live operation: only the
-// heartbeat (state 3 = fault) goes out, and the console repeats why.
+// has an external 10k pull-down). Only the immobilizer task drives it, and
+// only by the rule in lib/p914_immob: never while the key was already on,
+// never from anything received over CAN. A failed board check keeps the node
+// out of live operation: the immobilizer does not start, the relay stays
+// off, only the heartbeat (state 3 = fault) goes out, and the console repeats
+// why.
 //
 // Tasks (periodic work uses vTaskDelayUntil; each task feeds the watchdog):
 //   canRxTask     - drains the TWAI RX queue, counts heartbeats from other nodes
@@ -16,6 +19,8 @@
 //   heartbeatTask - 0x703 once a second
 //   frameTask     - GPS frames 0x300 (10 Hz), 0x301 (5 Hz), 0x050 (1 Hz)
 //   gps           - BN-220 UART, setup and parsing (src/node_c/gps_receiver.*)
+//   immob         - immobilizer, 10 ms (src/node_c/immobilizer_task.*)
+//   console       - USB console commands (src/node_c/console.*)
 #include <Arduino.h>
 
 #include <atomic>
@@ -30,7 +35,9 @@
 #include "boot_info.h"
 #include "can_bus.h"
 #include "config.h"
+#include "console.h"
 #include "gps_receiver.h"
+#include "immobilizer_task.h"
 #include "pins.h"
 
 namespace {
@@ -42,6 +49,7 @@ bool g_blocked = false;
 bool g_degraded = false;
 bool g_can_ok = false;
 bool g_gps_started = false;
+bool g_immob_started = false;
 char g_board_summary[96] = {};
 
 // Heartbeats heard from other nodes (bit n = node n). Written by canRxTask,
@@ -61,6 +69,9 @@ p914::NodeState nodeState() {
   if (g_blocked) return p914::NodeState::kFault;
   if (g_degraded || !g_can_ok) return p914::NodeState::kDegraded;
   if (g_gps_started && gps_receiver::snapshot().faulty) return p914::NodeState::kDegraded;
+  if (!g_immob_started || immobilizer_task::snapshot().fault != immob::Fault::kNone) {
+    return p914::NodeState::kDegraded;
+  }
   return p914::NodeState::kRunning;
 }
 
@@ -122,7 +133,12 @@ void frameTask(void*) {
         st.speed_kph_x10 = gps::speedKphX10(g.pvt);
         st.heading_x10 = gps::headingX10(g.pvt);
       }
-      st.immobilizer_state = cfg::kImmobilizerStateNa;
+      const immobilizer_task::Snapshot im = immobilizer_task::snapshot();
+      // Status only. Bit 7 (cellular link) stays clear until the modem (step 4).
+      st.immobilizer_state =
+          im.running
+              ? p914::immobilizerState(static_cast<p914::ImmobilizerMode>(im.can_mode), false)
+              : cfg::kImmobilizerStateNa;
       st.seq = status_seq++;
       p914::packGpsStatus(st, f);
       can_bus::transmit(f);
@@ -201,10 +217,11 @@ void canHealthTask(void*) {
                     static_cast<unsigned long>(g.checksum_errors));
     }
     Serial.printf(
-        "[NODE C] state=%u relay=OFF | CAN %s tx=%lu tx_err=%lu tx_fail=%lu tx_unconf=%lu "
+        "[NODE C] state=%u relay=%s | CAN %s tx=%lu tx_err=%lu tx_fail=%lu tx_unconf=%lu "
         "rx=%lu rx_drop=%lu bus_off=%lu recovered=%lu TEC=%lu REC=%lu | heartbeats rx=%lu "
         "from [%s]\r\n",
-        static_cast<unsigned>(nodeState()), can_bus::stateName(c.state),
+        static_cast<unsigned>(nodeState()), immobilizer_task::snapshot().relay_on ? "ON" : "OFF",
+        can_bus::stateName(c.state),
         static_cast<unsigned long>(c.tx_queued), static_cast<unsigned long>(c.tx_errors),
         static_cast<unsigned long>(c.tx_failed), static_cast<unsigned long>(c.tx_unconfirmed),
         static_cast<unsigned long>(c.rx_frames), static_cast<unsigned long>(c.rx_dropped),
@@ -235,7 +252,7 @@ void setup() {
 
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
-  Serial.println("=== P914 Node C - GPS / cellular / immobilizer (step 2: GPS) ===");
+  Serial.println("=== P914 Node C - GPS / cellular / immobilizer (step 3: immobilizer) ===");
   Serial.printf("Chip: %s rev %d | Flash: %lu bytes | PSRAM: %lu bytes\r\n", ESP.getChipModel(),
                 ESP.getChipRevision(), static_cast<unsigned long>(ESP.getFlashChipSize()),
                 static_cast<unsigned long>(ESP.getPsramSize()));
@@ -272,17 +289,25 @@ void setup() {
                   "heartbeat (state 3 = fault) is sent.\r\n",
                   g_board_summary);
   }
-  Serial.println("Relay: OFF (GPIO23 low). Immobilizer and modem arrive in steps 3-4.");
   if (!g_blocked) {
     g_gps_started = gps_receiver::begin();
     Serial.printf("GPS: %s (UART2 RX=GPIO%u TX=GPIO%u; looking at 115200, then 9600 baud)\r\n",
                   g_gps_started ? "started" : "FAILED to start", pins::kGpsRx, pins::kGpsTx);
+    const bool power_on = g_boot.reset_reason == selftest::reset::kPowerOn;
+    g_immob_started = immobilizer_task::begin(g_gps_started, power_on);
+    if (!g_immob_started) {
+      Serial.println("Immobilizer: FAILED to start - relay held OFF, the car can run");
+    }
+    if (!console::begin()) Serial.println("Console: FAILED to start");
+    Serial.println("Console: type 'help' for the immobilizer commands");
+  } else {
+    Serial.println("Relay: OFF (GPIO23 low). Immobilizer not started: board check failed.");
   }
 
   if (g_can_ok) {
     startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
     startTask(heartbeatTask, "heartbeat", cfg::kHeartbeatTaskStack, cfg::kHeartbeatTaskPrio);
-    if (g_gps_started) startTask(frameTask, "frames", cfg::kFrameTaskStack, cfg::kFrameTaskPrio);
+    if (!g_blocked) startTask(frameTask, "frames", cfg::kFrameTaskStack, cfg::kFrameTaskPrio);
   }
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
 }

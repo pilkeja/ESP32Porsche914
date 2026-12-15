@@ -33,6 +33,9 @@ SecurityStatus securityStatus(const DashStore& store, int64_t now_us) {
     case ImmobilizerMode::kImmobilized:
       s.icon = SecurityIcon::kImmobilized;
       return s;
+    case ImmobilizerMode::kBlockPending:
+      s.icon = SecurityIcon::kBlockPending;
+      return s;
     case ImmobilizerMode::kDisarmed:
       s.icon = SecurityIcon::kDisarmed;
       return s;
@@ -55,6 +58,7 @@ const char* securityLabel(const SecurityStatus& s) {
     case SecurityIcon::kArmed: return "ARMED";
     case SecurityIcon::kDisarmed: return "DISARMED";
     case SecurityIcon::kImmobilized: return "RESTART BLOCKED";
+    case SecurityIcon::kBlockPending: return "BLOCK PENDING";
     case SecurityIcon::kAttention: break;
   }
   switch (s.issue) {
