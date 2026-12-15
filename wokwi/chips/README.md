@@ -1,10 +1,11 @@
 # Wokwi custom chips
 
-Wokwi has no MAX31855 or ADS1115 part, so these are small models of them, used by `diagram.json`:
+Wokwi has no MAX31855, ADS1115 or TPIC8101 part, so the project brings small models of them:
 
-- `max31855.chip.*`: the CHT1, CHT2 and EGT1 thermocouple converters.
-- `ads1115.chip.*`: the ADS1115 slow-sender board (oil temperature on AIN0, fuel level on AIN1, the 3.3 V
-  pull-up rail on AIN2, a 1 k pull-up to each sender), at I2C address 0x48.
+- `max31855.chip.*`: used by `diagram.json` (Node A) for the CHT1, CHT2 and EGT1 thermocouple converters.
+- `ads1115.chip.*`: used by `diagram.json` (Node A): the ADS1115 slow-sender board (oil temperature on AIN0,
+  fuel level on AIN1, the 3.3 V pull-up rail on AIN2, a 1 k pull-up to each sender), at I2C address 0x48.
+- `tpic8101.chip.*`: the knock interface, used by `wokwi/knock/diagram.json` (Node E).
 
 | File | What it is |
 |---|---|
@@ -12,6 +13,7 @@ Wokwi has no MAX31855 or ADS1115 part, so these are small models of them, used b
 | `max31855.chip.json` | Pins (GND, VCC, SCK, CS, SO) and the sliders shown when you click the chip |
 | `max31855.chip.wasm` | The compiled model that Wokwi loads (`wokwi.toml`, `[[chip]]`) |
 | `ads1115.chip.c` / `.json` / `.wasm` | Same three files for the ADS1115 model (pins GND, VCC, SCL, SDA) |
+| `tpic8101.chip.c` / `.json` / `.wasm` | The TPIC8101 knock interface model: source, pins (GND, VDD, SCLK, SI, SO, CS, INT) and sliders, compiled model |
 | `wokwi-api.h` | Wokwi's chip API header, copied from [wokwi/inverter-chip](https://github.com/wokwi/inverter-chip) |
 
 The `.wasm` is committed, so nobody needs a WebAssembly compiler to run the simulator.
@@ -36,6 +38,14 @@ Click a chip while the simulation runs:
 The model converts instantly and has no noise; real sender curves, ground offsets and noise get checked on the
 real board.
 
+### TPIC8101 (Node E)
+
+- **Engine noise, both sensors (%)**: the background every window reads, 20 % of full scale to start.
+- **Knock on bank 1 / bank 2 (%)**: added on top of the noise for windows on that bank. With the default threshold (2.0x), about 25 % extra on top of 20 % noise counts as knock.
+- **Fault**: 0 none, 1 chip not answering, 2 sensor 1 disconnected, 3 sensor 2 disconnected.
+
+The model speaks the real chip's SPI protocol (mode 1, advanced mode, the 0x8E echo, the two-byte integrator read, the channel select), stores a result when INT falls, and ignores SPI while INT is high. It does not model the band-pass filter, gain, integrator time constant or clock: real knock signals and their tuning can only be checked in the car (see docs/architecture.md, Node E).
+
 ## What the MAX31855 model does not cover
 
 Conversion time, the chip's own measurement error, ignition noise on the leads, and the electrical behaviour of
@@ -52,6 +62,8 @@ clang --target=wasm32-unknown-wasi --sysroot /path/to/wasi-sysroot -isystem wokw
   -nostartfiles -Wl,--import-memory -Wl,--export-table -Wl,--no-entry \
   -Wall -Wextra -Werror -O2 -o wokwi/chips/max31855.chip.wasm wokwi/chips/max31855.chip.c
 ```
+
+The same command with `tpic8101` in place of `max31855` builds the knock model.
 
 `ads1115.chip.c` uses no C library, so it builds with plain clang 18 and wasm-ld (no WASI sysroot):
 

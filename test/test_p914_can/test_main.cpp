@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(4, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(5, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -312,7 +312,10 @@ void test_heartbeat_decode_node_range() {
 
   f.id = 0x700;  // node 0 does not exist
   TEST_ASSERT_FALSE(p914::decodeHeartbeat(f, node, hb));
-  f.id = 0x705;  // beyond the last node
+  f.id = 0x705;  // Node E, the knock node
+  TEST_ASSERT_TRUE(p914::decodeHeartbeat(f, node, hb));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeKnock, node);
+  f.id = 0x706;  // beyond the last node
   TEST_ASSERT_FALSE(p914::decodeHeartbeat(f, node, hb));
 }
 
@@ -473,6 +476,10 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x102, p914::kIdFluids);
   TEST_ASSERT_EQUAL_HEX16(0x103, p914::kIdTemps);
   TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
+  TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
+  TEST_ASSERT_EQUAL_HEX16(0x111, p914::kIdKnockDetail);
+  TEST_ASSERT_EQUAL_HEX16(0x705, p914::heartbeatId(p914::kNodeKnock));
+  TEST_ASSERT_EQUAL_HEX16(0x685, p914::replyId(p914::kNodeKnock));
   TEST_ASSERT_EQUAL_HEX16(0x1F0, p914::kIdNodeADiag);
   TEST_ASSERT_EQUAL_HEX16(0x300, p914::kIdGpsPos);
   TEST_ASSERT_EQUAL_HEX16(0x301, p914::kIdGpsStatus);
@@ -481,6 +488,78 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x701, p914::heartbeatId(p914::kNodeEngine));
   TEST_ASSERT_TRUE(p914::allIdsUnique());
   TEST_ASSERT_TRUE(p914::allIdsStandard());
+}
+
+// ---------------------------------------------------------------------------
+// 0x110 knock, 0x111 knock detail (Node E)
+// ---------------------------------------------------------------------------
+void test_knock_round_trip_and_layout() {
+  p914::Knock in;
+  in.ratio1_x10 = 23;
+  in.ratio2_x10 = p914::kNaU8;
+  in.events1 = 250;
+  in.events2 = 7;
+  in.level = p914::KnockLevel::kHeavy;
+  in.threshold_x10 = 20;
+  in.bank1_state = SignalState::kOk;
+  in.bank2_state = SignalState::kFault;
+  in.seq = 77;
+
+  CanFrame f;
+  p914::packKnock(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x110, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  const uint8_t expected[8] = {23, 0xFF, 250, 7, 2, 20, 0xF8, 77};  // unused slots 3
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+
+  p914::Knock out;
+  TEST_ASSERT_TRUE(p914::decodeKnock(f, out));
+  TEST_ASSERT_EQUAL_UINT8(23, out.ratio1_x10);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, out.ratio2_x10);
+  TEST_ASSERT_EQUAL_UINT8(250, out.events1);
+  TEST_ASSERT_EQUAL_UINT8(7, out.events2);
+  TEST_ASSERT_EQUAL(p914::KnockLevel::kHeavy, out.level);
+  TEST_ASSERT_EQUAL_UINT8(20, out.threshold_x10);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.bank1_state);
+  TEST_ASSERT_EQUAL(SignalState::kFault, out.bank2_state);
+  TEST_ASSERT_EQUAL_UINT8(77, out.seq);
+
+  // An unknown level byte decodes as not available.
+  f.data[4] = 9;
+  TEST_ASSERT_TRUE(p914::decodeKnock(f, out));
+  TEST_ASSERT_EQUAL(p914::KnockLevel::kUnknown, out.level);
+}
+
+void test_knock_defaults_not_available() {
+  const p914::Knock d;
+  CanFrame f;
+  p914::packKnock(d, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[4]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // both banks not fitted
+}
+
+void test_knock_detail_round_trip() {
+  p914::KnockDetail in;
+  in.background1 = 120;
+  in.background2 = p914::kNaU16;
+  in.rpm = 3000;
+  in.diag_bits = p914::knock_diag::kBank2NoSignal | p914::knock_diag::kLearning;
+  in.seq = 3;
+  CanFrame f;
+  p914::packKnockDetail(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x111, f.id);
+  const uint8_t expected[8] = {120, 0, 0xFF, 0xFF, 0xB8, 0x0B, 0x24, 3};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+  p914::KnockDetail out;
+  TEST_ASSERT_TRUE(p914::decodeKnockDetail(f, out));
+  TEST_ASSERT_EQUAL_UINT16(120, out.background1);
+  TEST_ASSERT_EQUAL_HEX16(0xFFFF, out.background2);
+  TEST_ASSERT_EQUAL_UINT16(3000, out.rpm);
+  TEST_ASSERT_EQUAL_HEX8(0x24, out.diag_bits);
+  p914::Knock k;
+  TEST_ASSERT_FALSE(p914::decodeKnock(f, k));  // other ID
 }
 
 // ---------------------------------------------------------------------------
@@ -611,5 +690,8 @@ int main() {
   RUN_TEST(test_thermo_diag_defaults_not_available);
   RUN_TEST(test_sensor_channel_masks);
   RUN_TEST(test_ids_match_can_map);
+  RUN_TEST(test_knock_round_trip_and_layout);
+  RUN_TEST(test_knock_defaults_not_available);
+  RUN_TEST(test_knock_detail_round_trip);
   return UNITY_END();
 }

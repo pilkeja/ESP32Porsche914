@@ -132,5 +132,45 @@ You should see the board check, then `CAN: started`, `Relay: OFF (GPIO23 low)`, 
 **The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
 
 When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+## 12. Try the knock node (Node E)
+
+Node E is a separate firmware with its own simulator setup.
+
+1. **Build it:** in the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:knock_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
+2. **Pick its simulator setup:** press **F1** > **Wokwi: Select Config File** > `wokwi/knock/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
+
+You should see:
+
+```
+=== P914 Node E - knock monitor ===
+Protocol version 5, node 5, bench mode
+Board check: PASS ...
+CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
+Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)
+```
+
+Then every 5 seconds a line like:
+
+```
+[KNOCK] level=none rpm=3000 monitoring | bank1 ok bg=205 ev=0 | bank2 ok bg=205 ev=0 | chip=ok windows=... missed=0 | frames sent=... dropped=0
+```
+
+The clock generator makes 100 sparks a second (3000 RPM). The small chip to the left is the pretend knock chip. Click it while the simulation runs for its sliders: **Engine noise**, **Knock on bank 1**, **Knock on bank 2** and **Fault**.
+
+| Try this | You should see |
+|---|---|
+| Just start it | Both banks `ok` with `bg` about 205 (they learn the normal noise level in well under a second) |
+| Knock on bank 1 to 30 | `level=KNOCK`, then after about 2 s `level=HEAVY`; bank 1 `ev=` climbs, bank 2 stays 0 |
+| Knock on bank 1 back to 0 | `level=none` again within about 2 s |
+| Fault 2 (sensor 1 off) | Within about 2 s bank 1 shows `fault`; type `knock` and it says `NO SIGNAL` |
+| Fault 1 (chip not answering) | Within a second or two `chip=NO ANSWER`, both banks `fault`. Back to 0 and it recovers within 2 s |
+| Clock generator to 20 Hz (600 RPM) | `idle`, both banks `stale`: below the 1500 RPM range |
+| Type `knock` | Both banks, the learned noise and all settings |
+| Type `threshold 3` | `Saved.`; the same knock slider now needs to go higher to count |
+
+**What Wokwi can't show:** real engine vibration, the chip's filter and gain, the 8 MHz chip clock (switched off in the simulator build) and how well a sensor hears through the case. Those get tuned on the real engine, after the board self-test.
+
+When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
 
 ## Things that are normal in Wokwi

@@ -166,6 +166,56 @@ bool decodeSlow(const CanFrame& in, Slow& out) {
 }
 
 // ---------------------------------------------------------------------------
+// 0x110 / 0x111 (Node E)
+// ---------------------------------------------------------------------------
+void packKnock(const Knock& in, CanFrame& out) {
+  startFrame(kIdKnock, out);
+  out.data[0] = in.ratio1_x10;
+  out.data[1] = in.ratio2_x10;
+  out.data[2] = in.events1;
+  out.data[3] = in.events2;
+  out.data[4] = static_cast<uint8_t>(in.level);
+  out.data[5] = in.threshold_x10;
+  out.data[6] = statusByte(in.bank1_state, in.bank2_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeKnock(const CanFrame& in, Knock& out) {
+  if (!matches(in, kIdKnock)) return false;
+  out.ratio1_x10 = in.data[0];
+  out.ratio2_x10 = in.data[1];
+  out.events1 = in.data[2];
+  out.events2 = in.data[3];
+  out.level = in.data[4] <= static_cast<uint8_t>(KnockLevel::kHeavy)
+                  ? static_cast<KnockLevel>(in.data[4])
+                  : KnockLevel::kUnknown;
+  out.threshold_x10 = in.data[5];
+  out.bank1_state = statusAt(in.data[6], 0);
+  out.bank2_state = statusAt(in.data[6], 1);
+  out.seq = in.data[7];
+  return true;
+}
+
+void packKnockDetail(const KnockDetail& in, CanFrame& out) {
+  startFrame(kIdKnockDetail, out);
+  putU16(&out.data[0], in.background1);
+  putU16(&out.data[2], in.background2);
+  putU16(&out.data[4], in.rpm);
+  out.data[6] = in.diag_bits;
+  out.data[7] = in.seq;
+}
+
+bool decodeKnockDetail(const CanFrame& in, KnockDetail& out) {
+  if (!matches(in, kIdKnockDetail)) return false;
+  out.background1 = getU16(&in.data[0]);
+  out.background2 = getU16(&in.data[2]);
+  out.rpm = getU16(&in.data[4]);
+  out.diag_bits = in.data[6];
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 0x301
 // ---------------------------------------------------------------------------
 void packGpsStatus(const GpsStatus& in, CanFrame& out) {

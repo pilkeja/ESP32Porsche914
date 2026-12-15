@@ -22,6 +22,7 @@ The full plan is on the [[Roadmap]].
 | [[Sensors]] | Every sensor, which node reads it, and its status |
 | [[SD Card Logging\|SD-Card-Logging]] | The black box: what Node A records on the SD card and how to read it |
 | [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |
+| [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |

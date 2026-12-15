@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 4 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 5 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -18,10 +18,11 @@ Protocol version 4 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 
 | Node | ID | Sends |
 |---|---|---|
-| A: Engine bay | 1 | 0x100-0x1FF, 0x681, heartbeat 0x701 |
+| A: Engine bay | 1 | 0x100-0x10F, 0x120-0x1FF, 0x681, heartbeat 0x701 |
 | B: Dash | 2 | 0x602, 0x682, heartbeat 0x702 |
 | C: Cellular / GPS | 3 | 0x050, 0x300-0x3FF, 0x603, 0x683, heartbeat 0x703 |
 | D: Chassis (future) | 4 | 0x200-0x2FF, 0x604, 0x684, heartbeat 0x704 |
+| E: Knock monitor | 5 | 0x110-0x11F, 0x605 (reserved), 0x685, heartbeat 0x705 |
 
 ## Frames
 
@@ -33,21 +34,23 @@ Protocol version 4 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 | 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
 | 0x103 | A | 5 Hz | [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq] |
 | 0x104 | A | 2 Hz | [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq] |
+| 0x110 | E | 20 Hz | [u8 ratio1_x10][u8 ratio2_x10][u8 events1][u8 events2][u8 level][u8 threshold_x10][u8 status: bank1, bank2][u8 seq] |
+| 0x111 | E | 2 Hz | [u16 background1][u16 background2][u16 rpm][u8 diag_bits][u8 seq] |
 | 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check, 0xFD = sensor setup, 6-8 = thermocouple CHT1 / CHT2 / EGT1 |
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
 | 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
 | 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
-| 0x600 + node | B, C, D | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]: peak reset, shift RPM, config values |
-| 0x680 + node | A, B, C, D | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
+| 0x600 + node | B, C, D, E | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]: peak reset, shift RPM, config values |
+| 0x680 + node | A, B, C, D, E | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
 | 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
 
-Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
+Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
 
 ## Field details
 
 - **Heartbeat `node_state`:** 0 booting, 1 running, 2 degraded (running, but a sensor or service failed), 3 fault.
 - **Heartbeat `reset_reason`:** the sender's own reset cause. ESP32 nodes send `esp_reset_reason_t` (0 unknown, 1 power-on, 3 software, 4 panic, 6 task watchdog, 9 brownout, ...). 0xFF = unknown.
-- **Heartbeat `node specific`:** Node A sends the low byte of its boot counter (kept in NVS).
+- **Heartbeat `node specific`:** Node A and Node E send the low byte of their boot counter (kept in NVS).
 - **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
 - **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state][u8 rsv]. `logger_state` is the SD card logger: 0 off (not started yet), 1 logging, 2 error (card full, write failed or log file could not be created; Node A reports `node_state` 2 degraded), 0xFF not fitted (no card answered). The logger retries the card by itself; the reason is on Node A's console (`log`).
 - **0x1F0 index 0xFE (board check):** the result of Node A's boot-time board check (hardware gate). Byte 1 = verdict: 0 pass, 1 pass with warnings, 2 fail (live operation blocked), 0xFF not run. `raw` = u16 fail mask; `detail` = [u16 warn mask][u8 reset_streak: crash or brownout resets in a row, 0xFF = not available][u8 bringup_version: bring-up firmware version that passed on this board, 0 = never]. Mask bits: 0 chip, 1 flash size, 2 flash read/write, 3 PSRAM size, 4 PSRAM pattern, 5 internal RAM, 6 eFuse, 7 NVS, 8 GPIO, 9 ADC, 10 CAN loopback, 11 CAN bus, 12 5 V supply, 13 battery, 14 reset history, 15 bring-up record.
@@ -55,7 +58,7 @@ Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (ab
 - **0x1F0 index 6, 7, 8 (thermocouple CHT1, CHT2, EGT1):** the index is the channel's sensor channel number. `fault_flags` = that channel's fault bits (0 = OK; open circuit, short circuit, comm error or out of range; stale while an installed channel has no fresh reading). `raw` = i16 cold-junction (MAX31855 chip) temperature in 0.1 C, 0x7FFF = not available. `detail` = [u8 chip_faults][u8 rsv 0][u16 bad_reads]. `chip_faults`: bit 0 probe open, bit 1 probe shorted to GND, bit 2 probe shorted to VCC, bit 3 no answer on SPI (chip missing, wiring, bus busy), bit 4 chip temperature outside -40 to 125 C. `bad_reads` counts every bad read since boot, including single glitches that were never reported (saturates at 0xFFFF): a count that keeps rising with no fault points at ignition noise on the probe leads. A channel that is not installed sends 0 faults and 0x7FFF.
 - **0x1F0 rotation:** 0x1F0 rotates four slots, one record per frame: node health (0xFF), board check (0xFE), sensor setup (0xFD), then one thermocouple record (6, 7, 8 in turn). Each of the first three repeats every 4 s, each thermocouple record every 12 s.
 - **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
-- **0x681 / 0x683 self-test echo:** at boot Node A (and Node C) sends a few frames on its own reply ID (0x681, 0x683) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
+- **0x681 / 0x683 / 0x685 self-test echo:** at boot Node A (and Node C, Node E) sends a few frames on its own reply ID (0x681, 0x683, 0x685) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x301 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
 - **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
@@ -63,4 +66,6 @@ Estimated load: about 210 frames/s, roughly 27 kbit/s or about 6% of the bus (ab
 - **Analog senders (0x100 TPS and MAP, 0x102, 0x104 battery):** an installed sender reads fault with the open-circuit bit when its output is below its floor (wire off, sender dead), the short-circuit bit when it sits at the 5 V rail, and the out-of-range bit when the calibrated value is outside its plausible range. The wideband AFR reads stale (not ready, no fault) for the first 60 s after boot while its controller heats the probe and holds 0 V. Battery voltage is in mV.
 - **Thermocouples (0x103):** whole degrees C, from MAX31855K converters on Type-K probes. A bad read (probe open, shorted to GND or VCC, no answer from the chip, chip temperature out of range, or a value outside the plausible range: CHT -40 to 350 C, EGT -40 to 1100 C) is only reported after 3 in a row (0.6 s), so a single ignition spike never reaches the dash; until then the last good value stays. A probe fault is sent as 0x7FFF with state fault, never as a temperature; an out-of-range value is sent with state fault. The detail is in the 0x1F0 thermocouple record.
 - **Oil temperature and fuel level (0x104):** from resistive senders on Node A's ADS1115 (an NTC oil temperature sender and a float fuel sender; the sender type is a Node A setting, default a Bosch-style 2-wire NTC and a 240-33 ohm float). Oil temperature in 0.1 C, fuel level in 0.1 % (0 empty, 100 full; the fuel value is heavily smoothed because the float sloshes). Fault with the open-circuit bit for a broken sender wire, short-circuit for a sender shorted to ground (both sent as the not-available value), comm error when the ADS1115 does not answer, out of range when the value is outside its plausible range (oil -30 to 160 C, fuel -10 to 110 %, value still sent) or when the sender's pull-up rail is out of range. A bad read is only reported after 3 in a row (0.45 s); until then the last good value stays.
+- **Knock (0x110, Node E):** monitor only; nothing that receives it may change timing or cut anything. Bank 1 = cylinders 1-2, bank 2 = cylinders 3-4, one piezo sensor each. `ratioN_x10` = the loudest reading of that bank in the last 50 ms divided by the bank's learned background noise, x10 (20 = 2.0x); saturates at 254; 0xFF when the bank has no reading in that period or its state is not OK. `eventsN` = knock events on that bank since boot, a wrapping u8: receivers take the difference between frames. `level`: 0 none, 1 knock (an event in the last second), 2 heavy (3 or more events a second for 2 s; clears 1 s after the rate drops), 0xFF not available (no bank fitted, or the chip is not answering). `threshold_x10` = the ratio that counts as knock, so a receiver can draw a bar without knowing Node E's settings. Status per bank: OK = listening; stale = not ready (engine stopped, outside the monitoring rpm range, or the background for this rpm still learning); fault = the TPIC8101 does not answer or that sensor is silent; not fitted = switched off in Node E's settings.
+- **Knock detail (0x111, Node E):** `backgroundN` = the bank's learned background in raw TPIC8101 counts (0-1023) for the current rpm, 0xFFFF while learning or not fitted. `rpm` = the speed Node E measures from its own ignition input, 0xFFFF when stopped. `diag_bits`: bit 0 chip not answering, bit 1 bank 1 silent, bit 2 bank 2 silent, bit 3 a window was skipped since the last 0x111, bit 4 not monitoring (stopped or outside the rpm range), bit 5 a fitted bank is still learning, bit 6 the chip clock or the window output did not start.
 - Values whose state is fault are still sent (for diagnostics), except thermocouple probe faults (no temperature to send); stale and not-fitted values are sent as the not-available sentinel.

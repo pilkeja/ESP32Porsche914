@@ -46,9 +46,14 @@ constexpr uint32_t kCanBusOffBackoffMaxMs = 5000;
 constexpr uint32_t kCanBusOffMaxRetries = 10;
 constexpr uint32_t kCanBusOffStableMs = 10000;
 
-// This node's identity on the bus (p914::kNodeEngine = Node A). All CAN IDs
-// come from lib/p914_can.
+// This node's identity on the bus. All CAN IDs come from lib/p914_can.
+// Node A by default; the [env:knock] builds set P914_NODE_KNOCK for Node E,
+// which shares this file, the CAN driver and the board self-test.
+#if defined(P914_NODE_KNOCK)
+constexpr uint8_t kNodeId = p914::kNodeKnock;
+#else
 constexpr uint8_t kNodeId = p914::kNodeEngine;
+#endif
 
 // ---------------------------------------------------------------------------
 // Task periods (ms)
@@ -211,7 +216,8 @@ constexpr uint32_t kBringUpTaskPrio = 1;
 
 // Set by the [env:bringup_wokwi] build: skip checks Wokwi cannot model, and
 // never record a pass (a simulator pass says nothing about a real board).
-#if defined(P914_BRINGUP_WOKWI)
+// [env:knock_wokwi] sets P914_KNOCK_WOKWI for the same reason.
+#if defined(P914_BRINGUP_WOKWI) || defined(P914_KNOCK_WOKWI)
 constexpr bool kSimulator = true;
 #else
 constexpr bool kSimulator = false;
@@ -533,5 +539,58 @@ static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTa
 // Sensor registry
 // ---------------------------------------------------------------------------
 constexpr uint32_t kMaxSensors = 16;
+
+// ---------------------------------------------------------------------------
+// Node E: knock monitor (src/node_e/, logic in lib/p914_knock). Defaults
+// below; the console changes them and saves them in NVS (key kNvsKeyKnock).
+// See docs/architecture.md "Node E: knock monitor".
+// ---------------------------------------------------------------------------
+// Engine: 103 mm bore Type 4, four cylinders, so 180 crank degrees and one
+// ignition pulse between sparks, two sparks per revolution.
+constexpr float kKnockBoreMm = 103.0f;
+constexpr float kKnockDegBetweenSparks = 180.0f;
+constexpr float kKnockSparksPerRev = kRpmPulsesPerRev;
+
+// Starting settings (James approved 2026-12-14).
+constexpr float kKnockDefaultBandHz = 5480.0f;  // TPIC8101 setting nearest 5.4 kHz (103 mm bore)
+constexpr float kKnockDefaultGain = 1.0f;
+constexpr float kKnockDefaultWindowStartDeg = 20.0f;  // crank degrees after the spark
+constexpr float kKnockDefaultWindowEndDeg = 80.0f;
+constexpr float kKnockDefaultThreshold = 2.0f;  // x the learned background
+constexpr float kKnockDefaultMinRpm = 1500.0f;
+constexpr float kKnockDefaultMaxRpm = 7000.0f;
+constexpr uint8_t kKnockSettingsVersion = 1;
+
+// TPIC8101 clock: the ESP32 drives the chip's XIN with an 8 MHz square wave
+// from LEDC, so the chip needs no crystal. Off in the Wokwi build: the model
+// does not need it and an 8 MHz pin would slow the simulator down.
+constexpr uint32_t kKnockChipClockHz = 8000000;
+constexpr bool kKnockClockFromEsp32 = !kSimulator;
+constexpr uint32_t kKnockSpiHz = 1000000;  // SPI mode 1, one byte per chip select
+
+// Listening window on the INT/HOLD pin, made by the RMT peripheral so its
+// timing does not depend on the task. One tick = 1 us; one RMT symbol holds
+// at most 32767 ticks, which covers a full window down to 1000 rpm.
+constexpr uint32_t kKnockRmtTickHz = 1000000;
+constexpr uint32_t kKnockRmtMaxTicks = 32767;
+constexpr uint32_t kKnockMinLeadUs = 100;  // skip a window that would open sooner than this
+static_assert(60.0e6f / (1000.0f * kKnockSparksPerRev) * (kKnockDegBetweenSparks - 10.0f) /
+                      kKnockDegBetweenSparks <
+                  static_cast<float>(kKnockRmtMaxTicks),
+              "A window at the lowest allowed rpm must fit one RMT symbol");
+static_assert(kKnockDefaultWindowEndDeg < kKnockDegBetweenSparks - 10.0f,
+              "The window must close well before the next spark");
+
+constexpr uint32_t kKnockChipRetryMs = 2000;   // re-init a chip that stopped answering
+constexpr uint32_t kKnockAliveCheckMs = 1000;  // ask the chip for its advanced-mode echo
+constexpr uint32_t kKnockTaskWaitMs = 20;      // knock task wakes at least this often
+constexpr uint32_t kKnockFramePeriodMs = 50;   // 0x110, 20 Hz
+constexpr uint32_t kKnockDetailPeriodMs = 500; // 0x111, 2 Hz
+constexpr uint32_t kKnockStatusPrintMs = 5000; // console summary
+constexpr uint32_t kKnockTaskStack = 4096;
+constexpr uint32_t kKnockTaskPrio = 6;         // above CAN: the window timing matters most
+constexpr uint32_t kKnockFrameTaskStack = 4096;
+constexpr uint32_t kKnockFrameTaskPrio = 3;
+constexpr const char* kNvsKeyKnock = "knock";  // blob: knock settings (Node E only)
 
 }  // namespace cfg

@@ -17,8 +17,8 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
-| Suspension travel (x4) | D | Linear sensors | 0x200 | M9 | Future |
-| Knock | D | TPIC8101 | TBD | M9 | Future |
+| Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built (knock PR), test in Wokwi |
+| Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
 
 ## How RPM works
 
