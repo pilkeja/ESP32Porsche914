@@ -14,6 +14,12 @@ BS_:
 BU_: NodeA NodeB NodeC NodeD
 
 
+BO_ 80 TimeSync: 8 NodeC
+ SG_ UnixS : 0|32@1+ (1,0) [0|4294967295] "s" NodeA,NodeB
+ SG_ Ms : 32|16@1+ (1,0) [0|65535] "ms" NodeA,NodeB
+ SG_ TimeSource : 48|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
+
 BO_ 256 EngineFast: 8 NodeA
  SG_ Rpm : 0|16@1+ (1,0) [0|65534] "rpm" NodeB,NodeC
  SG_ TpsPct : 16|16@1+ (0.1,0) [0|6553.4] "%" NodeB,NodeC
@@ -85,6 +91,10 @@ BO_ 496 NodeADiag: 8 NodeA
  SG_ Egt1ChipFaults m8 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ Egt1BadReads m8 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
 
+BO_ 768 GpsPos: 8 NodeC
+ SG_ LatDeg : 0|32@1- (1E-007,0) [-90|90] "deg" NodeA,NodeB
+ SG_ LonDeg : 32|32@1- (1E-007,0) [-180|180] "deg" NodeA,NodeB
+
 BO_ 769 GpsStatus: 8 NodeC
  SG_ SpeedKph : 0|16@1+ (0.1,0) [0|6553.4] "km/h" NodeA,NodeB
  SG_ HeadingDeg : 16|16@1+ (0.1,0) [0|359.9] "deg" NodeA,NodeB
@@ -93,6 +103,13 @@ BO_ 769 GpsStatus: 8 NodeC
  SG_ ImmobilizerMode : 48|3@1+ (1,0) [0|7] "" NodeA,NodeB
  SG_ CellLinkUp : 55|1@1+ (1,0) [0|1] "" NodeA,NodeB
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
+
+BO_ 1795 HeartbeatNodeC: 8 NodeC
+ SG_ UptimeS : 0|32@1+ (1,0) [0|4294967295] "s" NodeA,NodeB
+ SG_ NodeState : 32|8@1+ (1,0) [0|3] "" NodeA,NodeB
+ SG_ ResetReason : 40|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ ProtocolVersion : 48|8@1+ (1,0) [0|255] "" NodeA,NodeB
+ SG_ NodeSpecific : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 BO_ 1793 HeartbeatNodeA: 8 NodeA
  SG_ UptimeS : 0|32@1+ (1,0) [0|4294967295] "s" NodeB,NodeC
@@ -128,6 +145,10 @@ CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
 CM_ SG_ 259 Egt1C "Exhaust gas temperature 1. 0x7FFF = not available.";
+CM_ BO_ 80 "Time sync from Node C, 1 Hz. TimeSource 0 none (UnixS 0xFFFFFFFF, Ms 0xFFFF), 1 GPS, 2 RTC.";
+CM_ BO_ 768 "GPS position from Node C, 10 Hz. 0x7FFFFFFF = no fix. No status or sequence byte; fix and age are in 0x301.";
+CM_ BO_ 1795 "Node C heartbeat, 1 Hz. No sequence byte.";
+CM_ SG_ 1795 NodeSpecific "Cellular signal strength once the modem driver exists; 255 = not available.";
 CM_ BO_ 769 "GPS status and immobilizer state from Node C, 5 Hz. No status byte: 0xFFFF / 0xFF = not available.";
 CM_ SG_ 769 FixType "0 no fix, 2 2D, 3 3D, 255 not available.";
 CM_ SG_ 769 ImmobilizerMode "Immobilizer mode. The whole byte 0xFF (mode 7 with link bit) = not available.";
@@ -168,7 +189,10 @@ BA_ "GenMsgCycleTime" BO_ 258 50;
 BA_ "GenMsgCycleTime" BO_ 259 200;
 BA_ "GenMsgCycleTime" BO_ 260 500;
 BA_ "GenMsgCycleTime" BO_ 496 1000;
+BA_ "GenMsgCycleTime" BO_ 80 1000;
+BA_ "GenMsgCycleTime" BO_ 768 100;
 BA_ "GenMsgCycleTime" BO_ 769 200;
+BA_ "GenMsgCycleTime" BO_ 1795 1000;
 BA_ "GenMsgCycleTime" BO_ 1793 1000;
 
 VAL_ 256 RpmState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;

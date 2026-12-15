@@ -155,7 +155,9 @@ Commands are not case-sensitive. Node C also sends alerts (choice C11): key turn
 - **UBX-NAV-PVT**, not NMEA, because one checksummed message carries the fix type, satellites, position, speed, heading, UTC time and accuracy estimates. If the receiver turns out not to support NAV-PVT, the fallback is NMEA RMC + GGA at the same rate.
 - Speed for the immobilizer is trusted only with a 2D or 3D fix, a reading under 0.5 s old and a speed accuracy better than about 1 m/s.
 - Time: 0x050 is sent once the fix has valid UTC date and time.
-- Parsing and all checks are pure code in a new `lib/p914_gps`, with native tests fed from recorded UBX bytes.
+- Parsing and all checks are pure code in `lib/p914_gps`, with native tests fed from UBX byte sequences.
+- If the GPS stops sending for 2 s, the link goes back to probing (115200, then 9600) and sends the full setup again; after 3 silent probe rounds it reports "no GPS" and retries every 10 s. Lost links and checksum errors are counted and printed on the console every 5 s (`[GPS] ...`).
+- When the GPS has no fix or no data: 0x300 sends 0x7FFFFFFF for latitude and longitude, 0x301 sends 0xFFFF speed and heading, with the satellite count and fix type 0 while the GPS talks but has no fix, or 0xFF for both when no GPS data arrives at all, and 0x050 sends time source 0 with 0xFFFFFFFF seconds. A GPS fault makes Node C's heartbeat state "degraded".
 
 ## CAN on Node C
 
@@ -206,8 +208,8 @@ Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 
 ### Build order (one change each, after approval)
 
-1. **Step 1: bring-up and skeleton (built, PR pending):** envs, pins, bring-up firmware, boot check, heartbeat 0x703 (`node specific` 0xFF until step 4), relay held off, CI matrix.
-2. **Step 2: GPS:** BN-220 driver, 0x050 / 0x300 / 0x301, Wokwi GPS model.
+1. **Step 1: bring-up and skeleton (built, PR #16):** envs, pins, bring-up firmware, boot check, heartbeat 0x703 (`node specific` 0xFF until step 4), relay held off, CI matrix.
+2. **Step 2: GPS (built):** BN-220 driver (`src/node_c/gps_receiver.*`, pure logic in `lib/p914_gps`), 0x050 / 0x300 / 0x301, Wokwi GPS model `wokwi/chips/bn220.chip.*`. 0x301 sends `immobilizer_state` 0xFF (not available) until step 3.
 3. **Step 3: immobilizer logic:** `lib/p914_immob`, relay output, ignition sense, relay feedback, hidden button, console commands. Tested in Wokwi and native with no modem.
 4. **Step 4: modem and SMS:** SIM7000G power-up, registration, SMS receive and send, `lib/p914_auth`, alerts, CAN protocol bump.
 5. **Later:** cloud upload, SD card use, any passive arming (choice C17).

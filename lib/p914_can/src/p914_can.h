@@ -286,6 +286,29 @@ constexpr bool immobilizerLinkUp(uint8_t state) {
   return state != kNaU8 && (state & immobilizer::kLinkUp) != 0;
 }
 
+// 0x050 time sync (Node C), 1 Hz. Before GPS time is valid: time_source 0
+// (none), unix_s 0xFFFFFFFF and ms 0xFFFF.
+constexpr uint32_t kNaU32 = 0xFFFFFFFF;
+namespace time_source {
+constexpr uint8_t kNone = 0;
+constexpr uint8_t kGps = 1;
+constexpr uint8_t kRtc = 2;
+}  // namespace time_source
+
+struct TimeSync {
+  uint32_t unix_s = kNaU32;
+  uint16_t ms = kNaU16;
+  uint8_t time_source = time_source::kNone;
+  uint8_t seq = 0;
+};
+
+// 0x300 GPS position (Node C), 10 Hz: degrees x 1e7, 0x7FFFFFFF without a
+// fix. No status or sequence byte (no room); fix and staleness are in 0x301.
+struct GpsPos {
+  int32_t lat_e7 = kNaI32;
+  int32_t lon_e7 = kNaI32;
+};
+
 struct GpsStatus {
   uint16_t speed_kph_x10 = kNaU16;
   uint16_t heading_x10 = kNaU16;
@@ -481,6 +504,12 @@ bool decodeTemps(const CanFrame& in, Temps& out);
 
 void packSlow(const Slow& in, CanFrame& out);
 bool decodeSlow(const CanFrame& in, Slow& out);
+
+void packTimeSync(const TimeSync& in, CanFrame& out);
+bool decodeTimeSync(const CanFrame& in, TimeSync& out);
+
+void packGpsPos(const GpsPos& in, CanFrame& out);
+bool decodeGpsPos(const CanFrame& in, GpsPos& out);
 
 void packGpsStatus(const GpsStatus& in, CanFrame& out);
 bool decodeGpsStatus(const CanFrame& in, GpsStatus& out);

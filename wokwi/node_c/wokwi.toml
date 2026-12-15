@@ -6,3 +6,9 @@
 version = 1
 firmware = "../../.pio/build/node_c/firmware.merged.bin"
 elf = "../../.pio/build/node_c/firmware.elf"
+
+# BN-220 GPS model (Wokwi has no GPS part). Source and build steps:
+# wokwi/chips/README.md
+[[chip]]
+name = 'bn220'  # used in diagram.json as "chip-bn220"
+binary = '../chips/bn220.chip.wasm'

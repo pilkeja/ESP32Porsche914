@@ -464,6 +464,50 @@ void test_immobilizer_state_not_available() {
 }
 
 // ---------------------------------------------------------------------------
+// 0x050 time sync and 0x300 GPS position
+// ---------------------------------------------------------------------------
+void test_time_sync_round_trip() {
+  p914::TimeSync in;
+  in.unix_s = 1797336000u;
+  in.ms = 250;
+  in.time_source = p914::time_source::kGps;
+  in.seq = 3;
+  CanFrame f;
+  p914::packTimeSync(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x050, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0xC0, f.data[0]);  // 0x6B212BC0 little-endian
+  TEST_ASSERT_EQUAL_HEX8(0x6B, f.data[3]);
+  p914::TimeSync out;
+  TEST_ASSERT_TRUE(p914::decodeTimeSync(f, out));
+  TEST_ASSERT_EQUAL_UINT32(1797336000u, out.unix_s);
+  TEST_ASSERT_EQUAL_UINT16(250, out.ms);
+  TEST_ASSERT_EQUAL_UINT8(1, out.time_source);
+  TEST_ASSERT_EQUAL_UINT8(3, out.seq);
+
+  p914::packTimeSync(p914::TimeSync{}, f);  // no time yet
+  for (int i = 0; i < 6; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+  TEST_ASSERT_EQUAL_HEX8(0, f.data[6]);
+}
+
+void test_gps_pos_round_trip() {
+  p914::GpsPos in;
+  in.lat_e7 = 489000000;
+  in.lon_e7 = -1225000000;
+  CanFrame f;
+  p914::packGpsPos(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x300, f.id);
+  p914::GpsPos out;
+  TEST_ASSERT_TRUE(p914::decodeGpsPos(f, out));
+  TEST_ASSERT_EQUAL_INT32(489000000, out.lat_e7);
+  TEST_ASSERT_EQUAL_INT32(-1225000000, out.lon_e7);
+  p914::packGpsPos(p914::GpsPos{}, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[3]);
+  p914::TimeSync wrong_id;
+  TEST_ASSERT_FALSE(p914::decodeTimeSync(f, wrong_id));
+}
+
+// ---------------------------------------------------------------------------
 // IDs
 // ---------------------------------------------------------------------------
 void test_ids_match_can_map() {
@@ -605,6 +649,8 @@ int main() {
   RUN_TEST(test_engine_frames_defaults_are_not_available);
   RUN_TEST(test_engine_frames_reject_other_ids);
   RUN_TEST(test_gps_status_round_trip);
+  RUN_TEST(test_time_sync_round_trip);
+  RUN_TEST(test_gps_pos_round_trip);
   RUN_TEST(test_immobilizer_state_not_available);
   RUN_TEST(test_sensor_setup_round_trip_and_layout);
   RUN_TEST(test_thermo_diag_round_trip_and_layout);

@@ -11,6 +11,13 @@
       "attrs": {
         "psramSize": "4"
       }
+    },
+    {
+      "type": "chip-bn220",
+      "id": "gps",
+      "top": -20,
+      "left": 200,
+      "attrs": {}
     }
   ],
   "connections": [
@@ -31,6 +38,30 @@
       [
         "v0"
       ]
+    ],
+    [
+      "gps:TX",
+      "esp:19",
+      "green",
+      []
+    ],
+    [
+      "gps:RX",
+      "esp:32",
+      "blue",
+      []
+    ],
+    [
+      "gps:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "gps:GND",
+      "esp:GND.1",
+      "black",
+      []
     ]
   ],
   "dependencies": {},
