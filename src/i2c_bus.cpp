@@ -83,3 +83,43 @@ bool I2cBus::readReg8(uint8_t addr, uint8_t reg, uint8_t& value, uint32_t lock_t
   if (!ok) errors_ = errors_ + 1;
   return ok;
 }
+
+bool I2cBus::write(uint8_t addr, const uint8_t* tx, size_t tx_len, uint32_t lock_timeout_ms) {
+  if (!lock(lock_timeout_ms)) return false;
+  wire_.beginTransmission(addr);
+  const bool queued = wire_.write(tx, tx_len) == tx_len;
+  const bool ok = wire_.endTransmission(true) == 0 && queued;
+  unlock();
+  if (!ok) errors_ = errors_ + 1;
+  return ok;
+}
+
+bool I2cBus::writeRead(uint8_t addr, const uint8_t* tx, size_t tx_len, uint8_t* rx, size_t rx_len,
+                       uint32_t lock_timeout_ms) {
+  if (!lock(lock_timeout_ms)) return false;
+  bool ok = false;
+  wire_.beginTransmission(addr);
+  const bool queued = wire_.write(tx, tx_len) == tx_len;
+  if (queued && wire_.endTransmission(false) == 0 && wire_.requestFrom(addr, rx_len, true) == rx_len) {
+    ok = true;
+    for (size_t i = 0; i < rx_len; ++i) {
+      const int b = wire_.read();
+      if (b < 0) {
+        ok = false;
+        break;
+      }
+      rx[i] = static_cast<uint8_t>(b);
+    }
+  }
+  unlock();
+  if (!ok) errors_ = errors_ + 1;
+  return ok;
+}
+
+bool I2cBus::probe(uint8_t addr, uint32_t lock_timeout_ms) {
+  if (!lock(lock_timeout_ms)) return false;
+  wire_.beginTransmission(addr);
+  const bool ok = wire_.endTransmission(true) == 0;
+  unlock();
+  return ok;
+}
