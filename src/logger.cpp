@@ -31,7 +31,7 @@ struct Record {
 };
 
 constexpr const char* kMountPoint = "/sd";
-constexpr uint8_t kMaxOpenFiles = 2;  // the log, and its info file while it is written
+constexpr uint8_t kMaxOpenFiles = 3;  // the log, its info file while it is written, a garage download
 constexpr size_t kPathMax = 32;       // "/P914/LOG00042.LOG"
 constexpr uint32_t kMaxDeletesPerCheck = 8;
 
@@ -57,8 +57,10 @@ std::atomic<uint32_t> g_files_deleted{0};
 std::atomic<uint32_t> g_free_kib{0};
 std::atomic<uint32_t> g_mounts{0};
 
-// --- Owned by the logger task -----------------------------------------------
+// --- Owned by whoever holds the SD bus lock (the logger task, or the garage
+// Wi-Fi task during a download) ----------------------------------------------
 File g_file;
+File g_reader;  // garage download, closed on any card failure
 bool g_mounted = false;
 size_t g_len = 0;  // bytes waiting in g_buf
 uint64_t g_file_bytes = 0;
@@ -107,6 +109,7 @@ bool scanDir() {
 // Unmount after a failure and schedule the next attempt with backoff. Text
 // and frames still waiting are lost and counted.
 void fail(Detail d, int64_t now_us) {
+  if (g_reader) g_reader.close();
   if (g_file) g_file.close();
   if (g_mounted) SD.end();
   g_mounted = false;
@@ -450,6 +453,110 @@ bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us) {
     return false;
   }
   return true;
+}
+
+// --- Card access for the garage Wi-Fi task ---------------------------------
+// Every function holds the SD bus lock for its whole call, so it never runs
+// at the same time as the logger task's card work.
+
+CardAccess listLogs(LogFileInfo* out, size_t cap, size_t& count, size_t& total) {
+  count = 0;
+  total = 0;
+  SpiBus::Lock lock(g_bus, cfg::kGarageCardLockMs);
+  if (!lock.held()) return CardAccess::kBusy;
+  if (!g_mounted) return CardAccess::kNoCard;
+  File dir = SD.open(canlog::kLogDir);
+  if (!dir || !dir.isDirectory()) return CardAccess::kError;
+  const uint32_t current = g_file ? g_file_number.load() : 0;
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+    esp_task_wdt_reset();
+    uint32_t number = 0;
+    if (f.isDirectory() || !canlog::parseLogName(f.name(), number)) continue;
+    ++total;
+    // Keep the newest `cap`, sorted newest first (insertion; cap is small).
+    size_t pos = count;
+    while (pos > 0 && out[pos - 1].number < number) --pos;
+    if (pos >= cap) continue;
+    const size_t last = count < cap ? count : cap - 1;
+    for (size_t i = last; i > pos; --i) out[i] = out[i - 1];
+    out[pos] = LogFileInfo{number, static_cast<uint32_t>(f.size()), false, number == current};
+    if (count < cap) ++count;
+  }
+  dir.close();
+  char path[kPathMax];
+  for (size_t i = 0; i < count; ++i) {
+    if (logPath(out[i].number, true, path, sizeof(path))) out[i].has_info = SD.exists(path);
+  }
+  return CardAccess::kOk;
+}
+
+CardAccess openReader(uint32_t number, bool info_file, uint32_t& bytes) {
+  bytes = 0;
+  SpiBus::Lock lock(g_bus, cfg::kGarageCardLockMs);
+  if (!lock.held()) return CardAccess::kBusy;
+  if (g_reader) g_reader.close();
+  if (!g_mounted) return CardAccess::kNoCard;
+  char path[kPathMax];
+  if (!logPath(number, info_file, path, sizeof(path)) || !SD.exists(path)) {
+    return CardAccess::kNotFound;
+  }
+  g_reader = SD.open(path, FILE_READ);
+  if (!g_reader) return CardAccess::kError;
+  bytes = static_cast<uint32_t>(g_reader.size());
+  return CardAccess::kOk;
+}
+
+CardAccess readNext(uint8_t* buf, size_t cap, size_t& got) {
+  got = 0;
+  SpiBus::Lock lock(g_bus, cfg::kGarageCardLockMs);
+  if (!lock.held()) return CardAccess::kBusy;
+  if (!g_mounted || !g_reader) return CardAccess::kError;
+  // In card-sector pieces, like the writes (single-block reads only).
+  while (got < cap) {
+    const size_t want = cap - got < cfg::kLogCardWriteBytes ? cap - got : cfg::kLogCardWriteBytes;
+    const size_t n = g_reader.read(buf + got, want);
+    got += n;
+    if (n < want) break;
+  }
+  return CardAccess::kOk;
+}
+
+void closeReader() {
+  SpiBus::Lock lock(g_bus, cfg::kGarageCardLockMs);
+  if (lock.held() && g_reader) g_reader.close();
+}
+
+CardAccess deleteLog(uint32_t number) {
+  SpiBus::Lock lock(g_bus, cfg::kGarageCardLockMs);
+  if (!lock.held()) return CardAccess::kBusy;
+  if (!g_mounted) return CardAccess::kNoCard;
+  if (g_file && number == g_file_number.load()) return CardAccess::kRefused;
+  char path[kPathMax];
+  char info_path[kPathMax];
+  if (!logPath(number, false, path, sizeof(path)) ||
+      !logPath(number, true, info_path, sizeof(info_path))) {
+    return CardAccess::kNotFound;
+  }
+  if (!SD.exists(path)) return CardAccess::kNotFound;
+  if (g_reader) g_reader.close();
+  if (!SD.remove(path)) return CardAccess::kError;
+  if (SD.exists(info_path)) SD.remove(info_path);
+  // Keep the oldest/newest numbers right for the full-card cleanup.
+  scanDir();
+  freeBytes();
+  return CardAccess::kOk;
+}
+
+const char* accessName(CardAccess a) {
+  switch (a) {
+    case CardAccess::kOk: return "ok";
+    case CardAccess::kNoCard: return "no card";
+    case CardAccess::kBusy: return "card busy";
+    case CardAccess::kNotFound: return "not found";
+    case CardAccess::kRefused: return "the current log cannot be deleted";
+    case CardAccess::kError: return "card error";
+  }
+  return "?";
 }
 
 LoggerState state() { return static_cast<LoggerState>(g_state.load()); }

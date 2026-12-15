@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Nothing is built yet. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Step 1 is built: a garage session and log download on Node A, which you can try in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], section 14). Signed firmware updates are next. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -21,7 +21,9 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 4. Download or delete logs, or upload a new firmware file.
 5. The session ends by itself after 15 minutes with nothing connected, or 60 minutes in total, or as soon as the key is turned on.
 
-There are no default passwords: Wi-Fi won't start until you've set both passwords over USB. They're never stored in the project files.
+There are no default passwords: Wi-Fi won't start until you've set both passwords over USB (`wifi pass set` for the Wi-Fi, `wifi webpass set` for the page). They're never stored in the project files, and the board only keeps a scrambled (hashed) copy of the web password.
+
+On the page you'll see every log on the card (newest first, the one being recorded marked), and you can download a log or its little note file, or delete an old log after confirming. The log being recorded can be downloaded up to the last second but not deleted. Five wrong passwords lock the page for 15 minutes.
 
 ## Keeping updates safe
 
@@ -45,7 +47,7 @@ There are no default passwords: Wi-Fi won't start until you've set both password
 
 ## Build plan
 
-1. Garage session and log download on Node A (testable in Wokwi and on the bench).
+1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
 2. Signed firmware updates for Node A.
 3. The latched power supply and ignition sense (needed before it works in the car).
 4. The dash's Garage Wi-Fi switch and Wi-Fi icon.

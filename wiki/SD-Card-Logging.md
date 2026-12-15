@@ -1,6 +1,6 @@
 # SD card logging
 
-Node A keeps a **black box** of the CAN bus on a microSD card: every message it sends and every message it hears, each with the time it happened. After a drive you pull the card (or, in the simulator, just stop it) and you have a complete record of what every sensor and node said, which you can replay or graph on a PC.
+Node A keeps a **black box** of the CAN bus on a microSD card: every message it sends and every message it hears, each with the time it happened. After a drive you pull the card, or download the logs over garage Wi-Fi with the engine stopped ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]), or in the simulator just stop it, and you have a complete record of what every sensor and node said, which you can replay or graph on a PC.
 
 ## What gets recorded
 

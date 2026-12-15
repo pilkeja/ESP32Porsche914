@@ -8,7 +8,7 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 - **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors, cylinder head and exhaust temperatures, oil temperature and fuel level, the SD card black box, and the knock node. All tested in the Wokwi simulator and with PC unit tests.
 - **In progress:** the dash display (logic and screens built, waiting for the board), Node C (GPS and immobilizer built, texting next) and the knock display.
-- **Planned:** garage Wi-Fi for downloading logs and updating firmware ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]), plan approved, building next.
+- **In progress:** garage Wi-Fi for downloading logs (built, try it in Wokwi) and updating firmware (next) ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]).
 
 The full plan is on the [[Roadmap]].
 

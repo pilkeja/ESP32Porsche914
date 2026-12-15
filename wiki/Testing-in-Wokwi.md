@@ -230,4 +230,24 @@ The dash's Sensors screen switches sensors on and off by sending Node A a "set i
 
 What the codes mean: `0x0001` RPM, `0x0008` oil pressure, `0x1FFF` everything. The full bit list is in [the CAN map](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/can_map.md#commands).
 
+## 14. Try garage Wi-Fi (download the logs in your browser)
+
+Wokwi can't make a Wi-Fi hotspot, so in the simulator Node A joins Wokwi's own pretend network instead, and Wokwi passes its web page through to your PC at `http://localhost:8180/`. This uses the normal Node A setup (env **esp32-s3-devkitc-1** and the top-level `wokwi.toml`). Make sure the simulator has run at least once before, so there are a few logs on the pretend SD card.
+
+There's now a small **slide switch** above the clock generator. Left = engine running (3000 RPM, as before), right = engine stopped.
+
+1. Start the simulator and type `wifi status`. You should see `Garage Wi-Fi: off` and `passwords Wi-Fi NOT SET, web page NOT SET`.
+2. Type `wifi webpass set`, press Enter, then type a password of 8 or more characters (it isn't shown) and press Enter. You should see `Web password saved (only a salted hash is kept).` It's remembered after a restart.
+3. Type `wifi on wokwi`. Because the engine is "running", you should see `[WIFI] session waiting: engine turning`. Wi-Fi stays off.
+4. Slide the switch to the **right** (engine stopped). About 5 seconds later: `[WIFI] session on`, `[WIFI] joining Wokwi-GUEST (Wokwi)...`, then `[WIFI] joined Wokwi-GUEST as 10.13.37.2. In Wokwi open http://localhost:8180/ on your PC` (the number may differ).
+5. Open `http://localhost:8180/` in your browser. You get a login page. Try a wrong password first: `Wrong password.` Then the right one: a list of logs, newest first, with sizes. The newest says `recording`.
+6. Click a `.LOG` name: it downloads. Open it in VS Code: candump lines like `(0000000012.345678) can0 100#... T`. Click `.TXT` for the note. The console shows `[WIFI] download LOG000nn.LOG (... bytes)`.
+7. Click **Delete** next to an older log and confirm: `Deleted LOG000nn.LOG.` The `recording` one has no Delete button.
+8. Slide the switch back to the **left** (engine running). Straight away: `[WIFI] session off: engine turning` and `[WIFI] radio off`. Reloading the page fails. That's the safety rule: Wi-Fi never stays on with the engine turning.
+9. Type `wifi status` again: it shows how many sessions, downloads and wrong passwords there were since boot.
+
+Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: switched off`); or leave the page alone for 15 minutes with the engine stopped and the session closes by itself (`no device for 15 min`).
+
+**What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car, Wi-Fi also needs the key off, which needs the ignition sense wiring (a later step), so on a live board `wifi on` currently answers `ignition sense not fitted yet`.
+
 ## Things that are normal in Wokwi

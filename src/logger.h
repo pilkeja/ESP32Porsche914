@@ -14,6 +14,7 @@
 // record), stops taking frames, and retries the card with a growing delay.
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <can_log.h>
@@ -60,6 +61,43 @@ bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us);
 
 p914::LoggerState state();
 Stats stats();
+
+// --- Card access for the garage Wi-Fi log download (docs/wifi_service.md) ---
+// Called from the garage Wi-Fi task. Each call takes the SD bus lock for at
+// most `cfg::kGarageCardLockMs`, so the logger keeps writing in between; the
+// files stay owned by this module. The SD library allocates when a file or
+// directory is opened, so these run only during a garage session (CLAUDE.md
+// heap exception), never per frame.
+enum class CardAccess : uint8_t {
+  kOk,
+  kNoCard,    // not mounted (no card, card error, card full)
+  kBusy,      // the SD bus stayed busy
+  kNotFound,  // no such log
+  kRefused,   // the current log cannot be deleted
+  kError,     // the card failed during the call
+};
+
+struct LogFileInfo {
+  uint32_t number;  // LOGnnnnn
+  uint32_t bytes;   // size as of the last commit
+  bool has_info;    // LOGnnnnn.TXT exists
+  bool current;     // being written now
+};
+
+// The newest `cap` logs, newest first. `total` = logs on the card.
+CardAccess listLogs(LogFileInfo* out, size_t cap, size_t& count, size_t& total);
+
+// One reader at a time: open a log (or its .TXT), read it in pieces, close.
+// The current log reads up to its last commit (at most about 1 s old). A card
+// failure or remount closes the reader; the next read then returns kError.
+CardAccess openReader(uint32_t number, bool info_file, uint32_t& bytes);
+CardAccess readNext(uint8_t* buf, size_t cap, size_t& got);
+void closeReader();
+
+// Delete a closed log and its .TXT. The current log is refused.
+CardAccess deleteLog(uint32_t number);
+
+const char* accessName(CardAccess a);
 const char* stateName(p914::LoggerState s);
 const char* detailName(Detail d);
 

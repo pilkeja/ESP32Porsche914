@@ -1,0 +1,683 @@
+#include "garage_wifi.h"
+
+#include <Arduino.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <esp_app_desc.h>
+#include <esp_http_server.h>
+#include <esp_mac.h>
+#include <esp_random.h>
+#include <esp_task_wdt.h>
+#include <esp_timer.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <atomic>
+
+#include <auth.h>
+
+#include "config.h"
+#include "logger.h"
+#include "settings.h"
+
+namespace garage_wifi {
+namespace {
+
+constexpr const char* kNvsNamespace = "garage";
+constexpr const char* kKeyWifiPass = "wifi_pass";
+constexpr const char* kKeyWebRecord = "web_rec";
+constexpr const char* kKeyChannel = "channel";
+
+enum Command : uint8_t { kCmdNone = 0, kCmdOnHotspot, kCmdOnWokwi, kCmdOff };
+
+// --- Set in begin() ---------------------------------------------------------
+bool g_board_ok = false;
+bool (*g_engine_turning)() = nullptr;
+
+// --- Shared between tasks (32-bit atomics, or under g_mux) ------------------
+std::atomic<uint8_t> g_command{kCmdNone};
+std::atomic<bool> g_wifi_pass_set{false};
+std::atomic<bool> g_web_pass_set{false};
+std::atomic<uint8_t> g_channel{cfg::kGarageDefaultChannel};
+std::atomic<uint32_t> g_gps_word{0xFFFFFFFFu};  // speed_kph_x10 | fix_type << 16
+std::atomic<uint32_t> g_gps_ms{0};
+std::atomic<bool> g_gps_seen{false};
+std::atomic<bool> g_open{false};               // web page may serve (session on)
+std::atomic<uint32_t> g_last_request_ms{0};    // last web request (Wokwi device count)
+std::atomic<uint32_t> g_downloads{0};
+std::atomic<uint32_t> g_logins_failed{0};
+
+portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
+Status g_status = {};                 // under g_mux
+auth::SecretRecord g_web_record;      // under g_mux
+
+// --- Garage task only ---------------------------------------------------------
+garage::Session g_session(garage::Limits{cfg::kGarageRequestMs, cfg::kGarageKeyOffSettleMs,
+                                         cfg::kGarageEngineStoppedMs, cfg::kGarageIdleMs,
+                                         cfg::kGarageMaxMs});
+Network g_network = Network::kHotspot;
+bool g_radio = false;
+bool g_connected = false;
+httpd_handle_t g_server = nullptr;
+
+// --- Web server task only (cleared by the garage task while it is stopped) ----
+char g_token[garage::kTokenHexLen + 1] = {};
+auth::Lockout g_lockout(cfg::kGarageLoginStrikes, cfg::kGarageLockoutMs);
+char g_notice[96] = {};            // one-shot message on the next page
+uint8_t g_chunk[cfg::kGarageChunkBytes];
+char g_line[512];
+logger::LogFileInfo g_files[cfg::kGarageListMax];
+
+uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+
+// ---------------------------------------------------------------------------
+// Web page
+// ---------------------------------------------------------------------------
+constexpr const char* kStyle =
+    "<style>body{font-family:sans-serif;margin:1em;max-width:46em}"
+    "table{border-collapse:collapse;width:100%}td,th{padding:.35em;border-bottom:1px solid #ccc;"
+    "text-align:left}button{padding:.4em .8em}.note{background:#ffe9a8;padding:.5em}"
+    ".muted{color:#666}</style>";
+
+esp_err_t sendf(httpd_req_t* req, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+esp_err_t sendf(httpd_req_t* req, const char* fmt, ...) {
+  if (!g_open) return ESP_FAIL;  // session ending: stop sending at once
+  va_list args;
+  va_start(args, fmt);
+  const int n = vsnprintf(g_line, sizeof(g_line), fmt, args);
+  va_end(args);
+  if (n < 0) return ESP_FAIL;
+  const size_t len = static_cast<size_t>(n) < sizeof(g_line) ? static_cast<size_t>(n)
+                                                             : sizeof(g_line) - 1;
+  return httpd_resp_send_chunk(req, g_line, static_cast<ssize_t>(len));
+}
+
+void noteRequest() { g_last_request_ms = nowMs(); }
+
+void commonHeaders(httpd_req_t* req) {
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+  httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+}
+
+bool loggedIn(httpd_req_t* req) {
+  char value[garage::kTokenHexLen + 2] = {};
+  size_t len = sizeof(value);
+  if (httpd_req_get_cookie_val(req, garage::kCookieName, value, &len) != ESP_OK) return false;
+  return garage::tokenMatches(value, g_token);
+}
+
+esp_err_t redirectHome(httpd_req_t* req) {
+  commonHeaders(req);
+  httpd_resp_set_status(req, "303 See Other");
+  httpd_resp_set_hdr(req, "Location", "/");
+  return httpd_resp_send(req, nullptr, 0);
+}
+
+// Read a small form body (login, delete). False if it is too long or did not
+// arrive.
+bool readBody(httpd_req_t* req, char* buf, size_t cap) {
+  if (req->content_len == 0 || req->content_len >= cap) return false;
+  size_t got = 0;
+  uint8_t timeouts = 0;
+  while (got < req->content_len) {
+    const int n = httpd_req_recv(req, buf + got, req->content_len - got);
+    if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 2) continue;
+    if (n <= 0) return false;
+    got += static_cast<size_t>(n);
+  }
+  buf[got] = '\0';
+  return true;
+}
+
+esp_err_t sendLoginPage(httpd_req_t* req) {
+  commonHeaders(req);
+  httpd_resp_set_type(req, "text/html");
+  const uint32_t now = nowMs();
+  sendf(req, "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width\">"
+             "<title>P914 Node A</title>%s</head><body><h2>P914 Node A: garage Wi-Fi</h2>",
+        kStyle);
+  if (g_notice[0] != '\0') {
+    sendf(req, "<p class=note>%s</p>", g_notice);
+    g_notice[0] = '\0';
+  }
+  if (g_lockout.locked(now)) {
+    sendf(req, "<p class=note>Too many wrong passwords. Try again in %lu min.</p>",
+          static_cast<unsigned long>(g_lockout.remainingMs(now) / 60000u + 1u));
+  } else {
+    sendf(req, "<form method=post action=/login><p>Web password: <input type=password name=pw "
+               "autofocus autocomplete=current-password> <button>Log in</button></p></form>");
+  }
+  sendf(req, "</body></html>");
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+void formatSize(uint32_t bytes, char* out, size_t cap) {
+  if (bytes >= 1024u * 1024u) {
+    snprintf(out, cap, "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+  } else {
+    snprintf(out, cap, "%.1f KB", static_cast<double>(bytes) / 1024.0);
+  }
+}
+
+esp_err_t sendMainPage(httpd_req_t* req) {
+  commonHeaders(req);
+  httpd_resp_set_type(req, "text/html");
+  const Status st = status();
+  const logger::Stats log = logger::stats();
+  const esp_app_desc_t* app = esp_app_get_description();
+  sendf(req, "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width\">"
+             "<title>P914 Node A</title>%s</head><body><h2>P914 Node A: SD card logs</h2>",
+        kStyle);
+  if (g_notice[0] != '\0') {
+    sendf(req, "<p class=note>%s</p>", g_notice);
+    g_notice[0] = '\0';
+  }
+  sendf(req, "<p class=muted>Firmware %s (%s %s), CAN protocol %u. Logger: %s (%s), %lu KiB free. "
+             "Wi-Fi closes in %lu min, or at once if the key goes on or the engine turns.</p>",
+        app->version, app->date, app->time, p914::kProtocolVersion, logger::stateName(log.state),
+        logger::detailName(log.detail), static_cast<unsigned long>(log.free_kib),
+        static_cast<unsigned long>(st.remaining_s / 60u + 1u));
+
+  size_t count = 0;
+  size_t total = 0;
+  logger::CardAccess a = logger::listLogs(g_files, cfg::kGarageListMax, count, total);
+  const uint32_t give_up = nowMs() + cfg::kGarageCardRetryMs;
+  while (a == logger::CardAccess::kBusy && static_cast<int32_t>(give_up - nowMs()) > 0) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+    a = logger::listLogs(g_files, cfg::kGarageListMax, count, total);
+  }
+  if (a != logger::CardAccess::kOk) {
+    sendf(req, "<p class=note>Cannot read the card: %s.</p>", logger::accessName(a));
+  } else if (count == 0) {
+    sendf(req, "<p>No logs on the card yet.</p>");
+  } else {
+    sendf(req, "<p>%u logs on the card%s. Newest first. Open a log with candump, SavvyCAN or "
+               "python-can and decode it with docs/p914.dbc.</p>"
+               "<table><tr><th>Log</th><th>Size</th><th>Note</th><th></th></tr>",
+          static_cast<unsigned>(total), total > count ? " (only the newest are listed)" : "");
+    for (size_t i = 0; i < count; ++i) {
+      const logger::LogFileInfo& f = g_files[i];
+      char size[16];
+      formatSize(f.bytes, size, sizeof(size));
+      char txt[64] = "-";
+      if (f.has_info) {
+        snprintf(txt, sizeof(txt), "<a href=\"/dl?f=LOG%05lu.TXT\">.TXT</a>",
+                 static_cast<unsigned long>(f.number));
+      }
+      if (f.current) {
+        sendf(req, "<tr><td><a href=\"/dl?f=LOG%05lu.LOG\">LOG%05lu.LOG</a></td><td>%s</td>"
+                   "<td>%s</td><td>recording</td></tr>",
+              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number), size, txt);
+      } else {
+        sendf(req, "<tr><td><a href=\"/dl?f=LOG%05lu.LOG\">LOG%05lu.LOG</a></td><td>%s</td>"
+                   "<td>%s</td><td><form method=post action=/delete "
+                   "onsubmit=\"return confirm('Delete LOG%05lu.LOG and its note?')\">"
+                   "<input type=hidden name=f value=LOG%05lu.LOG><button>Delete</button></form>"
+                   "</td></tr>",
+              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number), size, txt,
+              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number));
+      }
+    }
+    sendf(req, "</table>");
+  }
+  sendf(req, "<form method=post action=/logout><p><button>Log out</button></p></form>"
+             "</body></html>");
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+esp_err_t handleRoot(httpd_req_t* req) {
+  noteRequest();
+  if (!g_open) return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "closing");
+  return loggedIn(req) ? sendMainPage(req) : sendLoginPage(req);
+}
+
+esp_err_t handleLogin(httpd_req_t* req) {
+  noteRequest();
+  char body[96];
+  char pw[garage::kWebPassMax + 1] = {};
+  const uint32_t now = nowMs();
+  if (g_lockout.locked(now)) return redirectHome(req);
+  const bool got = readBody(req, body, sizeof(body)) &&
+                   garage::formValue(body, "pw", pw, sizeof(pw));
+  auth::wipe(body, sizeof(body));
+  auth::SecretRecord rec;
+  portENTER_CRITICAL(&g_mux);
+  rec = g_web_record;
+  portEXIT_CRITICAL(&g_mux);
+  const bool ok = got && auth::isSet(rec) && auth::verify(rec, pw, strlen(pw));
+  auth::wipe(pw, sizeof(pw));
+  if (!ok) {
+    ++g_logins_failed;
+    if (g_lockout.fail(now)) {
+      Serial.println("[WIFI] web page locked for 15 min after 5 wrong passwords");
+    }
+    snprintf(g_notice, sizeof(g_notice), "Wrong password.");
+    return redirectHome(req);
+  }
+  g_lockout.succeed();
+  uint8_t raw[garage::kTokenBytes];
+  esp_fill_random(raw, sizeof(raw));
+  garage::toHex(raw, sizeof(raw), g_token, sizeof(g_token));
+  auth::wipe(raw, sizeof(raw));
+  char cookie[96];
+  snprintf(cookie, sizeof(cookie), "%s=%s; Path=/; HttpOnly; SameSite=Strict", garage::kCookieName,
+           g_token);
+  httpd_resp_set_hdr(req, "Set-Cookie", cookie);
+  Serial.println("[WIFI] web login");
+  return redirectHome(req);
+}
+
+esp_err_t handleLogout(httpd_req_t* req) {
+  noteRequest();
+  if (loggedIn(req)) g_token[0] = '\0';
+  httpd_resp_set_hdr(req, "Set-Cookie", "p914=; Path=/; Max-Age=0; SameSite=Strict");
+  return redirectHome(req);
+}
+
+esp_err_t handleDownload(httpd_req_t* req) {
+  noteRequest();
+  if (!loggedIn(req) || !g_open) return redirectHome(req);
+  char query[48] = {};
+  char name[24] = {};
+  uint32_t number = 0;
+  bool info_file = false;
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+      httpd_query_key_value(query, "f", name, sizeof(name)) != ESP_OK ||
+      !garage::parseFileRequest(name, number, info_file)) {
+    return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "No such log");
+  }
+  uint32_t bytes = 0;
+  logger::CardAccess a = logger::openReader(number, info_file, bytes);
+  const uint32_t give_up = nowMs() + cfg::kGarageCardRetryMs;
+  while (a == logger::CardAccess::kBusy && static_cast<int32_t>(give_up - nowMs()) > 0) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+    a = logger::openReader(number, info_file, bytes);
+  }
+  if (a != logger::CardAccess::kOk) {
+    return httpd_resp_send_err(req, a == logger::CardAccess::kNotFound ? HTTPD_404_NOT_FOUND
+                                                                       : HTTPD_500_INTERNAL_SERVER_ERROR,
+                               logger::accessName(a));
+  }
+  commonHeaders(req);
+  httpd_resp_set_type(req, info_file ? "text/plain" : "application/octet-stream");
+  char disposition[64];
+  snprintf(disposition, sizeof(disposition), "attachment; filename=\"LOG%05lu.%s\"",
+           static_cast<unsigned long>(number), info_file ? "TXT" : "LOG");
+  httpd_resp_set_hdr(req, "Content-Disposition", disposition);
+  Serial.printf("[WIFI] download LOG%05lu.%s (%lu bytes)\r\n", static_cast<unsigned long>(number),
+                info_file ? "TXT" : "LOG", static_cast<unsigned long>(bytes));
+
+  bool ok = true;
+  uint32_t sent = 0;
+  uint32_t busy_since = 0;
+  while (sent < bytes) {
+    // The session can end at any moment (key on, engine turning): stop at
+    // the next piece.
+    if (!g_open) {
+      ok = false;
+      break;
+    }
+    size_t got = 0;
+    a = logger::readNext(g_chunk, sizeof(g_chunk), got);
+    if (a == logger::CardAccess::kBusy) {
+      const uint32_t now = nowMs();
+      if (busy_since == 0) busy_since = now;
+      if (now - busy_since > cfg::kGarageCardRetryMs) {
+        ok = false;
+        break;
+      }
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
+    busy_since = 0;
+    if (a != logger::CardAccess::kOk || got == 0) {
+      ok = a == logger::CardAccess::kOk;  // end of file: the size was taken at open
+      break;
+    }
+    if (httpd_resp_send_chunk(req, reinterpret_cast<const char*>(g_chunk),
+                              static_cast<ssize_t>(got)) != ESP_OK) {
+      ok = false;
+      break;
+    }
+    sent += static_cast<uint32_t>(got);
+    noteRequest();
+  }
+  logger::closeReader();
+  if (!ok) {
+    Serial.printf("[WIFI] download stopped after %lu bytes\r\n", static_cast<unsigned long>(sent));
+    return ESP_FAIL;  // closes the connection, so the browser shows it failed
+  }
+  ++g_downloads;
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+esp_err_t handleDelete(httpd_req_t* req) {
+  noteRequest();
+  if (!loggedIn(req) || !g_open) return redirectHome(req);
+  char body[48];
+  char name[24];
+  uint32_t number = 0;
+  bool info_file = false;
+  if (!readBody(req, body, sizeof(body)) || !garage::formValue(body, "f", name, sizeof(name)) ||
+      !garage::parseFileRequest(name, number, info_file) || info_file) {
+    snprintf(g_notice, sizeof(g_notice), "Nothing deleted: bad request.");
+    return redirectHome(req);
+  }
+  logger::CardAccess a = logger::deleteLog(number);
+  const uint32_t give_up = nowMs() + cfg::kGarageCardRetryMs;
+  while (a == logger::CardAccess::kBusy && static_cast<int32_t>(give_up - nowMs()) > 0) {
+    vTaskDelay(pdMS_TO_TICKS(20));
+    a = logger::deleteLog(number);
+  }
+  if (a == logger::CardAccess::kOk) {
+    snprintf(g_notice, sizeof(g_notice), "Deleted LOG%05lu.LOG.", static_cast<unsigned long>(number));
+    Serial.printf("[WIFI] deleted LOG%05lu.LOG\r\n", static_cast<unsigned long>(number));
+  } else {
+    snprintf(g_notice, sizeof(g_notice), "LOG%05lu.LOG not deleted: %s.",
+             static_cast<unsigned long>(number), logger::accessName(a));
+  }
+  return redirectHome(req);
+}
+
+bool startServer() {
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.task_priority = cfg::kGarageTaskPrio;
+  config.stack_size = cfg::kGarageTaskStack;
+  config.max_open_sockets = 4;
+  config.lru_purge_enable = true;
+  config.recv_wait_timeout = cfg::kGarageSocketTimeoutS;
+  config.send_wait_timeout = cfg::kGarageSocketTimeoutS;
+  if (httpd_start(&g_server, &config) != ESP_OK) {
+    g_server = nullptr;
+    return false;
+  }
+  struct Route {
+    const char* uri;
+    httpd_method_t method;
+    esp_err_t (*handler)(httpd_req_t*);
+  };
+  static constexpr Route kRoutes[] = {
+      {"/", HTTP_GET, handleRoot},          {"/login", HTTP_POST, handleLogin},
+      {"/logout", HTTP_POST, handleLogout}, {"/dl", HTTP_GET, handleDownload},
+      {"/delete", HTTP_POST, handleDelete},
+  };
+  for (const Route& r : kRoutes) {
+    httpd_uri_t h = {};  // the server copies it
+    h.uri = r.uri;
+    h.method = r.method;
+    h.handler = r.handler;
+    httpd_register_uri_handler(g_server, &h);
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Radio
+// ---------------------------------------------------------------------------
+void stopRadio() {
+  g_open = false;
+  if (g_server != nullptr) {
+    // Waits for a page or download in progress to notice g_open: one send
+    // timeout plus one card wait at most (see cfg::kGarageSocketTimeoutS).
+    httpd_stop(g_server);
+    g_server = nullptr;
+  }
+  g_token[0] = '\0';
+  if (g_network == Network::kHotspot) {
+    WiFi.AP.end();
+  } else {
+    WiFi.STA.end();
+  }
+  WiFi.mode(WIFI_OFF);
+  g_radio = false;
+  g_connected = false;
+  Serial.println("[WIFI] radio off");
+}
+
+bool startRadio() {
+  WiFi.persistent(false);  // never copy the password into the Wi-Fi driver's own NVS
+  bool ok = false;
+  char ssid[garage::kSsidLen + 1] = {};
+  if (g_network == Network::kHotspot) {
+    uint8_t mac[6] = {};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    garage::formatSsid(mac, ssid, sizeof(ssid));
+    char pass[garage::kWifiPassMax + 1] = {};
+    Preferences prefs;
+    if (prefs.begin(kNvsNamespace, true)) {
+      prefs.getString(kKeyWifiPass, pass, sizeof(pass));
+      prefs.end();
+    }
+    ok = garage::validWifiPassword(pass) &&
+         WiFi.AP.create(ssid, pass, g_channel.load(), 0, cfg::kGarageMaxDevices, false,
+                        WIFI_AUTH_WPA2_WPA3_PSK, WIFI_CIPHER_TYPE_CCMP);
+    auth::wipe(pass, sizeof(pass));
+  } else {
+    snprintf(ssid, sizeof(ssid), "%s", "Wokwi");
+    ok = WiFi.STA.begin() &&
+         WiFi.STA.connect(cfg::kGarageWokwiSsid, nullptr, cfg::kGarageWokwiChannel, nullptr, true);
+  }
+  g_radio = true;
+  if (!ok || !startServer()) {
+    Serial.println("[WIFI] could not start the radio or the web page");
+    stopRadio();
+    return false;
+  }
+  g_last_request_ms = nowMs();
+  g_open = true;
+  portENTER_CRITICAL(&g_mux);
+  snprintf(g_status.ssid, sizeof(g_status.ssid), "%s", ssid);
+  portEXIT_CRITICAL(&g_mux);
+  if (g_network == Network::kHotspot) {
+    g_connected = true;
+    Serial.printf("[WIFI] hotspot %s on channel %u (one device). Join it, then open "
+                  "http://%s/\r\n",
+                  ssid, g_channel.load(), WiFi.AP.localIP().toString().c_str());
+  } else {
+    Serial.printf("[WIFI] joining %s (Wokwi)...\r\n", cfg::kGarageWokwiSsid);
+  }
+  return true;
+}
+
+bool credentialsFor(Network n) {
+  return g_web_pass_set && (n == Network::kWokwi || g_wifi_pass_set);
+}
+
+bool gpsMoving(uint32_t now) {
+  if (!g_gps_seen || now - g_gps_ms.load() > cfg::kGarageGpsFreshMs) return false;
+  const uint32_t w = g_gps_word.load();
+  const uint16_t speed = static_cast<uint16_t>(w & 0xFFFFu);
+  const uint8_t fix = static_cast<uint8_t>((w >> 16) & 0xFFu);
+  if (speed == p914::kNaU16 || (fix != 2 && fix != 3)) return false;
+  return speed >= cfg::kGarageMovingKphX10;
+}
+
+void publish(uint32_t now) {
+  Status s;
+  portENTER_CRITICAL(&g_mux);
+  s = g_status;
+  portEXIT_CRITICAL(&g_mux);
+  s.state = g_session.state();
+  s.reason = g_session.reason();
+  s.network = g_network;
+  s.wifi_password_set = g_wifi_pass_set;
+  s.web_password_set = g_web_pass_set;
+  s.channel = g_channel;
+  s.connected = g_connected;
+  s.remaining_s = g_session.remainingMs(now) / 1000u;
+  s.sessions = g_session.sessions();
+  s.downloads = g_downloads;
+  s.logins_failed = g_logins_failed;
+  if (!g_radio) {
+    s.devices = 0;
+    s.ip[0] = '\0';
+  } else if (g_network == Network::kHotspot) {
+    s.devices = WiFi.AP.stationCount();
+    snprintf(s.ip, sizeof(s.ip), "%s", WiFi.AP.localIP().toString().c_str());
+  } else {
+    s.devices = now - g_last_request_ms.load() < cfg::kGarageClientActiveMs ? 1 : 0;
+    snprintf(s.ip, sizeof(s.ip), "%s", g_connected ? WiFi.STA.localIP().toString().c_str() : "");
+  }
+  portENTER_CRITICAL(&g_mux);
+  g_status = s;
+  portEXIT_CRITICAL(&g_mux);
+}
+
+void loadNvs() {
+  Preferences prefs;
+  if (!prefs.begin(kNvsNamespace, true)) return;  // nothing saved yet
+  g_wifi_pass_set = prefs.isKey(kKeyWifiPass);
+  auth::SecretRecord rec;
+  if (prefs.getBytesLength(kKeyWebRecord) == sizeof(rec) &&
+      prefs.getBytes(kKeyWebRecord, &rec, sizeof(rec)) == sizeof(rec)) {
+    portENTER_CRITICAL(&g_mux);
+    g_web_record = rec;
+    portEXIT_CRITICAL(&g_mux);
+    g_web_pass_set = auth::isSet(rec);
+  }
+  const uint8_t ch = prefs.getUChar(kKeyChannel, cfg::kGarageDefaultChannel);
+  if (ch >= 1 && ch <= 13) g_channel = ch;
+  prefs.end();
+}
+
+}  // namespace
+
+void begin(bool board_ok, bool (*engine_turning)()) {
+  g_board_ok = board_ok;
+  g_engine_turning = engine_turning;
+  loadNvs();
+  // The radio stays off until a session opens.
+  WiFi.persistent(false);
+  publish(nowMs());
+}
+
+void task(void*) {
+  if (esp_task_wdt_add(nullptr) != ESP_OK) {
+    Serial.println("WARNING: task 'garage' could not subscribe to the watchdog");
+  }
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kGarageTaskPeriodMs);
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    const uint32_t now = nowMs();
+
+    const uint8_t cmd = g_command.exchange(kCmdNone);
+    if (cmd == kCmdOff) {
+      g_session.cancel();
+    } else if (cmd == kCmdOnHotspot || cmd == kCmdOnWokwi) {
+      const Network wanted = cmd == kCmdOnWokwi ? Network::kWokwi : Network::kHotspot;
+      if (g_radio && wanted != g_network) stopRadio();
+      if (!g_radio) g_network = wanted;
+      g_session.request(now);
+    }
+
+    garage::Inputs in;
+    in.now_ms = now;
+    in.live_mode = cfg::kLiveMode;
+    in.board_ok = g_board_ok;
+    in.credentials_set = credentialsFor(g_network);
+    in.ignition_fitted = false;  // ignition sense input: build step 3
+    in.key_on = false;
+    in.rpm_installed = settings::installed(p914::sensor_channel::kRpm);
+    in.engine_turning = g_engine_turning != nullptr && g_engine_turning();
+    in.moving = gpsMoving(now);
+    Status st;
+    portENTER_CRITICAL(&g_mux);
+    st = g_status;
+    portEXIT_CRITICAL(&g_mux);
+    in.devices = st.devices;
+
+    if (g_session.update(in)) {
+      Serial.printf("[WIFI] session %s%s%s\r\n", garage::stateName(g_session.state()),
+                    g_session.reason() != garage::Reason::kNone ? ": " : "",
+                    g_session.reason() != garage::Reason::kNone
+                        ? garage::reasonName(g_session.reason())
+                        : "");
+    }
+    if (g_session.radioOn() && !g_radio) {
+      if (!startRadio()) g_session.cancel();
+    } else if (!g_session.radioOn() && g_radio) {
+      stopRadio();
+    } else if (g_radio && g_network == Network::kWokwi && !g_connected && WiFi.STA.hasIP()) {
+      g_connected = true;
+      Serial.printf("[WIFI] joined %s as %s. In Wokwi open http://localhost:8180/ on your PC\r\n",
+                    cfg::kGarageWokwiSsid, WiFi.STA.localIP().toString().c_str());
+    }
+    publish(now);
+  }
+}
+
+void onFrame(const p914::CanFrame& frame, int64_t now_us) {
+  if (frame.id != p914::kIdGpsStatus) return;
+  p914::GpsStatus s;
+  if (!p914::decodeGpsStatus(frame, s)) return;
+  g_gps_word = static_cast<uint32_t>(s.speed_kph_x10) | (static_cast<uint32_t>(s.fix_type) << 16);
+  g_gps_ms = static_cast<uint32_t>(now_us / 1000);
+  g_gps_seen = true;
+}
+
+bool request(Network network, const char** why) {
+  if (network == Network::kWokwi && cfg::kLiveMode) {
+    if (why != nullptr) *why = "the Wokwi network is for bench mode only";
+    return false;
+  }
+  g_command = network == Network::kWokwi ? kCmdOnWokwi : kCmdOnHotspot;
+  return true;
+}
+
+void cancel() { g_command = kCmdOff; }
+
+Status status() {
+  Status s;
+  portENTER_CRITICAL(&g_mux);
+  s = g_status;
+  portEXIT_CRITICAL(&g_mux);
+  return s;
+}
+
+bool setWifiPassword(const char* pass) {
+  if (!garage::validWifiPassword(pass)) return false;
+  Preferences prefs;
+  if (!prefs.begin(kNvsNamespace, false)) return false;
+  const bool ok = prefs.putString(kKeyWifiPass, pass) == strlen(pass);
+  prefs.end();
+  if (ok) g_wifi_pass_set = true;
+  return ok;
+}
+
+bool setWebPassword(const char* pass) {
+  if (!garage::validWebPassword(pass)) return false;
+  uint8_t salt[auth::kSaltLen];
+  esp_fill_random(salt, sizeof(salt));
+  const auth::SecretRecord rec = auth::makeRecord(salt, pass, strlen(pass));
+  auth::wipe(salt, sizeof(salt));
+  Preferences prefs;
+  if (!prefs.begin(kNvsNamespace, false)) return false;
+  const bool ok = prefs.putBytes(kKeyWebRecord, &rec, sizeof(rec)) == sizeof(rec);
+  prefs.end();
+  if (!ok) return false;
+  portENTER_CRITICAL(&g_mux);
+  g_web_record = rec;
+  portEXIT_CRITICAL(&g_mux);
+  g_web_pass_set = true;
+  return true;
+}
+
+bool setChannel(uint8_t channel) {
+  if (channel < 1 || channel > 13) return false;
+  Preferences prefs;
+  if (!prefs.begin(kNvsNamespace, false)) return false;
+  const bool ok = prefs.putUChar(kKeyChannel, channel) == 1;
+  prefs.end();
+  if (ok) g_channel = channel;
+  return ok;
+}
+
+const char* networkName(Network n) {
+  return n == Network::kWokwi ? "Wokwi-GUEST (simulator)" : "hotspot";
+}
+
+}  // namespace garage_wifi

@@ -27,3 +27,11 @@ binary = 'wokwi/chips/ads1115.chip.wasm'
 folder = "wokwi/sdcard"
 size = "8M"
 writeback = true
+
+# Garage Wi-Fi (docs/wifi_service.md). Wokwi cannot simulate a hotspot, so in
+# the simulator type `wifi on wokwi` on the console: Node A joins Wokwi's
+# simulated network and this opens its web page on your PC at
+# http://localhost:8180/ while the simulation runs.
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"
