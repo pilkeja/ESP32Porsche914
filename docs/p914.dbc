@@ -1,4 +1,4 @@
-VERSION "P914 protocol 5"
+VERSION "P914 protocol 6"
 
 
 NS_ :
@@ -150,7 +150,7 @@ BO_ 1797 HeartbeatNodeE: 8 NodeE
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 
-CM_ "P914 CAN map, protocol version 5. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+CM_ "P914 CAN map, protocol version 6. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / GPS, LILYGO T-SIM7000G";
@@ -251,7 +251,7 @@ VAL_ 258 AfrState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht2State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Egt1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
-VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 7 "NA" ;
+VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 4 "BlockPending" 7 "NA" ;
 VAL_ 260 BattState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 FuelLevelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 OilTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;

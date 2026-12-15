@@ -20,6 +20,7 @@ enum class SecurityIcon : uint8_t {
   kArmed,        // armed, Node C healthy, cellular link up: green shield with tick
   kDisarmed,     // security switched off: grey outline shield
   kImmobilized,  // restart blocked now: red shield with lock
+  kBlockPending, // block accepted, starts at the next safe key-on: red lock with "!"
   kAttention,    // security not confirmed working: amber shield with "!"
 };
 

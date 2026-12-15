@@ -323,6 +323,7 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
 | Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (PR #16) |
-| Node C step 2: BN-220 GPS driver (UBX NAV-PVT, 115200 baud, 10 Hz), 0x050 time, 0x300 position, 0x301 speed, Wokwi GPS model | Built (step 2 change); immobilizer and SMS follow |
+| Node C step 2: BN-220 GPS driver (UBX NAV-PVT, 115200 baud, 10 Hz), 0x050 time, 0x300 position, 0x301 speed, Wokwi GPS model | Built (step 2 change) |
+| Node C step 3: immobilizer logic in `lib/p914_immob` (modes, relay rule, relay feedback faults, tap code) and `lib/p914_auth` (SHA-256, salted secret records, lockout), relay / ignition / feedback / hidden button driver, USB console, NVS mode, 0x301 mode 4 "block pending" (protocol 6), dash icon; Wokwi key switch, relay and button | Built (step 3 change); modem and SMS follow |
 | Node E knock monitor: `env:knock` / `env:knock_wokwi`, TPIC8101 driver, ignition input, RMT window, `lib/p914_knock` with native tests, 0x110 / 0x111 / 0x705 (protocol 5), console settings in NVS, Wokwi chip model | Built (knock change, M9). Real-board and in-car tuning still to do |
 | Dash: knock bars, KNOCK / HEAVY KNOCK alerts, KNOCK NODE LOST, knock peaks (`lib/p914_dash` `knock_view`, alerts and store) with native tests | Done (dash knock change, M9); drawn on screen with the rest of the Node B UI after its board self-test |

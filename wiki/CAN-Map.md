@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **5** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **6** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state).
 
 ## Ground rules
 
@@ -37,8 +37,8 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
-| 0x300 | C | 10 per second | GPS latitude and longitude | Planned (M8) |
-| 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state | Planned (M8) |
+| 0x300 | C | 10 per second | GPS latitude and longitude | Built (M8) |
+| 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state (disarmed, armed, block pending, immobilized, fault) | Built (M8) |
 | 0x600 + node | B, C, D | When needed | Commands (reset peaks, set shift RPM, settings) | Planned |
 | 0x680 + node | Any | Reply | Answers to commands | Planned |
 | 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Node E built |

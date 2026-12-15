@@ -65,6 +65,15 @@ void test_disarmed() {
   TEST_ASSERT_EQUAL(SecurityIcon::kDisarmed, status(b).icon);
 }
 
+void test_block_pending_is_red_lock_with_mark() {
+  Bench b = withGps();
+  b.car.immobilizer = p914::immobilizerState(ImmobilizerMode::kBlockPending, false);
+  b.run(500);
+  TEST_ASSERT_EQUAL(SecurityIcon::kBlockPending, status(b).icon);
+  TEST_ASSERT_EQUAL(SecurityIssue::kNone, status(b).issue);
+  TEST_ASSERT_EQUAL_STRING("BLOCK PENDING", dash::securityLabel(status(b)));
+}
+
 void test_immobilized_is_red_even_without_link() {
   Bench b = withGps();
   b.car.immobilizer = p914::immobilizerState(ImmobilizerMode::kImmobilized, false);
@@ -135,6 +144,7 @@ int main() {
   RUN_TEST(test_waiting_while_node_c_boots);
   RUN_TEST(test_armed_and_working_is_green);
   RUN_TEST(test_disarmed);
+  RUN_TEST(test_block_pending_is_red_lock_with_mark);
   RUN_TEST(test_immobilized_is_red_even_without_link);
   RUN_TEST(test_armed_without_link_needs_attention);
   RUN_TEST(test_armed_but_degraded_needs_attention);

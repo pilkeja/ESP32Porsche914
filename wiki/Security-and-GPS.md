@@ -1,6 +1,6 @@
 # Security and GPS (Node C)
 
-> **Plan approved on 14 Dec 2026; steps 1 and 2 of 4 built.** The detailed spec is in `docs/node_c.md`.
+> **Plan approved on 14 Dec 2026; steps 1, 2 and 3 of 4 built.** The detailed spec is in `docs/node_c.md`.
 
 Node C is a small board of its own (LILYGO T-SIM7000G) that does three jobs:
 
@@ -37,7 +37,28 @@ Three wrong tries lock out remote commands for an hour and alert you. To release
 | `KILL` + passphrase | Blocks the next restart, once it is safe |
 | `RELEASE` + passphrase | Lets the car start again |
 
-On the dash, the shield icon at the top shows the state: green when armed and working, a red lock when the restart is blocked, amber when something needs a look.
+On the dash, the shield icon at the top shows the state: green when armed and working, a red lock when the restart is blocked, a red lock with "!" while a block is waiting for a safe moment, amber when something needs a look.
+
+## The four modes
+
+| Mode | What it means |
+|---|---|
+| Disarmed | Security off (workshop, valet). A stop command is refused |
+| Armed | On guard. A stop command can block the car |
+| Block pending | A stop command arrived while the car was running or moving. Nothing happens to the engine; Node C waits until the key is off and the car is standing still |
+| Immobilized | Every time the key is turned on, the relay opens the ignition circuit, so the engine won't start |
+
+The mode is remembered through power cuts. On top of these, "Fault" means the relay check found something wrong (for example a stuck relay or a blown fuse): the relay is held off, so the car runs, and you get an alert.
+
+## How Node C knows the car is parked
+
+- **The engine can't be running** when the key has just gone from off to on. Node C watches the key itself; it never relies on another node or on CAN.
+- **The car is standing still** when the GPS has shown under 3 km/h for 10 seconds. Indoors without GPS, it is enough that the key has been off for 2 minutes and the last GPS reading was standing still. If the GPS saw the car moving in the last 10 seconds, it never blocks.
+- If Node C restarts while the key is on, it waits for the key to go off and on again before it does anything. A running engine is never cut.
+
+## The hidden button
+
+A small button hidden in the cabin lets you release the block without phone signal. With the key on, you tap a 4-digit code: each digit is a group of taps (three taps = 3), with a short pause (about a second) between digits. The right code lets the car start straight away. Three wrong codes lock the button for 15 minutes. You choose the code yourself over USB; the board stores only a scrambled fingerprint of it (a salted hash), never the code itself.
 
 ## How it will be tested
 
@@ -45,4 +66,4 @@ Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom
 
 ## Status
 
-The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). It's built in four steps: board self-test and basic firmware, GPS, immobilizer logic, then modem and SMS. Step 1 is done: Node C checks itself at every start, sends its heartbeat on the CAN bus, and holds the relay off. Step 2 is done too: Node C sets up the GPS at every start (fast 10-times-a-second mode), and puts speed, heading, position and the time of day on the CAN bus. If the GPS is unplugged it notices within two seconds, reports it, and sets it up again when it comes back. The simulator has a pretend GPS with sliders for speed, heading, satellites and fix. To try it, see [[Testing in Wokwi|Testing-in-Wokwi]] section 11.
+The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). It's built in four steps: board self-test and basic firmware, GPS, immobilizer logic, then modem and SMS. Step 1 is done: Node C checks itself at every start, sends its heartbeat on the CAN bus, and holds the relay off. Step 2 is done too: Node C sets up the GPS at every start (fast 10-times-a-second mode), and puts speed, heading, position and the time of day on the CAN bus. If the GPS is unplugged it notices within two seconds, reports it, and sets it up again when it comes back. The simulator has a pretend GPS with sliders for speed, heading, satellites and fix. To try it, see [[Testing in Wokwi|Testing-in-Wokwi]] section 11. Step 3 is done as well: the immobilizer logic, the relay, the key and relay-check inputs, the hidden button and the USB commands all work in the simulator, with alerts printed on the console for now (they become texts in step 4). In the simulator, a slide switch is the ignition key, a relay module is the kill relay, and an orange LED shows whether the ignition coil would get power. Step 4, the modem and texting, is next and needs the SIM card choice.

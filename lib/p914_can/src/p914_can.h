@@ -20,7 +20,7 @@ namespace p914 {
 // 3: 0x1F0 sensor setup record (index 0xFD): installed, fault and stale channels
 // 4: 0x1F0 thermocouple records (index 6-8)
 // 5: knock node (Node E): 0x110 knock, 0x111 knock detail, heartbeat 0x705
-constexpr uint8_t kProtocolVersion = 5;
+constexpr uint8_t kProtocolVersion = 6;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -330,6 +330,7 @@ enum class ImmobilizerMode : uint8_t {
   kArmed = 1,        // will block a restart if triggered
   kImmobilized = 2,  // restart blocked now
   kFault = 3,        // immobilizer self-check failed
+  kBlockPending = 4, // KILL accepted while running or moving; blocks the next safe restart
   kUnknown = 7,      // not available
 };
 

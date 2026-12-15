@@ -80,7 +80,7 @@ Free for later: 5 (strapping, output only after boot), plus what is freed if the
 |---|---|---|---|
 | Disarmed | Security off (workshop, valet, development). KILL is refused. The relay never energizes | 0 | Grey outline |
 | Armed | Security on. A confirmed KILL from an allowed phone with the passphrase can block the car | 1 | Green tick (amber "!" if no cell link) |
-| Block pending (new) | A KILL was accepted, but the car is running or moving. Nothing happens to the engine. The block starts at the next safe moment | 4 (proposed, see [CAN changes](#can-changes)) | Red lock with "!" (proposed) |
+| Block pending (new) | A KILL was accepted, but the car is running or moving. Nothing happens to the engine. The block starts at the next safe moment | 4 (protocol 6, see [CAN changes](#can-changes)) | Red lock with "!" |
 | Immobilized | The restart is blocked: the relay opens the ignition circuit whenever the key is on | 2 | Red lock |
 | Fault | Relay feedback disagrees with the command, or the board check failed. The relay is held off, so the car runs | 3 | Amber "!" |
 
@@ -109,6 +109,23 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 - **SMS** `RELEASE <passphrase>` from an allowed number, then the YES reply.
 - **Hidden button** (choice C10): with the key on, press a short tap code (for example 4 digits as groups of taps). 3 wrong codes lock the button out for 15 minutes and send an SMS alert.
 - **USB console** on the bench (`immob release`), for development.
+
+### As built (step 3)
+
+The rule above lives in `lib/p914_immob` (native tests in `test/test_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
+
+- **Inputs:** ignition sense GPIO 33 and relay feedback GPIO 34 are opto outputs, low = voltage present. The button on GPIO 18 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
+- **Boot:** the key state counts only after a steady 20 ms reading, and a key that is on then is never a fresh key-on. So a Node C reset while the engine runs never blocks it. The other side of this: a reset during cranking (for example a brownout) releases the block for that key cycle. Fixing that needs a local "engine turning" input (choice C3), not a guess.
+- **Stationary:** "trusted" speed is `gps::speedTrusted` (2D/3D fix, at most 0.5 s old, accuracy better than 1 m/s). The no-fix rule uses the last trusted fix seen at any time, including after key-off, so a car towed with the key off is not blocked on an old reading. A trusted "moving" reading in the last 10 s always prevents a block.
+- **KILL:** with the key off and the car safe to block (rule 3), KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized as soon as rule 3 holds with the key off, or at a fresh key-on that meets it.
+- **Immobilized:** blocks at every fresh key-on, also without GPS, unless a trusted reading in the last 10 s shows the car moving (being towed or rolling). That cycle is skipped and reported.
+- **Relay feedback:** expected "live" exactly when the key is on and the relay off. After 300 ms of settling, a disagreement lasting 500 ms is a fault: relay off, 0x301 mode 3, heartbeat degraded. Three kinds are reported: relay on but circuit live (welded contact, coil wire), key on but circuit dead (fuse, wiring), live with the key off (ignition sense or feedback wiring). The fault stays until `immob clear` or a reboot; after `clear` the relay waits for the next fresh key-on. The saved mode is kept through a fault.
+- **NVS:** the mode (`immob_mode`) is written on every change, after the relay has been driven. An empty NVS starts Disarmed. The NVS handle is opened once at boot and stays open.
+- **Hidden button tap code:** 4 digits, each 1 to 9 taps; a pause of 1 s ends a digit, a pause of 6 s throws away an unfinished entry, more than 9 taps makes the digit wrong. It works only with the key on. A right code releases the block (mode Armed). 3 wrong codes lock the button for 15 minutes. The code is set on USB with `button set` (asked on the next line, not echoed) and kept only as a salted SHA-256 hash (`btn_code`: 16 random salt bytes from `esp_fill_random` plus the hash); `button clear` removes it. No code set = the button does nothing.
+- **USB console:** `help`, `immob status | arm | disarm | kill | release | clear`, `button set | clear`. Anyone with USB access can also re-flash the board, so the console needs no passphrase.
+- **Alerts** (choice C11) print on the console as `[IMMOB] ALERT: ...` for now: restart blocked, key on while Armed (at most every 10 minutes), fault, button lockout, boot after a power loss while not Disarmed. Step 4 sends them as SMS.
+- **0x301:** mode bits from the immobilizer (fault overrides as 3); bit 7 (cellular link) stays 0 until step 4, so the dash shows Armed as amber "no link" for now.
+- `lib/p914_auth` already holds what the SMS step reuses: SHA-256, salted secret records with a constant-time check, and the lockout counter.
 
 ### What happens when things fail
 
@@ -173,7 +190,7 @@ In this phase Node C receives only heartbeats, to know which nodes are online. I
 
 ### CAN changes
 
-The layouts of 0x300 and 0x301 stay as they are. If James approves, the build adds: mode value 4 (Block pending) in `immobilizer_state`, the 0x3F0 diagnostics frame, and the meaning of 0x703's `node specific` byte. That is a protocol change, so `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` change in one commit and `kProtocolVersion` goes up. The dash security logic in `lib/p914_dash` gets the new Block pending state in the same change.
+The layouts of 0x300 and 0x301 stay as they are. Mode value 4 (Block pending) in `immobilizer_state` came with step 3 (protocol 6), together with the dash's Block pending icon in `lib/p914_dash`. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with step 4 and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
 
 ## Firmware layout
 
@@ -202,7 +219,7 @@ The layouts of 0x300 and 0x301 stay as they are. If James approves, the build ad
 | modem | `AT` answered on GPIO 26/27 (power-key pulse if needed) | step 4 | skipped (no SIM7000G) | Dead modem, broken UART. Not one of the 16 board-check bits; printed on its own line, and a fail fails the bring-up |
 | reset_history | yes | yes | yes | 3 crash, watchdog or brownout resets in a row block live mode |
 | bringup_record | written | live mode | bench: skipped | Live mode needs a bring-up pass on this board |
-| supply | | | | The car 12 V check arrives with the 12 V monitor in step 3 |
+| supply | | | | The car 12 V check arrives with the 12 V monitor and the low-battery rule (C13) in step 4 |
 
 Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 
@@ -210,8 +227,8 @@ Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 
 1. **Step 1: bring-up and skeleton (built, PR #16):** envs, pins, bring-up firmware, boot check, heartbeat 0x703 (`node specific` 0xFF until step 4), relay held off, CI matrix.
 2. **Step 2: GPS (built):** BN-220 driver (`src/node_c/gps_receiver.*`, pure logic in `lib/p914_gps`), 0x050 / 0x300 / 0x301, Wokwi GPS model `wokwi/chips/bn220.chip.*`. 0x301 sends `immobilizer_state` 0xFF (not available) until step 3.
-3. **Step 3: immobilizer logic:** `lib/p914_immob`, relay output, ignition sense, relay feedback, hidden button, console commands. Tested in Wokwi and native with no modem.
-4. **Step 4: modem and SMS:** SIM7000G power-up, registration, SMS receive and send, `lib/p914_auth`, alerts, CAN protocol bump.
+3. **Step 3: immobilizer logic (built):** `lib/p914_immob`, relay output, ignition sense, relay feedback, hidden button, console commands, block pending on CAN (protocol 6). Tested in Wokwi and native with no modem. See [As built](#as-built-step-3).
+4. **Step 4: modem and SMS:** SIM7000G power-up, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
 5. **Later:** cloud upload, SD card use, any passive arming (choice C17).
 
 ## Testing: what Wokwi can and can't do
@@ -221,7 +238,7 @@ Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 | Classic ESP32 | Yes (ESP32 DevKit board) | Wokwi |
 | BN-220 GPS | No part exists | A custom chip model (like the MAX31855 one) that plays UBX messages, with sliders for speed and fix, and checks our setup messages |
 | SIM7000G modem | **No** | Not simulated. In Wokwi a "fake modem" build reads SMS lines typed in the serial monitor (for example `sms +44... KILL 123456`) and prints replies, so the command and authentication flow can be tested end to end. The real modem is tested only on the bench, after the bring-up has passed |
-| Ignition, relay, feedback, button | Yes | Slide switch (key), relay module with an LED as the "ignition circuit", push button |
+| Ignition, relay, feedback, button | Yes | Slide switch (key) on GPIO 33 and the relay's COM, relay module (`pnp`: IN high = energized) on GPIO 23 whose NC contact feeds GPIO 34 (10k pull-up) and an orange "coil fed" LED, push button on GPIO 18 |
 | CAN | Wokwi lists TWAI as partly supported on the classic ESP32, as on the S3; the GPIO 22-21 jumper runs the same self-test loopback as Node A | Wokwi, then the bench |
 | Passphrase check, confirmation, lockout, state machine, GPS parsing | n/a | `pio test -e native` |
 

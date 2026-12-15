@@ -81,7 +81,33 @@ constexpr uint32_t kFrameGpsPosPeriodMs = 100;     // 0x300, 10 Hz
 constexpr uint32_t kFrameGpsStatusPeriodMs = 200;  // 0x301, 5 Hz
 constexpr uint32_t kFrameTimeSyncPeriodMs = 1000;  // 0x050, 1 Hz
 
-// 0x301 immobilizer_state until the immobilizer exists (step 3).
+// ---------------------------------------------------------------------------
+// Immobilizer (step 3). The rule and its timings: docs/node_c.md "How the
+// immobilizer works"; logic in lib/p914_immob (defaults there match the spec).
+// ---------------------------------------------------------------------------
+constexpr uint32_t kImmobTaskPeriodMs = 10;  // key-on to relay well inside 100 ms
+constexpr uint32_t kImmobTaskStack = 4096;
+constexpr uint32_t kImmobTaskPrio = 6;       // above CAN and GPS: the relay comes first
+constexpr uint32_t kImmobStatusPeriodMs = 5000;
+constexpr uint32_t kImmobQueueLen = 4;       // console requests
+
+// Relay feedback opto wired on GPIO 34. With it fitted, a disagreement
+// between the relay command and the circuit is a fault (relay held off).
+constexpr bool kRelayFeedbackFitted = true;
+
+// Hidden release button tap code (choice C10): 4 digits, each 1-9 taps.
+// 3 wrong codes lock the button for 15 minutes. The code is set over USB
+// (`button set`) and stored only as a salted SHA-256 hash.
+constexpr uint8_t kTapCodeDigits = 4;
+constexpr uint8_t kButtonMaxStrikes = 3;
+constexpr uint32_t kButtonLockoutMs = 15u * 60u * 1000u;
+
+constexpr uint32_t kConsoleTaskPeriodMs = 50;
+constexpr uint32_t kConsoleTaskStack = 4096;
+constexpr uint32_t kConsoleTaskPrio = 1;
+constexpr size_t kConsoleLineMax = 64;
+
+// 0x301 immobilizer_state when the immobilizer is not running.
 constexpr uint8_t kImmobilizerStateNa = 0xFF;
 
 // ---------------------------------------------------------------------------
@@ -93,6 +119,8 @@ constexpr const char* kNvsKeyResetStreak = "rst_streak";
 constexpr const char* kNvsKeyBrownouts = "brownouts";
 constexpr const char* kNvsKeyBringUpVer = "bringup_ver";
 constexpr const char* kNvsKeyProbe = "st_probe";
+constexpr const char* kNvsKeyImmobMode = "immob_mode";  // immob::Mode as u8
+constexpr const char* kNvsKeyButtonCode = "btn_code";   // auth::SecretRecord (salt + hash)
 
 // ---------------------------------------------------------------------------
 // Board self-test (hardware gate, CLAUDE.md)

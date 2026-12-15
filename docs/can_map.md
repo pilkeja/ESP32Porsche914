@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 5 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 6 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -62,7 +62,7 @@ Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (ab
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x300 / 0x301 without a fix:** latitude and longitude 0x7FFFFFFF, speed and heading 0xFFFF; `sats` and `fix_type` are 0xFF when no GPS data arrives at all.
 - **0x050:** `time_source` 0 (none) and `unix_s` 0xFFFFFFFF until the GPS has valid UTC date and time; `ms` is then 0xFFFF.
-- **0x301 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
+- **0x301 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed), 4 block pending (a KILL was accepted while the car was running or moving; the block starts at the next safe key-on, protocol 6); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
 - **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
 - **RPM stopped:** no ignition edge for 250 ms means the engine is stopped: 0x100 `rpm` = 0 with state OK (engine off is not a fault), `engine stopped` set, and `rpm_raw` = 0 and `period_us/10` = 0xFFFF in 0x101. Above 8500 rpm the value is still sent, with state fault and the out-of-range fault bit.
 - **Analog senders (0x100 TPS and MAP, 0x102, 0x104 battery):** an installed sender reads fault with the open-circuit bit when its output is below its floor (wire off, sender dead), the short-circuit bit when it sits at the 5 V rail, and the out-of-range bit when the calibrated value is outside its plausible range. The wideband AFR reads stale (not ready, no fault) for the first 60 s after boot while its controller heats the probe and holds 0 V. Battery voltage is in mV.
