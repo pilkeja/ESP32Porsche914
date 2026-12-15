@@ -122,6 +122,16 @@ SpaceAction spaceAction(uint64_t free_bytes, uint64_t reserve_bytes, uint32_t de
   return deletable > 0 ? SpaceAction::kDeleteOldest : SpaceAction::kFull;
 }
 
+uint64_t reserveBytes(uint64_t card_bytes, uint64_t max_reserve) {
+  const uint64_t eighth = card_bytes / 8u;
+  return eighth < max_reserve ? eighth : max_reserve;
+}
+
+uint64_t maxFileBytes(uint64_t card_bytes, uint64_t max_file) {
+  const uint64_t quarter = card_bytes / 4u;
+  return quarter < max_file ? quarter : max_file;
+}
+
 uint32_t retryDelayMs(uint32_t attempt, uint32_t min_ms, uint32_t max_ms) {
   uint32_t d = min_ms;
   for (uint32_t i = 1; i < attempt && d < max_ms; ++i) d *= 2;

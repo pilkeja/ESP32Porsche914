@@ -19,6 +19,10 @@ binary = 'wokwi/chips/ads1115.chip.wasm'
 # wokwi/sdcard onto a fresh FAT card at every start and, with writeback,
 # copies the card back into that folder when the simulation stops, so the
 # logs appear in wokwi/sdcard/P914/. Needs Wokwi for VS Code 4.0.0 or newer.
+# Keep the default 8 MB: on a larger simulated card (tested with 64M) a file
+# cannot grow past 4 KiB ("write failed" as soon as it needs a second
+# cluster), while 8M works. The logger scales its free-space reserve and file
+# size to the card, so 8 MB keeps logging and rotating.
 [[sdcard]]
 folder = "wokwi/sdcard"
 size = "8M"

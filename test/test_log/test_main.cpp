@@ -140,6 +140,16 @@ void test_space_action() {
   TEST_ASSERT_EQUAL(SpaceAction::kFull, canlog::spaceAction(9, 10, 0));
 }
 
+void test_card_size_limits() {
+  constexpr uint64_t kMiB = 1024u * 1024u;
+  // Wokwi's 8 MB card: 1 MiB reserve, files rotate at 2 MiB.
+  TEST_ASSERT_EQUAL_UINT64(1 * kMiB, canlog::reserveBytes(8 * kMiB, 4 * kMiB));
+  TEST_ASSERT_EQUAL_UINT64(2 * kMiB, canlog::maxFileBytes(8 * kMiB, 64 * kMiB));
+  // A real 32 GB card: the configured limits.
+  TEST_ASSERT_EQUAL_UINT64(4 * kMiB, canlog::reserveBytes(32768 * kMiB, 4 * kMiB));
+  TEST_ASSERT_EQUAL_UINT64(64 * kMiB, canlog::maxFileBytes(32768 * kMiB, 64 * kMiB));
+}
+
 void test_retry_delay() {
   TEST_ASSERT_EQUAL_UINT32(1000, canlog::retryDelayMs(0, 1000, 30000));
   TEST_ASSERT_EQUAL_UINT32(1000, canlog::retryDelayMs(1, 1000, 30000));
@@ -163,6 +173,7 @@ int main() {
   RUN_TEST(test_write_due);
   RUN_TEST(test_rotate_due);
   RUN_TEST(test_space_action);
+  RUN_TEST(test_card_size_limits);
   RUN_TEST(test_retry_delay);
   return UNITY_END();
 }
