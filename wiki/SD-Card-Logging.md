@@ -30,13 +30,13 @@ That reads as: 12.345678 seconds after start-up, message ID 0x100 (engine), thes
 ## Built to survive a car
 
 - **Never slows anything down.** Sensors and the CAN bus hand messages to the logger and move on. If the card ever falls behind, messages are dropped and counted rather than holding up the engine data.
-- **Saved every second.** The log is made safe on the card once a second, so if the power is cut (key off, a flat battery, a loose wire) you lose at most about the last second, and the file still opens fine. A proper "finish writing at key-off" circuit comes later.
+- **Saved every second.** The log is made safe on the card once a second, so if the power is cut (key off, a flat battery, a loose wire) you lose at most about the last second, and the file still opens fine. At a normal key-off it's even better: Node A notices the key going off, finishes writing and closes the file while the telemetry power stays on for a moment, then lets it switch off. The next key-on starts a new log.
 - **No card, no problem.** If there's no card, or it's pulled out while driving, everything else keeps running. Node A reports "no card" or "error" and keeps trying the card again by itself, a little less often each time (up to every 30 seconds). Put a card back in and a new log starts.
 - **Full card.** When the card gets down to its last 4 MB, the oldest log is deleted to make room. If there's nothing old left to delete, logging stops and Node A reports the card as full.
 
 ## How Node A reports it
 
-- The **node health** diagnostics on the bus carry the logger state: logging, off (still starting), error, or no card. An error (card full, write failed) also marks Node A as "running with a problem" in its heartbeat. A missing card doesn't, because you may simply not have fitted one.
+- The **node health** diagnostics on the bus carry the logger state: logging, off (still starting, or stopped at key-off), error, or no card. An error (card full, write failed) also marks Node A as "running with a problem" in its heartbeat. A missing card doesn't, because you may simply not have fitted one.
 - The serial console prints a `[LOG]` line every 5 seconds, and the `log` command shows the full story: current file, messages logged and dropped, bytes written and free space.
 
 ## Hardware

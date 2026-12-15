@@ -3,8 +3,9 @@
 //
 // Session: decides when Node A's Wi-Fi may be on. A session starts only when
 // James asked for it, the board check passed, the passwords are set, the
-// engine has been stopped for a while (Node A's own RPM input) and, in live
-// mode, the key has been off for a while (Node A's own ignition sense). A
+// engine has been stopped for a while (Node A's own RPM input) and, with the
+// key rule on (always, since the ignition sense exists), the key has been off
+// for a while (Node A's own ignition sense). A
 // trusted GPS speed from Node C can only refuse or end a session. Key on, an
 // engine turn, movement, 15 minutes without a device or 60 minutes in total
 // end it at once.
@@ -30,7 +31,7 @@ enum class Reason : uint8_t {
   kStoppedByUser,        // `wifi off` (or the dash switch, later)
   kBoardFailed,          // boot check failed: never any radio
   kNoPasswords,          // Wi-Fi or web password not set yet
-  kIgnitionNotFitted,    // live mode needs the ignition sense input (build step 3)
+  kIgnitionNotFitted,    // the key rule needs the ignition sense input
   kRpmNotInstalled,      // no way to know the engine is stopped
   kKeyOn,                // waiting for key off, or the key went on
   kEngineTurning,        // waiting for the engine to stop, or it turned
@@ -51,7 +52,7 @@ struct Limits {
 
 struct Inputs {
   uint32_t now_ms = 0;
-  bool live_mode = false;        // false = bench / Wokwi: the ignition rule is skipped
+  bool key_rule = false;         // true = the key must be off (ignition sense read); false = skipped
   bool board_ok = false;         // boot check passed
   bool credentials_set = false;  // passwords needed for the chosen network mode are set
   bool ignition_fitted = false;  // ignition sense input built and read

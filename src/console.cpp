@@ -19,6 +19,7 @@
 #include "config.h"
 #include "garage_wifi.h"
 #include "ota_update.h"
+#include "power_hold.h"
 #include "logger.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
@@ -259,6 +260,7 @@ void printHelp() {
   say("  wifi pass set                hotspot password, 12-63 chars (asked next, not shown)");
   say("  wifi webpass set             web page password, 8-63 chars (asked next, not shown)");
   say("  wifi channel <1-13>          hotspot channel");
+  say("  power                        key on/off, supply hold state, last release");
   say("  ota status                   running firmware build, update and rollback state");
   say("  ota allow-downgrade          accept an older (or the same) build at the next update");
   if (cfg::kCanSelfTestLoopback) {
@@ -476,9 +478,20 @@ void printWifi() {
   say("  since boot %lu sessions, %lu downloads, %lu wrong web passwords",
       static_cast<unsigned long>(st.sessions), static_cast<unsigned long>(st.downloads),
       static_cast<unsigned long>(st.logins_failed));
-  if (cfg::kLiveMode) {
-    say("  live mode: a session needs the ignition sense input (not built yet)");
-  }
+  say("  key       %s (a session needs the key off for 5 s)", power_hold::keyOn() ? "on" : "off");
+}
+
+void doPower() {
+  const power_hold::Status st = power_hold::status();
+  say("Power: key %s, %s for %lu s, supply hold %s", st.key_on ? "on" : "off",
+      power::stateName(st.state), static_cast<unsigned long>(st.in_state_s),
+      st.hold_on ? "on" : "off");
+  say("  expander  MCP23008 at 0x%02X %s, %lu errors%s", cfg::kPowerExpanderAddress,
+      st.expander_ok ? "answering" : "NOT answering (the supply follows the key)",
+      static_cast<unsigned long>(st.expander_errors),
+      st.held_at_boot ? ", hold was on at boot" : "");
+  say("  key-offs  %lu since boot, last release: %s", static_cast<unsigned long>(st.key_offs),
+      power::releaseName(st.last_release));
 }
 
 void doWifi(const char* a, const char* b) {
@@ -583,6 +596,8 @@ void execute(char* line) {
     doDash(a1, a2, a3);
   } else if (strcmp(cmd, "wifi") == 0) {
     doWifi(a1, a2);
+  } else if (strcmp(cmd, "power") == 0) {
+    doPower();
   } else if (strcmp(cmd, "ota") == 0) {
     doOta(a1);
   } else {

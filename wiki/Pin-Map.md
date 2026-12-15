@@ -17,9 +17,9 @@ Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, ev
 | 10 | 5 V sensor supply check | In use (M3) |
 | 11 / 12 / 13 | Thermocouple bus (SPI): 12 clock, 13 data from the chips, 11 kept for the bus | In use (M6) |
 | 14 / 15 / 16 | Thermocouple chip selects: CHT1, CHT2, EGT1 | In use (M6) |
-| 17 / 18 | I2C bus (17 data, 18 clock) for the ADS1115 converter that reads oil temperature and fuel level | In use (M5) |
+| 17 / 18 | I2C bus (17 data, 18 clock) for the ADS1115 converter that reads oil temperature and fuel level, and the expander chip that keeps the telemetry power on after key-off | In use (M5, M11) |
 | 39 / 40 / 41 / 42 | SD card (its own SPI bus): 39 clock, 40 data to the card, 41 data from the card, 42 chip select | In use (M4) |
-| 47 | Ignition on/off sense, so the logger can close its files | Planned (later) |
+| 47 | Ignition on/off sense (through an optocoupler), so the logger closes its file at key-off and garage Wi-Fi knows the key is off | Built (M11), wiring with the power board |
 
 The analog sensors all use pins 1-10 because those are the pins whose analog converter keeps working when Wi-Fi is on. Each 0-5 V sender goes through a resistor divider so the pin never sees more than about 2.9 V.
 

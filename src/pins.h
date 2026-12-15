@@ -99,6 +99,14 @@ constexpr uint8_t kSdMiso = 41;
 constexpr uint8_t kSdCs = 42;
 
 // ---------------------------------------------------------------------------
+// Ignition sense: the switched ignition line (+12 V with the key on) through
+// an optocoupler, output to this pin with a 10k pull-up to 3.3 V on the board:
+// LOW = key on. Debounced in software (src/power_hold.*). The firmware also
+// turns on the internal pull-up, so a bare bench board reads "key off".
+// ---------------------------------------------------------------------------
+constexpr uint8_t kIgnitionIn = 47;
+
+// ---------------------------------------------------------------------------
 // Bring-up self-test pin lists (bare board, nothing fitted but USB and the
 // GPIO4-GPIO5 CAN jumper). CAN TX/RX are left out: the CAN loopback check
 // tests them, and the jumper would look like a short.
@@ -224,6 +232,17 @@ static_assert(noneIn(kSdPins, sizeof(kSdPins), kI2cPins, sizeof(kI2cPins)),
               "SD pin clashes with the I2C bus");
 static_assert(allIn(kSdPins, sizeof(kSdPins), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
               "Every SD pin must be in kBringUpGpioPins");
+
+// Ignition sense: its own pin, tested by bring-up.
+constexpr uint8_t kIgnitionPins[] = {kIgnitionIn};
+static_assert(listIsUsable(kIgnitionPins, sizeof(kIgnitionPins)), "Ignition sense: reserved, LED or CAN pin");
+static_assert(kIgnitionIn != kRpmIn, "Ignition sense clashes with RPM");
+static_assert(!contains(kAnalogPins, sizeof(kAnalogPins), kIgnitionIn), "Ignition sense clashes with an analog input");
+static_assert(!contains(kThermoPins, sizeof(kThermoPins), kIgnitionIn), "Ignition sense clashes with the thermocouple bus");
+static_assert(!contains(kI2cPins, sizeof(kI2cPins), kIgnitionIn), "Ignition sense clashes with the I2C bus");
+static_assert(!contains(kSdPins, sizeof(kSdPins), kIgnitionIn), "Ignition sense clashes with the SD bus");
+static_assert(contains(kBringUpGpioPins, sizeof(kBringUpGpioPins), kIgnitionIn),
+              "Ignition sense must be in kBringUpGpioPins");
 // ---------------------------------------------------------------------------
 // Node E: knock monitor. Same board (DevKitC-1 N16R8) and the same CAN pins;
 // every pin below is one Node A also plans to use, so the bring-up firmware
