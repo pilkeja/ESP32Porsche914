@@ -12,3 +12,8 @@ Graphics/GuagesIdea1.jpeg
 Graphics/Sensor configuration.jpeg
 Graphics/SensorsIdea1.jpeg
 Graphics/StartupIdea1.jpeg
+
+# Firmware signing keys never belong in the repo (they live in ~/.p914/).
+*.pem
+*signing_key*
+p914_ota_public_key.h

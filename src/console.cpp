@@ -12,11 +12,13 @@
 
 #include <auth.h>
 #include <garage.h>
+#include <ota_image.h>
 #include <p914_can.h>
 
 #include "can_commands.h"
 #include "config.h"
 #include "garage_wifi.h"
+#include "ota_update.h"
 #include "logger.h"
 #include "settings.h"
 #include "sensors/analog_sensor.h"
@@ -257,6 +259,8 @@ void printHelp() {
   say("  wifi pass set                hotspot password, 12-63 chars (asked next, not shown)");
   say("  wifi webpass set             web page password, 8-63 chars (asked next, not shown)");
   say("  wifi channel <1-13>          hotspot channel");
+  say("  ota status                   running firmware build, update and rollback state");
+  say("  ota allow-downgrade          accept an older (or the same) build at the next update");
   if (cfg::kCanSelfTestLoopback) {
     say("  dash install <name|all> on|off  bench test: send the dash's CAN command (0x602)");
   }
@@ -516,6 +520,29 @@ void doWifi(const char* a, const char* b) {
   }
 }
 
+void doOta(const char* a) {
+  const ota_update::Status st = ota_update::status();
+  if (a == nullptr || strcmp(a, "status") == 0) {
+    char build[24];
+    ota::formatBuild(st.running.build, build, sizeof(build));
+    say("Firmware: %s build %s, running from %s", st.running.name, build, st.partition);
+    say("  signing key %s", st.key_built_in ? "built in: signed updates accepted"
+                                            : "NOT built in: all updates refused");
+    if (st.pending_verify) say("  new firmware: kept after 60 s of running, a reset before that rolls back");
+    if (st.rolled_back) say("  an earlier update was rolled back");
+    if (st.installed) {
+      ota::formatBuild(st.installed_build, build, sizeof(build));
+      say("  installed: build %s, starts at the next restart", build);
+    }
+    if (st.downgrade_allowed) say("  an older build is allowed at the next update");
+  } else if (strcmp(a, "allow-downgrade") == 0) {
+    ota_update::allowDowngrade();
+    say("The next update may install an older or the same build (once).");
+  } else {
+    say("Usage: ota status | allow-downgrade");
+  }
+}
+
 // A password line: never echoed or lower-cased; wiped after use.
 void takeSecret(char* line, size_t len) {
   const SecretInput what = g_expect;
@@ -556,6 +583,8 @@ void execute(char* line) {
     doDash(a1, a2, a3);
   } else if (strcmp(cmd, "wifi") == 0) {
     doWifi(a1, a2);
+  } else if (strcmp(cmd, "ota") == 0) {
+    doOta(a1);
   } else {
     say("Unknown command '%s'. Type 'help'.", cmd);
   }

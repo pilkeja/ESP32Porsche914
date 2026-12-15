@@ -30,6 +30,8 @@
 #include <esp_heap_caps.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <ota_image.h>
+#include <p914_build_stamp.h>
 
 #include "board_checks.h"
 #include "boot_info.h"
@@ -40,6 +42,7 @@
 #include "console.h"
 #include "frame_table.h"
 #include "garage_wifi.h"
+#include "ota_update.h"
 #include "i2c_bus.h"
 #include "logger.h"
 #include "pins.h"
@@ -53,7 +56,19 @@
 #include "signal_store.h"
 #include "spi_bus.h"
 
+// Firmware updates (src/ota_update.*): Arduino-ESP32 would confirm a new
+// firmware as soon as it starts. Node A confirms it itself, only after the
+// board check passed and it ran 60 s with CAN up; until then any reset makes
+// the bootloader go back to the previous firmware.
+extern "C" bool verifyRollbackLater() { return true; }
+
 namespace {
+
+// This firmware's image record: an update file is accepted only if its
+// record names the same node and chip and a newer build. The build number is
+// the build time (tools/ota_tools.py writes p914_build_stamp.h).
+constexpr ota::Record kImageRecord =
+    ota::makeRecord("p914-node-a", "esp32s3", build_stamp::kUnixSeconds);
 
 // Owned by the sensor task after setup(): registry, store and scheduler run
 // in that one task, so they need no locks.
@@ -315,6 +330,10 @@ void setup() {
                 log_ok ? "started, looking for a card" : "FAILED to start", pins::kSdSck,
                 pins::kSdMosi, pins::kSdMiso, pins::kSdCs);
   startTask(logger::task, "logger", cfg::kLogTaskStack, cfg::kLogTaskPrio);
+
+  // A new firmware that failed the board check rolls back here; otherwise it
+  // is confirmed by the garage task after 60 s.
+  ota_update::begin(kImageRecord, !g_blocked, can_ok);
 
   // Garage Wi-Fi: the radio stays off until `wifi on` and the session rules
   // allow it. A board that failed its check never turns the radio on.
