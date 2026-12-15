@@ -511,6 +511,9 @@ constexpr uint32_t kLogTaskPrio = 1;
 constexpr size_t kLogBufferBytes = 16384;
 constexpr size_t kLogWriteChunkBytes = 4096;
 constexpr uint32_t kLogMaxWaitMs = 500;
+// Each call into the file is at most one 512-byte card sector, so the SD
+// library only ever does single-block writes (see writeBuffer() in logger.cpp).
+constexpr size_t kLogCardWriteBytes = 512;
 // Make the data safe on the card (fsync: data and file size committed) this
 // often. A power cut loses at most this much plus the queue.
 constexpr uint32_t kLogFlushIntervalMs = 1000;
@@ -532,6 +535,7 @@ constexpr uint32_t kSdLockTimeoutMs = 1000;
 constexpr uint32_t kLogStatsPeriodMs = 5000;
 
 static_assert(kLogWriteChunkBytes * 2 <= kLogBufferBytes, "Logger buffer must hold two chunks");
+static_assert(kLogCardWriteBytes > 0 && kLogCardWriteBytes <= 512, "One card sector per write at most");
 static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTaskPeriodMs,
               "Logger flush faster than its task runs");
 
