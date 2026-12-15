@@ -10,6 +10,7 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
 | **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
 | **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |
+| **Dash screens** | Draws every dash screen to a picture, using the real dash code and pretend car data, and attaches the pictures to the run | The simulator can't run the dash display, so this is how you see the screens before the hardware arrives |
 | **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
 
 The checks run on every PR, every time new commits are pushed to it, and on every merge into `main`. A full run takes a few minutes; the first run after a toolchain change takes longer because GitHub has to download the ESP32 tools again.
@@ -24,6 +25,15 @@ To run them on your own PC you need a C++ compiler for Windows (**MinGW-w64**), 
 
 - **On the PR page:** scroll to the bottom, above the merge button. A green tick and "All checks have passed" means everything built and every test passed. A red cross means at least one failed; click **Details** next to it to see the log.
 - **On the Actions tab:** [github.com/pilkeja/ESP32Porsche914/actions](https://github.com/pilkeja/ESP32Porsche914/actions) lists every run. Click a run, then a job, to read its output.
+
+## Looking at the dash screen pictures
+
+1. On the PR page, click **Checks** (or open the run from the Actions tab).
+2. Click **Summary** at the top left of the run.
+3. Scroll to **Artifacts** at the bottom and click **dash-screens**. A zip file downloads.
+4. Open the zip: there is one picture per screen and `contact_sheet.png` with all of them side by side.
+
+The latest pictures are also kept in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens) and on the [[Dash Display|Dash-Display]] page.
 
 ## What green does and doesn't mean
 

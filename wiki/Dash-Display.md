@@ -28,7 +28,25 @@ James drew the look he wants: a dark round face with a red ring of tick marks, a
 | **Critical** | **Diagnostics** |
 | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/critical-screen.jpeg) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/diagnostics.jpeg) |
 
-The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. A few details in the pictures (a transmission temperature, two exhaust temperatures, "Node 01/02/03" names) differ from the agreed design and are waiting on a decision.
+The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. A few details in the pictures (a transmission temperature, two exhaust temperatures, "Node 01/02/03" names, "tap to swap" on every screen) differ from the agreed design; the screens follow the agreed design until James decides. The list is in `docs/node_b_ui.md` under "Design references".
+
+## The screens as built
+
+**The look of these screens is a placeholder.** They are not close enough to James's designs yet; James will give visual feedback and the screens get redesigned in a later change. What each screen shows and how it behaves stays as agreed.
+
+These are the real dash screens, drawn by the actual dash code with made-up car data. The simulator can't run this display, so GitHub draws them on every change instead (see [[How Checks Work|How-Checks-Work]]). Colours and brightness will be fine-tuned on the real screen.
+
+| Home | Home after a tap | Critical |
+|---|---|---|
+| ![Home](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/02_home_rpm.png) | ![Home, MPH big](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/03_home_mph.png) | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/04_critical.png) |
+| **Engine tuning** | **Peaks** | **Diagnostics** |
+| ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/07_tuning.png) | ![Peaks](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/08_peaks.png) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/09_diagnostics.png) |
+| **Settings > Sensors** | **Critical alert** | **After a tap** |
+| ![Sensors](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/10_settings_sensors.png) | ![Critical alert](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/11_alert_critical.png) | ![Acknowledged](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/12_alert_acknowledged.png) |
+| **Warning banner** | **Sensor fault** | **Key-on, engine node not heard yet** |
+| ![Node lost](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/13_node_lost.png) | ![Sensor fault](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/06_critical_fault.png) | ![Waiting](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/01_home_waiting.png) |
+
+All of them, including the start-up splash and the boot-check failure screen, are in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens). The splash is a plain "914" placeholder; your own start-up picture stays on your PC.
 
 ## Sensors you haven't fitted yet
 
@@ -72,4 +90,6 @@ Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built
 
 ## When it gets built
 
-The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars and the unit conversions. They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way. The screen drawing itself can't run in Wokwi, so it waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.
+The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
+
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). What's left is the part that talks to the real board: the display and touch drivers, the shift-light LEDs and the buzzer. That waits until the board has passed its self-test. The details are in `docs/node_b_ui.md`.

@@ -6,7 +6,9 @@
 
 #include "alerts.h"
 #include "dash_store.h"
+#include "dash_view.h"
 #include "knock_view.h"
+#include "peaks.h"
 #include "security.h"
 #include "shift_light.h"
 #include "units.h"

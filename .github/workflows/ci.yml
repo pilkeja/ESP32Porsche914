@@ -51,6 +51,44 @@ jobs:
       - run: pip install platformio
       - run: pio test -e native
 
+  dash-screens:
+    # Wokwi cannot simulate the Node B dash board, so draw every dash screen
+    # to a PNG on the runner (env:dash_render) and attach them to the run.
+    # Download "dash-screens" from the run's Summary page to look at them.
+    name: Dash screens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-render-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-render-${{ runner.os }}-
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: pio run -e dash_render
+      - name: Draw the screens
+        run: |
+          mkdir -p dash-screens
+          .pio/build/dash_render/program dash-screens | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare with docs/screens
+        # Not a failure: the pictures in docs/screens are refreshed by hand.
+        run: |
+          changed=0
+          for f in dash-screens/*.png; do
+            cmp -s "$f" "docs/screens/$(basename "$f")" || { echo "::notice::docs/screens/$(basename "$f") differs from this build"; changed=1; }
+          done
+          if [ "$changed" = 1 ]; then
+            echo "Some pictures in docs/screens differ from this build; refresh them from the dash-screens artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dash-screens
+          path: dash-screens/
+          if-no-files-found: error
+
   can-database:
     name: CAN database check
     runs-on: ubuntu-latest

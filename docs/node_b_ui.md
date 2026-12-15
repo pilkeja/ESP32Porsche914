@@ -65,15 +65,25 @@ James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set
 | [diagnostics.jpeg](graphics/diagnostics.jpeg) | Diagnostics |
 | [sensor-settings.jpeg](graphics/sensor-settings.jpeg) | Settings, Sensors screen (installed switches and fitted nodes) |
 
-A startup splash image is owner-supplied and kept on James's PC only (not in the repo).
+A startup splash image is owner-supplied and kept on James's PC only (not in the repo). The firmware uses a plain placeholder splash ("914", a red line and the version) until a splash James can publish is chosen.
 
-Differences from this spec, not yet decided:
+The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-previews)). Their visual style is a placeholder: James found it too far from his designs (2026-12-15) and will redesign it; content and behaviour stay as specified. Where the designs differ from this spec, the build follows the spec. These differences wait for James's OK:
 
-- Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel.
-- Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs (engine, dash, GPS, knock).
-- Every screen shows "Tap to swap"; in this spec tap swaps RPM/MPH on Home only and otherwise acknowledges alerts.
-- The Home design swaps the whole gauge face (RPM outside, MPH inside, and back); this spec swaps the big number.
-- No screen shows the knock bars yet; they go on Engine tuning, under the AFR arc with MAP and TPS.
+- Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel. Built: no transmission temperature, one EGT tile.
+- Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs. Built: ENGINE, DASH, GPS, KNOCK (and CHASSIS once fitted).
+- Every screen shows "Tap to swap"; in this spec tap swaps RPM/MPH on Home only and otherwise acknowledges alerts. Built: no "Tap to swap" tab; page dots at the bottom instead.
+- The Home design swaps the whole gauge face (RPM outside, MPH inside, and back); this spec swaps the big number. Built: the arc is always RPM, a tap swaps the big number.
+- The knock bars go on Engine tuning, under MAP and TPS (no design yet). Built that way, in the MAP/TPS bar style.
+
+Choices made while building, also for James's OK:
+
+- The security shield sits in the title tab (left of the title) on every screen but Home, where it stands alone at the top of the dial between the 3 and 4. It is drawn above the alert ring, so it stays visible during an alert.
+- Home: the RPM arc runs 0 to 7000 with numbers 1 to 6 (the ends are left bare to make room for the fuel and battery tiles); ticks are red from the shift point. Big digits are 110 px, not 120, so the arc numbers do not touch them.
+- Critical: each tile gets a coloured border with its own alert; the oil pressure and oil temp side arcs follow the design.
+- Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
+- Peaks has no design: it uses a plain list in the same style.
+- Acknowledged critical alert: the ring stays steady with the alert name and value on a red pill at its foot.
+- Settings: only the Sensors screen is built so far; the settings menu (shift RPM, brightness, units, thresholds) follows.
 
 ## Screens and navigation
 
@@ -92,7 +102,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 
 The screen is a 480 px circle, about 71 mm across, and the outer 48 px is kept for the critical-alert ring, so the usable area is a circle about 380 px across (a square of about 270 px fits inside it).
 
-- **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (about 120 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). Tap swaps the big number between RPM and MPH.
+- **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (110 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). Tap swaps the big number between RPM and MPH.
 - **Critical (5 values, 6 readings):** a 2-3 layout. Top row, larger: oil pressure and oil temp (about 64 px digits, about 9 mm tall). Bottom row, smaller: fuel pressure, CHT and EGT (about 44 px digits, about 6.5 mm tall). CHT shows the hotter head with a small "1" or "2"; both heads are on the Peaks and Diagnostics screens. Each tile turns amber or red with its own alert, so a glance shows which value is the problem.
 - **Layout concern:** 44 px digits are readable when parked but small at a glance while driving. If they turn out too small on the real screen, the fallback is to move fuel pressure to the Engine tuning screen (it only matters when it is wrong, and its alert still takes over any screen).
 - Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted is skipped when swiping.
@@ -240,8 +250,10 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
   - `security`: the security icon state.
   - `units`: C to F, km/h to MPH, kPa to psi.
   - `knock_view`: the two knock bars (scale, colours, 1 s peak hold, segment colours) and the knock part of the Peaks screen. The store decodes 0x110 into the knock banks and counts events; the alert engine raises KNOCK / HEAVY KNOCK and KNOCK NODE LOST.
-  - Peak tracking for the other values (max RPM, CHT, EGT, oil temp, min oil pressure) is still to do.
-- `node_b/` (new PlatformIO env): `pins.h`, `config.h`, display and touch drivers, `ui/` with one file per screen (`create()` once at boot, `update(model)` each frame), `ui/theme` for colours and fonts.
+  - `peaks`: max RPM, CHT per head, EGT and oil temp, and min oil pressure above 2000 RPM, from OK readings only; reset by the long-press.
+  - `dash_view`: the display model. `buildView()` turns the store, alerts, knock bars and peaks into what each screen draws: text in display units, tone (white, amber, red, amber "!" on fault, grey dashes when stale), hidden when not fitted, gauge fractions, alert ring and banner text. Every rule about how a value looks lives here, so it is unit tested.
+- `lib/p914_dash_ui` (LVGL 9.6.0, no Arduino or IDF headers): the screens. `DashUi::create()` builds every screen once; `update(DashView)` changes only what changed; touches come back as events (tap, long-press, screen changed, Sensors switches). One file per screen (`screen_home.cpp`, `screen_critical.cpp`, `screen_tuning.cpp`, `screen_peaks.cpp`, `screen_diag.cpp`, `screen_sensors.cpp`), `overlay.cpp` for the tab, shield, banner, dots and alert ring, `widgets.*` for the drawn segmented arcs and bars, `theme.*` for colours. `conf/lv_conf.h` is the LVGL configuration. Fonts are Chakra Petch (SIL Open Font License), generated by `tools/fonts/gen_fonts.sh` into `src/fonts/`: digits only at 110 and 44 px, digits and capitals at 64 px, full text at 32, 24 and 18 px.
+- `node_b/` (new PlatformIO env, after the board self-test): `pins.h`, `config.h`, display and touch drivers and the tasks below; it calls `lib/p914_dash_ui`. The touch input device sets a 2 s long-press time.
 
 ### Tasks
 
@@ -264,4 +276,12 @@ Fitted nodes (which of Node C and D the car has) are a Node B setting; until the
 
 ### Before hardware
 
-`lib/p914_dash` and its native tests can start right away. The screens can also be previewed on a PC with LVGL's desktop simulator, which needs a C compiler (MinGW-w64 on Windows).
+`lib/p914_dash` and its native tests run on the PC. The screens are previewed without hardware as below.
+
+### Screen previews
+
+Wokwi cannot simulate this board, so `env:dash_render` (native) draws every screen to a PNG: `src/dash_render/main.cpp` builds the real `lib/p914_dash_ui` screens on an in-memory 480x480 RGB565 LVGL display, feeds made-up car data through the real CAN decode, alert and view code (the native test bench, `test/dash_bench.h`), and writes one PNG per screen and state, with the round edge, plus `contact_sheet.png`.
+
+- CI job **Dash screens** runs it on every PR and uploads the PNGs as the `dash-screens` artifact. It also notes when they differ from the copies in `docs/screens/`.
+- `docs/screens/` holds the current pictures, so the PR and the wiki can show them. Refresh them when the look changes: `pio run -e dash_render`, then `.pio/build/dash_render/program docs/screens` (needs a C compiler), or copy them from the CI artifact.
+- The pictures are close to the real panel (same LVGL, fonts, colour depth and size) but not identical: brightness, colour and viewing angle are tuned on the board.
