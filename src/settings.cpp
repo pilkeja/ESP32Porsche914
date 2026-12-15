@@ -11,7 +11,7 @@ namespace settings {
 namespace {
 
 // Stored as one NVS blob. `version` and the channel counts must match this
-// firmware, otherwise the defaults load (versions 1 and 2 are migrated, see
+// firmware, otherwise the defaults load (versions 1 to 3 are migrated, see
 // begin()).
 struct Blob {
   uint8_t version = cfg::kSettingsVersion;
@@ -22,7 +22,21 @@ struct Blob {
   thermo::Calibration thermo_cal[kThermoChannelCount] = {};
   uint8_t resistive_channels = static_cast<uint8_t>(kResistiveChannelCount);
   resistive::Calibration resistive_cal[kResistiveChannelCount] = {};
+  SenderChoice sender[kResistiveChannelCount] = {};  // set to the defaults in begin()
 };
+
+// Version 3 (oil temperature and fuel level change): no sender presets.
+struct BlobV3 {
+  uint8_t version;
+  uint8_t channels;
+  uint16_t installed_mask;
+  analog::Calibration cal[kAnalogChannelCount];
+  uint8_t thermo_channels;
+  thermo::Calibration thermo_cal[kThermoChannelCount];
+  uint8_t resistive_channels;
+  resistive::Calibration resistive_cal[kResistiveChannelCount];
+};
+constexpr uint8_t kSettingsVersionV3 = 3;
 
 // Version 2 (thermocouples change): no resistive calibration. Kept only so an
 // existing board keeps its installed flags and its other calibration.
@@ -46,8 +60,9 @@ struct BlobV1 {
 };
 constexpr uint8_t kSettingsVersionV1 = 1;
 // begin() tells the versions apart by size first.
-static_assert(sizeof(Blob) != sizeof(BlobV2) && sizeof(Blob) != sizeof(BlobV1) &&
-                  sizeof(BlobV2) != sizeof(BlobV1),
+static_assert(sizeof(Blob) != sizeof(BlobV3) && sizeof(Blob) != sizeof(BlobV2) &&
+                  sizeof(Blob) != sizeof(BlobV1) && sizeof(BlobV3) != sizeof(BlobV2) &&
+                  sizeof(BlobV3) != sizeof(BlobV1) && sizeof(BlobV2) != sizeof(BlobV1),
               "Settings blob versions must differ in size");
 
 portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -101,6 +116,9 @@ void adoptThermo(Blob& b, const thermo::Calibration* cal) {
 
 void begin() {
   Blob b;
+  for (size_t i = 0; i < kResistiveChannelCount; ++i) {
+    b.sender[i] = defaultSender(static_cast<ResistiveChannel>(i));
+  }
   bool migrated = false;
   Preferences prefs;
   if (prefs.begin(cfg::kNvsNamespace, true)) {
@@ -116,11 +134,29 @@ void begin() {
         adopt(b, stored.installed_mask, stored.cal);
         adoptThermo(b, stored.thermo_cal);
         for (size_t i = 0; i < kResistiveChannelCount; ++i) {
-          if (resistive::calibrationValid(stored.resistive_cal[i], *kResistiveChannels[i].sender)) {
+          const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+          // A sender that is no longer valid falls back to the default, and
+          // so does its calibration (it was made for the other sender).
+          if (!senderValid(ch, stored.sender[i])) continue;
+          b.sender[i] = stored.sender[i];
+          if (calibrationValid(ch, b.sender[i], stored.resistive_cal[i])) {
             b.resistive_cal[i] = stored.resistive_cal[i];
           }
         }
         g_loaded = true;
+      }
+    } else if (len == sizeof(BlobV3)) {
+      BlobV3 stored;
+      if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
+          stored.version == kSettingsVersionV3 &&
+          stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
+          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount)) {
+        // Sender presets: defaults. The old oil and fuel calibration was made
+        // for the VDO curves, so it is dropped as well.
+        adopt(b, stored.installed_mask, stored.cal);
+        adoptThermo(b, stored.thermo_cal);
+        g_loaded = true;
+        migrated = true;
       }
     } else if (len == sizeof(BlobV2)) {
       BlobV2 stored;
@@ -178,6 +214,15 @@ thermo::Calibration thermoCalibration(ThermoChannel ch) {
   return c;
 }
 
+SenderChoice resistiveSender(ResistiveChannel ch) {
+  const size_t i = static_cast<size_t>(ch);
+  if (i >= kResistiveChannelCount) return SenderChoice{};
+  portENTER_CRITICAL(&g_mux);
+  const SenderChoice c = g_blob.sender[i];
+  portEXIT_CRITICAL(&g_mux);
+  return c;
+}
+
 resistive::Calibration resistiveCalibration(ResistiveChannel ch) {
   const size_t i = static_cast<size_t>(ch);
   if (i >= kResistiveChannelCount) return resistive::Calibration{};
@@ -221,15 +266,25 @@ bool setThermoCalibration(ThermoChannel ch, const thermo::Calibration& cal) {
 
 bool setResistiveCalibration(ResistiveChannel ch, const resistive::Calibration& cal) {
   const size_t i = static_cast<size_t>(ch);
-  if (i >= kResistiveChannelCount ||
-      !resistive::calibrationValid(cal, *kResistiveChannels[i].sender)) {
-    return false;
-  }
+  if (i >= kResistiveChannelCount) return false;
   Blob next = snapshot();
+  if (!calibrationValid(ch, next.sender[i], cal)) return false;
   if (next.resistive_cal[i].offset == cal.offset && next.resistive_cal[i].scale == cal.scale) {
     return true;
   }
   next.resistive_cal[i] = cal;
+  return commit(next);
+}
+
+bool setResistiveSender(ResistiveChannel ch, const SenderChoice& choice) {
+  const size_t i = static_cast<size_t>(ch);
+  if (i >= kResistiveChannelCount || !senderValid(ch, choice)) return false;
+  Blob next = snapshot();
+  const SenderChoice& old = next.sender[i];
+  if (old.preset == choice.preset && old.r25 == choice.r25 && old.beta == choice.beta) return true;
+  next.sender[i] = choice;
+  // The calibration was made for the old sender: start again from none.
+  next.resistive_cal[i] = resistive::Calibration{};
   return commit(next);
 }
 

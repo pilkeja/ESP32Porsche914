@@ -152,10 +152,18 @@ The driver never waits: each 50 ms poll reads back the conversion it started las
 
 | Channel | Input | Default sender | Table | Plausible range | Frame |
 |---|---|---|---|---|---|
-| Oil temperature | AIN0 | VDO 150 C NTC: 291.5 ohm at 40 C, 38.5 ohm at 100 C, 11.4 ohm at 150 C | 8 points, interpolated in log(ohms), extrapolated beyond the ends | -30 to 160 C | 0x104 |
-| Fuel level | AIN1 | VDO-style float, 10 ohm empty, 180 ohm full | 2 points, linear (add points for an odd tank shape) | -10 to 110 %, clamped 0-100 % | 0x104 |
+| Channel | Input | Sender presets (`sender` console command; first = default) | Plausible range | Frame |
+|---|---|---|---|---|
+| Oil temperature | AIN0 | `bosch` 2-wire NTC (2.5 k at 20 C, 186 ohm at 100 C); `gm` 2-wire NTC (3.5 k at 20 C, 177 ohm at 100 C); `vdo150` single-wire VDO 150 C (291.5 ohm at 40 C, 38.5 ohm at 100 C); `beta` any NTC from its data-sheet R25 and B | -30 to 160 C | 0x104 |
+| Fuel level | AIN1 | `240-33` aftermarket (240 ohm empty, 33 ohm full); `0-90` GM (0 ohm empty, 90 ohm full); `10-180` VDO / European | -10 to 110 %, clamped 0-100 % | 0x104 |
 
-The 0 C and 20 C oil points continue the VDO NTC curve and are approximate. Both curves are defaults to check against the real sender with an ohmmeter (oil sender in water at a known temperature; fuel sender at empty and full), then either change the table in `config.h` or trim small errors with `cal` (value x scale + offset; scale 0.5-2, offset at most a quarter of the table span; settings version 3, a version 1 or 2 blob is migrated).
+James fits a 2-wire NTC for oil temperature (so `bosch` is the default; its second wire returns to Node A's ground, so no engine ground offset adds to it) and a 240-33 or 0-90 ohm fuel sender, not decided yet (so `240-33`, which keeps short detection, is the default). The oil tables are interpolated in log(ohms) and extrapolated beyond their ends; the `beta` preset builds a 13-point table from -40 to 200 C with R(T) = R25 x exp(B x (1/T - 1/298.15 K)) (R25 100 ohm-100 k, B 2000-6000), which the log interpolation follows to within 1 C. Fuel tables are linear (add points in `config.h` for an oddly shaped tank). Table points marked in `config.h` as following the curve are approximate.
+
+Each preset has its own open and short limits: open above about twice its coldest or emptiest resistance (oil `bosch` 100 k, `gm` 150 k, `vdo150` 20 k, `beta` twice R(-40 C); fuel 400 ohm, or 200 ohm for `0-90`), short below a resistance the sender never reaches (oil 10 ohm, `vdo150` 3 ohm, `beta` half R(200 C); fuel 10 ohm for `240-33`, 3 ohm for `10-180`). The `0-90` fuel sender reads 0 ohm when empty, so a wire shorted to ground cannot be told from an empty tank: its short check is off and a short reads empty.
+
+Range check with the 1 k pull-up and the ADS1115 at +-4.096 V (0.125 mV per count): every preset stays between 0 and about 3.27 V. The smallest span is `0-90`: 0-272 mV, about 2200 counts from empty to full (0.05 % per count); `240-33` gives 105-639 mV. The coldest open limit (`gm`, 150 k) still sits 22 mV (175 counts) below the 3.3 V rail, so an open wire is told apart from a -40 C sender.
+
+The preset choice, an NTC's R25 and B, and the calibration live in the settings (version 4; versions 1-3 migrate, a version 3 blob drops its oil and fuel calibration because that was made for the VDO curves). Changing a channel's sender resets that channel's calibration and takes effect at its next reading. Check the real sender with an ohmmeter (oil sender in water at a known temperature, fuel sender at empty and full), then trim small errors with `cal` (value x scale + offset; scale 0.5-2, offset at most a quarter of the sender's span).
 
 Each reading then:
 

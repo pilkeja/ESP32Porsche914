@@ -35,3 +35,4 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 13:** oil temperature and fuel level through the ADS1115.
 - **PR 15:** SD card black box that records every CAN frame.
 - **PR 16:** Node C step 1: its own board self-test and heartbeat.
+- **PR 17:** choose your oil temperature and fuel sender type from a list.

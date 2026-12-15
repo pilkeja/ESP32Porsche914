@@ -70,6 +70,43 @@ float tableValue(float ohms, const ChannelConfig& cfg) {
   return lerp(ohms, t[n - 2], t[n - 1], cfg.log_ohms);
 }
 
+bool betaValid(float r25_ohms, float beta) {
+  return std::isfinite(r25_ohms) && std::isfinite(beta) && r25_ohms >= kBetaR25Min &&
+         r25_ohms <= kBetaR25Max && beta >= kBetaBMin && beta <= kBetaBMax;
+}
+
+float betaOhms(float r25_ohms, float beta, float temp_c) {
+  constexpr float kT25 = 298.15f;
+  const float t = temp_c + 273.15f;
+  if (!(t > 0.0f)) return NAN;
+  return r25_ohms * std::exp(beta * (1.0f / t - 1.0f / kT25));
+}
+
+bool fillBetaTable(float r25_ohms, float beta, float t_lo_c, float t_hi_c, Point* out, size_t n) {
+  if (out == nullptr || n < 2 || !betaValid(r25_ohms, beta) || !(t_hi_c > t_lo_c) ||
+      !(t_lo_c > -273.0f)) {
+    return false;
+  }
+  const float step = (t_hi_c - t_lo_c) / static_cast<float>(n - 1);
+  for (size_t i = 0; i < n; ++i) {
+    const float t = t_hi_c - step * static_cast<float>(i);
+    out[i] = {betaOhms(r25_ohms, beta, t), t};
+  }
+  return true;
+}
+
+bool betaConfig(float r25_ohms, float beta, const ChannelConfig& base, Point* buf,
+                ChannelConfig& out) {
+  if (!fillBetaTable(r25_ohms, beta, kBetaTableLoC, kBetaTableHiC, buf, kBetaPoints)) return false;
+  out = base;
+  out.table = buf;
+  out.points = kBetaPoints;
+  out.log_ohms = true;
+  out.open_above_ohms = 2.0f * buf[kBetaPoints - 1].ohms;  // -40 C
+  out.short_below_ohms = 0.5f * buf[0].ohms;               // 200 C
+  return true;
+}
+
 Result Processor::bad(Result r) {
   if (bad_in_row_ < 255) ++bad_in_row_;
   const uint8_t need = cfg_.fault_debounce > 0 ? cfg_.fault_debounce : 1;
@@ -104,7 +141,7 @@ Result Processor::update(float sender_mv, float ref_mv, const Calibration& cal) 
     r.faults = fault::kOpenCircuit;
     return bad(r);
   }
-  if (r.ohms < cfg_.short_below_ohms) {
+  if (cfg_.short_below_ohms > 0.0f && r.ohms < cfg_.short_below_ohms) {
     r.faults = fault::kShortCircuit;
     return bad(r);
   }

@@ -90,8 +90,9 @@ Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below
 1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on` and `install fuellevel on`.
 2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, or type `sensors`.
 3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)** and **Fault**.
-4. Oil: 38.5 ohms reads 100 C, 291.5 ohms reads 40 C, 11.4 ohms reads 150 C. Fuel: 10 ohms is empty (0 %), 180 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
+4. Oil (default `bosch` sender): 186 ohms reads 100 C, 1175 ohms reads 40 C. Fuel (default `240-33` sender): 240 ohms is empty (0 %), 33 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
 5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
+6. Try another sender type: type `sender` to list them, then `sender fuellevel 0-90`. Now 0 ohms is empty, 45 half and 90 full. Back with `sender fuellevel 240-33`.
 
 ## 10. Try the SD card logger
 
