@@ -16,6 +16,16 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M11 Garage Wi-Fi** | Download the SD card logs to a phone or PC over Wi-Fi, and install signed firmware updates without a USB cable, only while the car is parked with the key off ([[Wi-Fi and Updates\|Wi-Fi-and-Updates]]) | In progress: spec approved (PR 27); step 1 built: garage session and log download on Node A; step 2 built: signed firmware updates for Node A with automatic undo; step 3 built in firmware: ignition sense, clean log close at key-off and the latched supply rules. All testable in Wokwi. Next: the dash's Garage Wi-Fi switch; the power board waits for the bench |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 
+## Future ideas
+
+These are ideas we'd like to come back to. They aren't part of the current plan or any milestone yet, and nothing is built for them.
+
+- **Battery and charging monitor (INA226).** The INA226 is a small I2C board that measures voltage (up to 36 V) and, through a low-value shunt resistor, current (up to about 20 A on the module James has). On Node A it could:
+  - read the battery voltage more accurately than today's resistor divider, and free up an analog pin;
+  - measure the alternator's charging current, so the dash can show how hard the battery is being charged, not just guess from the voltage.
+
+  It would sit on the same I2C bus as the ADS1115, so it needs no new pins. Before it's built we'd still need to decide where the shunt goes in the charging wiring (the starter current must not pass through it), add a CAN signal for the current, and add it to the board checks. See the [architecture notes](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#future-enhancements) for the details.
+
 ## The hardware gate
 
 Nothing goes onto a real board, or into the car, until that board has passed the self-test from M2. Until then everything is tested in Wokwi and with the PC unit tests.
