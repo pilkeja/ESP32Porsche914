@@ -11,10 +11,20 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M5 Settings and slow channels** | Saved settings (the installed switches and calibration arrive early, in M3), fuel level and oil temperature via the ADS1115, and the dash's Sensors screen switching sensors on and off over CAN | Done (PR 13, PR 17, PR 26) |
 | **M6 Thermocouples** | Cylinder head and exhaust temperatures | Done (PR 12) |
 | **M7 Dash display (Node B)** | Round touch display with gauges, shift light and alerts | In progress: alert, shift-light, security and knock logic done and tested on the PC; all screens built and drawn as pictures on every PR (the current look is a placeholder: James will redesign the visuals); the dash board self-test passed on the real board, and the screens now run on it, listening on CAN ([[Dash Display|Dash-Display]]). Next: shift light, saved settings, the visual redesign |
-| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: spec approved, step 1 (self-test and heartbeat), step 2 (GPS) and step 3 (immobilizer logic) built; modem and texting next ([[Security and GPS|Security-and-GPS]]) |
+| **M8 GPS and cellular (Node C)** | GPS speed and position, clock sync, cloud upload, immobilizer | In progress: steps 1-3 built on the first board. Reworked 16 Dec 2026: the security board becomes the T-SIM7080G and the BN-220 gets its own [[GPS Node\|GPS-Node]]. Next: move the GPS to its own node, the key-off timer rule, the new board (after its schematic check), then texting ([[Security and GPS\|Security-and-GPS]]) |
 | **M9 Knock sensing** | Node E listens for knock with two sensors and a TPIC8101 chip, and the dash shows it ([[Knock Sensing\|Knock-Sensing]]). Near term | In progress: knock node built (knock PR) and the dash's knock bars and alerts built and tested on the PC; real-board and in-car tuning next |
 | **M11 Garage Wi-Fi** | Download the SD card logs to a phone or PC over Wi-Fi, and install signed firmware updates without a USB cable, only while the car is parked with the key off ([[Wi-Fi and Updates\|Wi-Fi-and-Updates]]) | In progress: spec approved (PR 27); step 1 built: garage session and log download on Node A; step 2 built: signed firmware updates for Node A with automatic undo; step 3 built in firmware: ignition sense, clean log close at key-off and the latched supply rules. All testable in Wokwi. Next: the dash's Garage Wi-Fi switch; the power board waits for the bench |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
+
+## Future ideas
+
+These are ideas we'd like to come back to. They aren't part of the current plan or any milestone yet, and nothing is built for them.
+
+- **Battery and charging monitor (INA226).** The INA226 is a small I2C board that measures voltage (up to 36 V) and, through a low-value shunt resistor, current (up to about 20 A on the module James has). On Node A it could:
+  - read the battery voltage more accurately than today's resistor divider, and free up an analog pin;
+  - measure the alternator's charging current, so the dash can show how hard the battery is being charged, not just guess from the voltage.
+
+  It would sit on the same I2C bus as the ADS1115, so it needs no new pins. Before it's built we'd still need to decide where the shunt goes in the charging wiring (the starter current must not pass through it), add a CAN signal for the current, and add it to the board checks. See the [architecture notes](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#future-enhancements) for the details.
 
 ## The hardware gate
 
@@ -44,3 +54,4 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 32:** the dash board gets its self-test: screen, touch, backlight, buzzer, memory and the CAN pins, run on the real board.
 - **PR 33:** the dash screens run on the real board, fed from CAN, with a start-up check every time.
 - **PR 27:** the plan for garage Wi-Fi: log download and safe firmware updates.
+- **Security and GPS rework:** the plan for the T-SIM7080G security board and a separate GPS node.

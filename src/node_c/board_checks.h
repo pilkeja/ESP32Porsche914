@@ -1,5 +1,5 @@
 // board_checks.h - Node C hardware side of the board self-test (hardware
-// gate, CLAUDE.md). Same shape as Node A's src/board_checks.h, for a classic
+// gate, CLAUDE.md). Same shape as Node A's src/node_a/board_checks.h, for a classic
 // ESP32 on the LILYGO T-SIM7000G. Every pass/fail rule is in lib/p914_selftest.
 //
 // Each check prints one console line and records its outcome:

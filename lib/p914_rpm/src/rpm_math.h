@@ -2,7 +2,7 @@
 // rejection, period to rpm, engine-stopped timeout, over-rev and filtering.
 //
 // No Arduino or ESP-IDF headers, so it builds and is unit tested on the
-// native platform. The driver (src/sensors/rpm_sensor.*) owns the ISR, the
+// native platform. The driver (src/node_a/sensors/rpm_sensor.*) owns the ISR, the
 // spinlock and the SignalStore writes; everything it decides is here.
 #pragma once
 

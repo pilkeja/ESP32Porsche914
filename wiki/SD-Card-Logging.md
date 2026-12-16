@@ -32,7 +32,7 @@ That reads as: 12.345678 seconds after start-up, message ID 0x100 (engine), thes
 - **Never slows anything down.** Sensors and the CAN bus hand messages to the logger and move on. If the card ever falls behind, messages are dropped and counted rather than holding up the engine data.
 - **Saved every second.** The log is made safe on the card once a second, so if the power is cut (key off, a flat battery, a loose wire) you lose at most about the last second, and the file still opens fine. At a normal key-off it's even better: Node A notices the key going off, finishes writing and closes the file while the telemetry power stays on for a moment, then lets it switch off. The next key-on starts a new log.
 - **No card, no problem.** If there's no card, or it's pulled out while driving, everything else keeps running. Node A reports "no card" or "error" and keeps trying the card again by itself, a little less often each time (up to every 30 seconds). Put a card back in and a new log starts.
-- **Full card.** When the card gets down to its last 4 MB, the oldest log is deleted to make room. If there's nothing old left to delete, logging stops and Node A reports the card as full.
+- **Full card.** When the card gets down to its last 4 MB, the oldest logs are deleted to make room, a few at a time. If that happens at start-up, recording begins once there is enough space. If there's nothing old left to delete, logging stops and Node A reports the card as full.
 
 ## How Node A reports it
 

@@ -1,6 +1,6 @@
 # Pin map (Node A)
 
-Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, every pin number lives in one file, `src/pins.h`, and the build refuses any pin that's on the off-limits list below.
+Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, every pin number lives in one file, `src/node_a/pins.h`, and the build refuses any pin that's on the off-limits list below.
 
 ## Pins in use or planned
 
@@ -48,12 +48,15 @@ Node A and Node E use this board. A few things to know when you handle it:
 - **Two buttons.** RST restarts the board. If loading firmware fails, hold BOOT, tap RST, then let go of BOOT, and try again.
 - **Leave the little solder jumpers alone.** The "RGB" one turns on the colour LED, which we don't use, and "IN-OUT" is for plugging USB devices into the board, which we don't do either.
 - **In the car** the board gets 5 V from the car's power converter on the 5Vin pin, not from USB.
+On a real Node A board, the self-test needs one jumper from GPIO 4 to GPIO 5 (or a CAN transceiver) so the board can hear its own CAN messages. If that CAN check fails, the self-test also tries the two pins as plain on/off pins and says whether they reach each other. That tells a loose jumper or a bad solder joint apart from a real CAN fault.
 
 ## In the simulator
 
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes, and a pretend microSD card sits on GPIO 39-42.
 
 # Pin map (Node C)
+
+> **Changing (16 Dec 2026):** Node C moves to the LILYGO T-SIM7080G, which wires its pins differently. The new pin plan is written after James checks the board's schematic; the table below is the first board (T-SIM7000G), where steps 1-3 were built. The GPS pins (19 / 32) go away: the BN-220 moves to the [[GPS Node|GPS-Node]], which uses pins 17 and 18 plus CAN on 4 and 5.
 
 Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
 

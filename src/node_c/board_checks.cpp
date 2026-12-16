@@ -1,5 +1,5 @@
 // Node C board checks (classic ESP32, LILYGO T-SIM7000G). Derived from
-// src/board_checks.cpp (Node A); the CAN probe, memory, flash, NVS and reset
+// src/node_a/board_checks.cpp (Node A); the CAN probe, memory, flash, NVS and reset
 // checks are the same code. Pins and limits come from Node C's pins.h and
 // config.h. Design: docs/node_c.md.
 #include "board_checks.h"
@@ -262,6 +262,19 @@ class CanProbe {
 
   bool receive(p914::CanFrame& out, uint32_t timeout_ms) {
     return xQueueReceive(g_probe_rx, &out, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+  }
+
+  // Wait for a frame with this ID, skipping other nodes' traffic: the boot
+  // check runs on a live bus, where their frames arrive between our echoes.
+  bool receiveId(uint32_t id, p914::CanFrame& out, uint32_t timeout_ms) {
+    const int64_t deadline = esp_timer_get_time() + static_cast<int64_t>(timeout_ms) * 1000;
+    for (;;) {
+      const int64_t left_us = deadline - esp_timer_get_time();
+      if (left_us <= 0) return false;
+      const uint32_t wait_ms = static_cast<uint32_t>(left_us / 1000) + 1;
+      if (!receive(out, wait_ms)) return false;
+      if (out.id == id && !out.extended) return true;
+    }
   }
 
   void close() {
@@ -609,7 +622,7 @@ void canLoopback(Report& r) {
     }
     ++sent_ok;
     p914::CanFrame got;
-    if (!probe.receive(got, cfg::kCanCheckTimeoutMs)) {
+    if (!probe.receiveId(sent.id, got, cfg::kCanCheckTimeoutMs)) {
       stage = ", sent but nothing received";
       continue;
     }

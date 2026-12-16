@@ -1,4 +1,4 @@
-// can_log.h - Pure logic for Node A's SD card CAN logger (src/logger.*).
+// can_log.h - Pure logic for Node A's SD card CAN logger (src/node_a/logger.*).
 //
 // Formats frames as candump log lines, names and finds log files, and makes
 // the small decisions the logger task needs (when to write, flush, rotate,

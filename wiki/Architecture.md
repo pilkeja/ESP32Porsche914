@@ -2,15 +2,16 @@
 
 ## The big picture
 
-Five ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
+Six ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
 
 | Node | Where | Board | Job |
 |---|---|---|---|
 | **A** | Engine bay | ESP32-S3 (16 MB flash, 8 MB PSRAM) | Reads the engine sensors, spots faults, and records everything on the bus to an SD card like a black box |
 | **B** | Dash | Waveshare round 2.8" touch display | Shows the gauges, drives the shift light, raises alarms |
-| **C** | Hidden away | LILYGO T-SIM7000G | GPS, clock sync, cellular upload and the immobilizer |
+| **C** | Hidden away, its own module | LILYGO T-SIM7080G (from 16 Dec 2026; the first steps were built on the T-SIM7000G) | Texting, the remote immobilizer and "where is my car" ([[Security and GPS\|Security-and-GPS]]) |
 | **D** | Chassis (much later) | ESP32-S3 | Suspension travel |
 | **E** | Engine | ESP32-S3, same board as Node A | Listens for knock with two sensors and a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]). Only reports, never changes the timing |
+| **F** | Where the GPS sees the sky | ESP32-S3, same board as Node A | Reads the BN-220 GPS: speed, position and the time of day ([[GPS Node\|GPS-Node]]). Planned |
 
 All nodes use one shared library for the message layouts, so a message is defined once and every node reads it the same way.
 
@@ -35,6 +36,10 @@ This split means a message can go out before all of its sensors exist, and addin
 | Logger | Every 100 ms | Writes every message to the SD card and saves it once a second ([[SD Card Logging\|SD-Card-Logging]]) |
 
 A watchdog keeps an eye on every job and restarts the board if one hangs. Each boot is counted and the reason for the last reset is reported in the heartbeat message.
+
+## Where things live
+
+Everything is named by node, so you can find a node's files, simulator setup and tests by its letter. Node A's firmware is in `src/node_a/`, and Nodes B, C and E have `src/node_b/`, `src/node_c/` and `src/node_e/`. The simulator setups are in `wokwi/node_a/`, `wokwi/node_e/` and so on. The build names you pick in VS Code are `node_a`, `node_b`, `node_c` and `node_e`, plus `_bringup` for each board's first self-test. Unit tests are `test_node_a_...`, `test_node_b_...` and so on, with `test_shared_...` for code every node uses. The code that several nodes share (the CAN messages, the self-test rules) stays in the `lib/` folder. Node E reuses a few of Node A's files, since it is the same board.
 
 ## Key decisions
 

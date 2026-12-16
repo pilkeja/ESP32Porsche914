@@ -1,4 +1,4 @@
-// Node C copy of src/can_bus.cpp (same code, built against Node C's config.h and pins.h).
+// Node C copy of src/node_a/can_bus.cpp (same code, built against Node C's config.h and pins.h).
 // Keep the two in step until the driver moves into a shared library.
 #include "can_bus.h"
 
@@ -286,7 +286,13 @@ bool transmit(const CanFrame& frame) {
 }
 
 bool receive(CanFrame& out, uint32_t timeout_ms) {
-  if (g_rx_queue == nullptr) return false;
+  if (g_rx_queue == nullptr) {
+    // CAN never started (failed board check). Wait out the timeout anyway:
+    // returning at once makes the high-priority RX task spin, starve every
+    // lower-priority task on its core and trip the task watchdog.
+    vTaskDelay(pdMS_TO_TICKS(timeout_ms));
+    return false;
+  }
   if (xQueueReceive(g_rx_queue, &out, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) return false;
   ++g_rx_frames;
   return true;
