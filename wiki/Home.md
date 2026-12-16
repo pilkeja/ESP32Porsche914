@@ -7,7 +7,7 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 ## Where things stand
 
 - **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors, cylinder head and exhaust temperatures, oil temperature and fuel level, the SD card black box, and the knock node. All tested in the Wokwi simulator and with PC unit tests.
-- **In progress:** the dash display (logic and screens built, waiting for the board), Node C (GPS and immobilizer built, texting next) and the knock display.
+- **In progress:** the dash display (logic and screens built, waiting for the board), Node C (immobilizer built; moving to a new board, the T-SIM7080G, with the GPS on its own small node) and the knock display.
 - **In progress:** garage Wi-Fi for downloading logs (built, try it in Wokwi) and updating firmware (next) ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]).
 
 The full plan is on the [[Roadmap]].
@@ -22,6 +22,8 @@ The full plan is on the [[Roadmap]].
 | [[Sensors]] | Every sensor, which node reads it, and its status |
 | [[SD Card Logging\|SD-Card-Logging]] | The black box: what Node A records on the SD card and how to read it |
 | [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |
+| [[Security and GPS\|Security-and-GPS]] | Texting the car, the remote immobilizer and how it stays safe |
+| [[GPS Node\|GPS-Node]] | The small node that reads the GPS for MPH and the clock |
 | [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
 | [[Wi-Fi and Updates\|Wi-Fi-and-Updates]] | Downloading logs and updating firmware over Wi-Fi in the garage, and how it stays safe |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |

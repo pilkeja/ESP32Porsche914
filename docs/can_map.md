@@ -2,6 +2,8 @@
 
 Protocol version 7 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
+**Planned (protocol 8, not built yet):** 0x050, 0x300 and 0x301 move to a new GPS node, Node F (node 6, heartbeat 0x706), with the same layouts; byte 6 of 0x301 becomes reserved, and Node C sends its immobilizer state in a new 0x310. The tables below stay as they are until that change, which updates this file, `p914.dbc` and `lib/p914_can` together. See [node_f_gps.md](node_f_gps.md#can-protocol-8-with-the-gps-moves-to-node-f-change).
+
 ## Rules
 
 - 500 kbit/s, 11-bit standard IDs, DLC 8, little-endian.

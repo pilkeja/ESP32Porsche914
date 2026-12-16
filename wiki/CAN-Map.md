@@ -1,6 +1,8 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **6** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **7** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes).
+
+**Coming in version 8:** the GPS messages (0x050, 0x300, 0x301) move to the new [[GPS Node|GPS-Node]] (Node F) with the same contents, and the security state moves out of 0x301 into its own message from Node C, 0x310.
 
 ## Ground rules
 
@@ -19,7 +21,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x0xx | System (clock sync) |
 | 0x1xx | Engine (Node A; 0x110-0x11F knock, Node E) |
 | 0x2xx | Chassis (Node D) |
-| 0x3xx | GPS (Node C) |
+| 0x3xx | GPS (0x300-0x30F, Node F from version 8) and security (0x310 and up, Node C) |
 | 0x6xx | Commands between nodes and their replies |
 | 0x7xx | Heartbeats, one per node, once a second |
 
