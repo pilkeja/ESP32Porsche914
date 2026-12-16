@@ -97,6 +97,19 @@ Every task subscribes to the task watchdog and feeds it once per loop. Producers
 
 Reserved, never assign: 0, 3, 45, 46 (strapping), 19/20 (USB), 26-32 (flash), 33-37 (Octal PSRAM), 43/44 (UART0 console). This plan uses every free S3 pin, so further inputs go on I2C or SPI expanders.
 
+### The physical board (Node A and Node E)
+
+<img src="graphics/node-a-board.jpeg" alt="ESP32-S3-N16R8 dev board, top side" width="300">
+
+A DevKitC-1 clone with the ESP32-S3-N16R8 module (16 MB flash, 8 MB Octal PSRAM), two USB-C sockets, RST and BOOT buttons, a 1117-type 3.3 V LDO and a WS2812 RGB LED. Clones differ by batch, so check these on each new board before the bring-up firmware:
+
+- **USB sockets.** One goes through the on-board USB-to-serial chip to UART0 (GPIO 43/44); the other is the S3's native USB (GPIO 19/20). The labels (COM/UART and USB/OTG) are usually on the underside. With `ARDUINO_USB_CDC_ON_BOOT=0` (all our S3 envs) the console prints only on UART0, so flash and monitor through the **UART** socket. The native socket can flash, but shows no console.
+- **RGB LED.** Data on GPIO 48 or 38 depending on the revision, often through an "RGB" solder jumper that must be bridged before it lights. We never use the LED, so leave the jumper open; GPIO 38 and 48 stay avoided either way.
+- **IN-OUT jumper.** Bridging it lets the native USB socket supply 5 V (USB host/OTG). We don't use host mode: leave it open.
+- **3.3 V regulator.** The 1117 LDO powers the module and everything on the 3V3 pins. Wi-Fi peaks can draw several hundred mA, so in the car, feed 5 V into 5Vin from the automotive buck converter (Electrical notes) and keep 3V3 loads (sensor chips, transceiver) small.
+- **Stuck board.** If a flash fails or the board boot-loops: hold BOOT, tap RST, release BOOT. The S3 then waits in download mode on either socket.
+- **Strapping and PSRAM pins.** 0, 3, 45, 46 and 35-37 come out on the headers but are on the reserved list above. Nothing may be wired to them.
+
 ### Analog senders
 
 Every 0-5 V sender uses the same `AnalogSensor` class (`src/node_a/sensors/analog_sensor.*`); the channels are rows in `src/node_a/analog_channels.cpp` and the sender curves are `cfg::k*Sender` in `config.h`. The maths is pure code in `lib/p914_analog`.

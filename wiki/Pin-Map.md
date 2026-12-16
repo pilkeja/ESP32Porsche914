@@ -38,6 +38,16 @@ These pins are wired to something on the module itself, so we never use them:
 
 This plan uses every free pin, so any extra inputs later will go on I2C or SPI expander chips.
 
+## The board itself
+
+![The Node A board](https://raw.githubusercontent.com/pilkeja/esp32porsche914/main/docs/graphics/node-a-board.jpeg)
+
+Node A and Node E use this board. A few things to know when you handle it:
+
+- **Two USB-C sockets.** Use the one marked **UART** (or COM; the label is often on the back) to load firmware and watch the messages. The other socket can load firmware too, but our firmware doesn't print anything on it.
+- **Two buttons.** RST restarts the board. If loading firmware fails, hold BOOT, tap RST, then let go of BOOT, and try again.
+- **Leave the little solder jumpers alone.** The "RGB" one turns on the colour LED, which we don't use, and "IN-OUT" is for plugging USB devices into the board, which we don't do either.
+- **In the car** the board gets 5 V from the car's power converter on the 5Vin pin, not from USB.
 On a real Node A board, the self-test needs one jumper from GPIO 4 to GPIO 5 (or a CAN transceiver) so the board can hear its own CAN messages. If that CAN check fails, the self-test also tries the two pins as plain on/off pins and says whether they reach each other. That tells a loose jumper or a bad solder joint apart from a real CAN fault.
 
 ## In the simulator
