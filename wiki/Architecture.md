@@ -2,15 +2,16 @@
 
 ## The big picture
 
-Five ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
+Six ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bus has exactly one sender, and every node can run on its own.
 
 | Node | Where | Board | Job |
 |---|---|---|---|
 | **A** | Engine bay | ESP32-S3 (16 MB flash, 8 MB PSRAM) | Reads the engine sensors, spots faults, and records everything on the bus to an SD card like a black box |
 | **B** | Dash | Waveshare round 2.8" touch display | Shows the gauges, drives the shift light, raises alarms |
-| **C** | Hidden away | LILYGO T-SIM7000G | GPS, clock sync, cellular upload and the immobilizer |
+| **C** | Hidden away, its own module | LILYGO T-SIM7080G (from 16 Dec 2026; the first steps were built on the T-SIM7000G) | Texting, the remote immobilizer and "where is my car" ([[Security and GPS\|Security-and-GPS]]) |
 | **D** | Chassis (much later) | ESP32-S3 | Suspension travel |
 | **E** | Engine | ESP32-S3, same board as Node A | Listens for knock with two sensors and a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]). Only reports, never changes the timing |
+| **F** | Where the GPS sees the sky | ESP32-S3, same board as Node A | Reads the BN-220 GPS: speed, position and the time of day ([[GPS Node\|GPS-Node]]). Planned |
 
 All nodes use one shared library for the message layouts, so a message is defined once and every node reads it the same way.
 

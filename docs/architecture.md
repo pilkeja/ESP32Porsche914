@@ -1,6 +1,6 @@
 # P914 telemetry architecture v1
 
-Decentralized telemetry and control for a 1972 Porsche 914 (2.34 L Type 4 flat-four, 103 mm bore, PerTronix Ignitor). Five ESP32 nodes share one 500 kbit/s CAN bus. Each CAN ID has exactly one sender, and every node can run alone: losing a node only loses that node's signals.
+Decentralized telemetry and control for a 1972 Porsche 914 (2.34 L Type 4 flat-four, 103 mm bore, PerTronix Ignitor). Six ESP32 nodes share one 500 kbit/s CAN bus. Each CAN ID has exactly one sender, and every node can run alone: losing a node only loses that node's signals.
 
 The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.md](../CLAUDE.md).
 
@@ -8,7 +8,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 
 | # | Decision | Choice |
 |---|---|---|
-| 1 | Remote kill behaviour | Immobilizer only: block a restart, or cut only when RPM is 0 and GPS speed is under 3 km/h for 10 s |
+| 1 | Remote kill behaviour | Immobilizer only: block a restart at a fresh key-on. Since 2026-12-16 the car counts as stationary after the key has been off for 2 minutes (Node C's own input, no GPS, no CAN) |
 | 2 | If Node C fails | The car still runs (relay de-energized = normal) |
 | 3 | Frame model | Sensors write signals to a SignalStore; a frame table packs frames from signals |
 | 4 | Flag convention | 0 = OK, 2 status bits per signal, not-available sentinels instead of 0 |
@@ -17,6 +17,8 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | 7 | RPM input pin | GPIO 21, so every ADC1 pin stays analog |
 | 8 | Node B board | Keep the Waveshare 2.8C. It exposes only reserved pins, so Node B has its own exception: CAN on GPIO 19/20, LED data on GPIO 0 (approved 2026-12-14, schematic check before the build). See [node_b_ui.md](node_b_ui.md) |
 | 9 | Knock sensing | Its own node, Node E (approved 2026-12-14), not Node A (no free GPIOs left) and not Node D (suspension, much later). Monitor only: it never changes timing. See [Node E](#node-e-knock-monitor) |
+| 10 | Security board | LILYGO T-SIM7080G (ESP32-S3, LTE-M / NB-IoT, own GNSS) in its own hidden module (James, 2026-12-16). Its GNSS is used only for `LOCATE` and the parked position. See [node_c.md](node_c.md#the-2026-12-16-rework) |
+| 11 | Telemetry GPS | BN-220 on its own small node, Node F (James, 2026-12-16), not on Node C, A, B or E. See [node_f_gps.md](node_f_gps.md) |
 
 ## Nodes
 
@@ -24,9 +26,10 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
 | B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
-| C: Cellular / GPS | LILYGO T-SIM7000G (classic ESP32) | GPS, 1 Hz time sync, low-rate cloud upload, immobilizer. Spec (approved 2026-12-14): [node_c.md](node_c.md) |
+| C: Security | LILYGO T-SIM7080G (ESP32-S3, SIM7080G modem with GNSS); steps 1-3 were built on the T-SIM7000G (classic ESP32) | Cellular SMS, remote immobilizer, `LOCATE`, low-rate cloud upload. Spec (approved 2026-12-14, reworked 2026-12-16): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
 | E: Knock monitor | ESP32-S3-N16R8 (same board as Node A) | TPIC8101 knock interface, two piezo knock sensors, its own ignition input |
+| F: GPS (proposed 2026-12-16) | ESP32-S3-N16R8 (same board as Node A) | BN-220 GPS: 0x050 time, 0x300 position, 0x301 speed. Spec: [node_f_gps.md](node_f_gps.md) |
 
 All nodes use the shared `lib/p914_can` library so each layout is defined once.
 
@@ -344,4 +347,5 @@ James has an INA226 module (I2C, bus voltage up to 36 V, shunt for up to about 2
 | Node C step 2: BN-220 GPS driver (UBX NAV-PVT, 115200 baud, 10 Hz), 0x050 time, 0x300 position, 0x301 speed, Wokwi GPS model | Built (step 2 change) |
 | Node C step 3: immobilizer logic in `lib/p914_immob` (modes, relay rule, relay feedback faults, tap code) and `lib/p914_auth` (SHA-256, salted secret records, lockout), relay / ignition / feedback / hidden button driver, USB console, NVS mode, 0x301 mode 4 "block pending" (protocol 6), dash icon; Wokwi key switch, relay and button | Built (step 3 change); modem and SMS follow |
 | Node E knock monitor: `env:knock` / `env:knock_wokwi`, TPIC8101 driver, ignition input, RMT window, `lib/p914_knock` with native tests, 0x110 / 0x111 / 0x705 (protocol 5), console settings in NVS, Wokwi chip model | Built (knock change, M9). Real-board and in-car tuning still to do |
+| Rework (2026-12-16): security board becomes the T-SIM7080G, BN-220 moves to a new GPS node (Node F), key-off timer stationary rule ([node_c.md](node_c.md#the-2026-12-16-rework), [node_f_gps.md](node_f_gps.md)) | Spec (docs change); code follows in the order listed in node_c.md |
 | Dash: knock bars, KNOCK / HEAVY KNOCK alerts, KNOCK NODE LOST, knock peaks (`lib/p914_dash` `knock_view`, alerts and store) with native tests | Done (dash knock change, M9); drawn on screen with the rest of the Node B UI after its board self-test |

@@ -1,12 +1,20 @@
 # Security and GPS (Node C)
 
-> **Plan approved on 14 Dec 2026; steps 1, 2 and 3 of 4 built.** The detailed spec is in `docs/node_c.md`.
+> **Plan approved on 14 Dec 2026, reworked on 16 Dec 2026.** Steps 1, 2 and 3 were built on the first board. The detailed spec is in `docs/node_c.md`.
 
-Node C is a small board of its own (LILYGO T-SIM7000G) that does three jobs:
+## What changed on 16 December
 
-1. **GPS:** reads the BN-220 GPS ten times a second and puts speed, position and the time of day on the CAN bus. That is where the dash gets MPH, and where the logs get a real clock.
-2. **Cellular:** a built-in modem (LTE-M / NB-IoT) lets you text the car and get answers back.
-3. **Remote immobilizer:** if the car is stolen, you can text it a command that stops it from being restarted.
+- **New board:** Node C becomes a **LILYGO T-SIM7080G**, in its own hidden module. It has a newer ESP32-S3 chip (the same family as the engine node and the dash), an LTE-M / NB-IoT cellular modem, and its own GPS.
+- **The BN-220 GPS moves out.** It's the GPS that gives the dash its MPH and the logs their clock, and it now gets a small node of its own: [[GPS Node|GPS-Node]].
+- **Why:** the T-SIM7080G's own GPS can't run while the modem is connected, and it takes far too long to get a fix to be useful for telemetry. It's good enough to tell you where the car is parked, so that's all it does.
+- **No 2G:** this modem only does LTE-M and NB-IoT, so the SIM card has to support texting on LTE-M.
+- **Pins to be redone:** the new board wires its pins differently. James checks the board's schematic first, and then the pin plan is written. No pins are guessed.
+
+## What Node C does
+
+1. **Cellular:** the built-in modem lets you text the car and get answers back.
+2. **Remote immobilizer:** if the car is stolen, you can text it a command that stops it from being restarted.
+3. **Where is my car:** `LOCATE` briefly pauses the modem, takes a GPS fix and texts you a map link. A few minutes after you park, it also remembers where the car is.
 
 It works on its own: if Node C is missing, every other node carries on, and the car drives normally.
 
@@ -53,7 +61,7 @@ The mode is remembered through power cuts. On top of these, "Fault" means the re
 ## How Node C knows the car is parked
 
 - **The engine can't be running** when the key has just gone from off to on. Node C watches the key itself; it never relies on another node or on CAN.
-- **The car is standing still** when the GPS has shown under 3 km/h for 10 seconds. Indoors without GPS, it is enough that the key has been off for 2 minutes and the last GPS reading was standing still. If the GPS saw the car moving in the last 10 seconds, it never blocks.
+- **The car is standing still** when the key has been off for at least 2 minutes. You can't drive with the key off, and turning the key off and on again while rolling takes seconds, not minutes. Node C works this out from the key alone: no GPS, and nothing from the CAN bus (chosen on 16 Dec 2026).
 - If Node C restarts while the key is on, it waits for the key to go off and on again before it does anything. A running engine is never cut.
 
 ## The hidden button
@@ -66,4 +74,13 @@ Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom
 
 ## Status
 
-The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step). It's built in four steps: board self-test and basic firmware, GPS, immobilizer logic, then modem and SMS. Step 1 is done: Node C checks itself at every start, sends its heartbeat on the CAN bus, and holds the relay off. Step 2 is done too: Node C sets up the GPS at every start (fast 10-times-a-second mode), and puts speed, heading, position and the time of day on the CAN bus. If the GPS is unplugged it notices within two seconds, reports it, and sets it up again when it comes back. The simulator has a pretend GPS with sliders for speed, heading, satellites and fix. To try it, see [[Testing in Wokwi|Testing-in-Wokwi]] section 11. Step 3 is done as well: the immobilizer logic, the relay, the key and relay-check inputs, the hidden button and the USB commands all work in the simulator, with alerts printed on the console for now (they become texts in step 4). In the simulator, a slide switch is the ignition key, a relay module is the kill relay, and an orange LED shows whether the ignition coil would get power. Step 4, the modem and texting, is next and needs the SIM card choice.
+The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step).
+
+Built so far, on the first board (T-SIM7000G): the board self-test and heartbeat, the GPS (which now moves to the [[GPS Node|GPS-Node]]), and the immobilizer logic with the relay, the key and relay-check inputs, the hidden button and the USB commands. All of it can be tried in the simulator ([[Testing in Wokwi|Testing-in-Wokwi]] section 11).
+
+Next, after the 16 Dec rework:
+
+1. Move the GPS to its own node. The security state gets its own CAN message.
+2. Switch the "standing still" rule to the 2-minute key-off timer.
+3. Move Node C to the T-SIM7080G once James has checked its schematic: new pins and a new board self-test.
+4. The modem and texting, including `LOCATE` with the board's own GPS.

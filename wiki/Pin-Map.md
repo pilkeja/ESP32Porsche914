@@ -46,6 +46,8 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 
 # Pin map (Node C)
 
+> **Changing (16 Dec 2026):** Node C moves to the LILYGO T-SIM7080G, which wires its pins differently. The new pin plan is written after James checks the board's schematic; the table below is the first board (T-SIM7000G), where steps 1-3 were built. The GPS pins (19 / 32) go away: the BN-220 moves to the [[GPS Node|GPS-Node]], which uses pins 17 and 18 plus CAN on 4 and 5.
+
 Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
 
 | GPIO | Connected to | Status |

@@ -12,7 +12,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | --- | --- |
 | Board | Keep the Waveshare ESP32-S3-Touch-LCD-2.8C |
 | Node B pins | Node B exception to the reserved-pin rule: CAN TX/RX on GPIO 19/20, LED data on GPIO 0. Schematic check done 2026-12-15 (see "Board bring-up") |
-| GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301 |
+| GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
 | Shift light | 16 LEDs, shift at 6000 RPM, over-rev at 6200 RPM |
@@ -51,7 +51,7 @@ Node B sends only its heartbeat 0x702 and, later, replies on 0x682. All values a
 
 ### GPS and MPH
 
-The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free UART pins; can_map already gives 0x300/0x301 to Node C; and the immobilizer (decision 1) needs GPS speed locally on Node C, because nothing received over CAN may cut ignition. Node C re-sends the UBX setup (115200 baud, 10 Hz) on every boot, since the BN-220 keeps settings only in battery-backed RAM. Until Node C exists, MPH shows `--`.
+The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free UART pins; can_map already gives 0x300/0x301 to Node C; and the immobilizer (decision 1) needs GPS speed locally on Node C, because nothing received over CAN may cut ignition. Node C re-sends the UBX setup (115200 baud, 10 Hz) on every boot, since the BN-220 keeps settings only in battery-backed RAM. Until Node C exists, MPH shows `--`. **Rework 2026-12-16:** the BN-220 moves to its own GPS node, Node F ([node_f_gps.md](node_f_gps.md)); MPH still comes from 0x301, now sent by Node F.
 
 ## Design references
 

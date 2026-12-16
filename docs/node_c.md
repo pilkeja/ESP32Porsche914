@@ -1,34 +1,67 @@
-# Node C: GPS, cellular and remote immobilizer (spec)
+# Node C: security board, cellular and remote immobilizer (spec)
 
-**Status: approved by James on 2026-12-14.** C1 and C5 are his own picks; every other choice takes the recommendation below. Two items are information still to come, not design: C6 (the allowed phone numbers, entered on the device) and C12 (SIM and carrier, needed before step 4). This file is the source of truth for Node C, the same way [node_b_ui.md](node_b_ui.md) is for the dash.
+**Status: approved by James on 2026-12-14; reworked 2026-12-16** (see [The 2026-12-16 rework](#the-2026-12-16-rework)). C1 and C5 are his own picks; every other choice takes the recommendation below. Two items are information still to come, not design: C6 (the allowed phone numbers, entered on the device) and C12 (SIM and carrier, needed before the modem step). This file is the source of truth for Node C, the same way [node_b_ui.md](node_b_ui.md) is for the dash.
 
-Node C is a stand-alone node on the shared CAN bus. It owns the GPS (speed, position, clock), the cellular modem, and the remote immobilizer. The system design is in [architecture.md](architecture.md); the CAN layouts are in [can_map.md](can_map.md); the coding rules are in [../CLAUDE.md](../CLAUDE.md).
+Node C is a stand-alone security board in its own hidden module on the shared CAN bus. It owns the cellular modem and the remote immobilizer. Since the rework it no longer owns the telemetry GPS: the BN-220 moved to its own GPS node, Node F ([node_f_gps.md](node_f_gps.md)). The system design is in [architecture.md](architecture.md); the CAN layouts are in [can_map.md](can_map.md); the coding rules are in [../CLAUDE.md](../CLAUDE.md).
+
+## The 2026-12-16 rework
+
+James decided on 2026-12-16:
+
+1. **Board swap.** The security board is a **LILYGO T-SIM7080G** (ESP32-S3 with a SIMCom SIM7080G modem and its own GNSS), not the T-SIM7000G that steps 1 to 3 were built for.
+2. **The BN-220 leaves Node C.** It is the telemetry GPS (dash MPH, logging, clock) and lives on a new small GPS node, Node F ([node_f_gps.md](node_f_gps.md)).
+3. **Stationary rule = key-off timer only.** Node C judges "the car is stationary" from its own ignition input alone: the key has been off for at least 2 minutes. The SIM7080G's own GNSS is used only for `LOCATE` and the parked position, never for the block, and Node C uses no speed from CAN.
+
+Why the GNSS can't judge "stationary": LilyGO's README states that the SIM7080G cannot use the cellular network and GNSS positioning at the same time, and any GNSS needs seconds to minutes for a fix after it starts, while the immobilizer must decide within 100 ms of key-on.
+
+What already exists and what changes:
+
+| Built part | After the rework |
+|---|---|
+| Step 1: envs, bring-up, boot check, heartbeat (classic ESP32, T-SIM7000G pins) | Redone for the ESP32-S3 and the T-SIM7080G pins, after James's schematic check |
+| Step 2: BN-220 driver, 0x050 / 0x300 / 0x301 | Moves to Node F unchanged in its logic (`lib/p914_gps`, `gps_receiver`) |
+| Step 3: immobilizer logic, relay, inputs, button, console | Kept. Only the stationary condition changes (timer instead of GPS speed), and the state goes out in a new frame 0x310 instead of 0x301 |
+| Step 4 (not built): modem and SMS | Written for the SIM7080G: LTE-M / NB-IoT only, power through the AXP2101 power chip, GNSS shared with the modem |
 
 ## What is already decided
 
 | Topic | Decision | Where |
 |---|---|---|
-| Kill behaviour | Immobilizer only: block a restart, or cut only when RPM is 0 and GPS speed is under 3 km/h for 10 s. Never stop a moving car | architecture.md decision 1 |
+| Kill behaviour | Immobilizer only: block a restart at a fresh key-on after the key was off long enough. Never stop a moving car | architecture.md decision 1 |
 | Node C failure | The car still runs: relay de-energized = normal | architecture.md decision 2 |
 | Who decides | The immobilizer is decided locally on Node C. Nothing received over CAN may cut ignition or fuel | architecture.md, CLAUDE.md |
 | SMS security | Sender numbers can be spoofed, so commands need a changing code, a confirmation reply, and a lockout after 3 bad codes. James chose a fixed passphrase (C5, 2026-12-14), so the changing element is the confirmation number Node C sends back | architecture.md, C5 below |
-| GPS | Beitian BN-220 on Node C, re-configured to 115200 baud / 10 Hz on every boot | node_b_ui.md |
-| CAN frames | 0x050 time, 0x300 position, 0x301 speed and immobilizer state, 0x703 heartbeat | can_map.md |
+| GPS | The BN-220 telemetry GPS is on Node F (rework 2026-12-16). Node C has only the SIM7080G's own GNSS, used for `LOCATE` and the parked position | [node_f_gps.md](node_f_gps.md) |
+| CAN frames | Today: 0x050, 0x300, 0x301 (speed and immobilizer state), 0x703. After the rework: 0x310 security status and 0x703; 0x050 / 0x300 / 0x301 move to Node F | can_map.md, [CAN on Node C](#can-on-node-c) |
 | Dash | Shows the immobilizer as a shield icon; it can never arm, disarm or trigger it | node_b_ui.md |
 
 ## Hardware
 
-### Board: LILYGO T-SIM7000G (version 20200415)
+### Board: LILYGO T-SIM7080G (ESP32-S3)
 
-- ESP32-WROVER-B module: **classic ESP32** (dual-core Xtensa LX6), not the S3 used by Nodes A and B. It has PSRAM; the bring-up firmware confirms the real flash and PSRAM sizes.
-- SIMCom SIM7000G modem: LTE Cat-M1 and NB-IoT, with 2G fallback. **No 4G LTE (Cat-1 or faster).** The SIM card and carrier must support SMS on Cat-M1 (or 2G where it still exists). See choice C12.
-- microSD socket, 18650 battery holder with charger, solar input, blue LED on GPIO 12.
-- Modem wiring on the board (from the [LILYGO README](https://github.com/Xinyuan-LilyGO/LilyGO-T-SIM7000G)): modem UART on GPIO 26 (ESP RX) / 27 (ESP TX), PWRKEY on GPIO 4, DTR on GPIO 25. SD card on GPIO 2 / 15 / 14 / 13 (MISO / MOSI / SCK / CS). Battery ADC on 35, solar ADC on 36.
-- The README contradicts itself on the SD chip-select pin (its table says 13, a note says GPIO 2). **Schematic check before the build.**
+Facts from the [LilyGO README](https://github.com/Xinyuan-LilyGO/LilyGo-T-SIM7080G); every pin here is **to be confirmed on the schematic** of James's board before the pin plan is written:
 
-### GPS: Beitian BN-220
+- **ESP32-S3** with Octal PSRAM (GPIO 35-37 are not usable), the same chip family as Nodes A, B and E. The bring-up firmware confirms the real flash and PSRAM sizes.
+- **SIMCom SIM7080G** modem: LTE Cat-M1 and NB-IoT only. **No 2G, 3G or 4G fallback.** The SIM and carrier must support SMS on Cat-M1 (choice C12).
+- **The modem can't use the cellular network and GNSS at the same time.** GNSS use pauses the cellular link (incoming texts wait at the network and arrive after the pause).
+- **AXP2101 power chip** (I2C SDA 15, SCL 7, IRQ 6) switches the modem and other rails, charges an 18650, and takes a solar input. Modem power key on GPIO 41.
+- Modem UART: GPIO 4 (ESP RX) / 5 (ESP TX), RI on GPIO 3 (a strapping pin), DTR on GPIO 42.
+- microSD: CMD 39, CLK 38, DATA 40. A camera connector shares many pins; without a camera those pins are free.
+- USB-C for flashing and the console; a separate micro-USB is for SIM7080G firmware updates.
+- The external 5 V input is a pad on the PMU version, not a fitted pin.
 
-u-blox M8-class receiver, 3.3-5 V supply, 3.3 V UART, default 9600 baud, 1 Hz NMEA. Its settings live in battery-backed RAM, not flash, so Node C sends the full setup on every boot (see [GPS driver](#gps-driver)). Mount it face-up with a clear view of the sky, away from the ignition coil and HT leads. Check the TX/RX silkscreen before power-up.
+**Schematic checks for James** (before the pin plan):
+
+1. The board name and version printed on the PCB, and whether a camera connector is fitted.
+2. The modem, power-chip and SD pins listed above.
+3. Which header pins are really free for: CAN RX and TX, relay drive, relay feedback, ignition sense, hidden button, and the car 12 V monitor (an ADC1 pin, GPIO 1-10).
+4. Which AXP2101 rails feed the modem, the GNSS antenna and the 3.3 V header pin.
+5. Where an external 5 V feed can go, and whether the board runs with no 18650 fitted.
+6. Whether the USB-C port is the ESP32-S3's native USB (GPIO 19/20) or a USB-serial chip.
+
+### GNSS
+
+The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used only for `LOCATE` replies and the parked position (see [GNSS use on Node C](#gnss-use-on-node-c)). The BN-220 is on Node F.
 
 ### Relay and inputs (to build, all opto-isolated from the 12 V side)
 
@@ -41,42 +74,32 @@ u-blox M8-class receiver, 3.3-5 V supply, 3.3 V UART, default 9600 baud, 1 Hz NM
 
 ### Power
 
-Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an automotive buck converter with the same load-dump and reverse-polarity protection as the other nodes. The modem draws short current peaks (up to about 2 A on 2G), so the supply path must be checked on the schematic before the build (choice C14: whether the board is fed at its 5 V input or at its battery terminals). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
+Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an automotive buck converter with the same load-dump and reverse-polarity protection as the other nodes. The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
 
-### Pin plan (proposed)
+### Pin plan (to redo after the schematic check)
 
-Classic ESP32 rules for Node C's own `pins.h` (they replace the S3 list in CLAUDE.md for this node only):
+The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. The new plan follows the ESP32-S3 rules in CLAUDE.md, with a Node C exception for the pins the board itself wires (for example RI on strapping pin 3), the same way Node B has one. No pin is chosen until James's schematic check (above) is done.
 
-- Never assign: 6-11 (SPI flash), 16-17 (PSRAM on WROVER), 1 / 3 (UART0 console).
-- Strapping, avoid: 0, 2, 5, 12, 15 (2, 12 and 15 are already used on the board by the SD card and LED).
-- 34-39 are input-only and have no internal pull-ups or pull-downs: external resistors required.
-- ADC2 pins are avoided; analog inputs use ADC1 (32-39).
+Already wired on the board (README, to confirm): 3 (modem RI), 4 / 5 (modem UART), 6 / 7 / 15 (power chip), 38 / 39 / 40 (SD card), 41 (modem power key), 42 (modem DTR). Reserved on any S3: 0, 3, 45, 46 strapping; 19 / 20 native USB (if used for the console); 26-32 flash; 33-37 Octal PSRAM; 43 / 44 UART0.
 
-| GPIO | Use | Notes |
-|---|---|---|
-| 4 | Modem PWRKEY | Board wiring |
-| 12 | Blue status LED | Board wiring, strapping pin (must stay low at reset) |
-| 13 / 14 / 15 / 2 | SD card | Board wiring; unused for now (choice C16) |
-| 18 | Hidden release button | Internal pull-up, active low |
-| 19 | GPS RX (from BN-220 TX) | UART2 |
-| 21 / 22 | CAN RX / TX | SN65HVD230. Bring-up jumper 21-22, like GPIO 4-5 on Node A |
-| 23 | Kill relay drive | 10k external pull-down, so the relay is off during reset and boot. Not a strapping pin and quiet at boot |
-| 25 | Modem DTR | Board wiring (modem sleep control) |
-| 26 / 27 | Modem UART RX / TX | Board wiring, UART1 |
-| 32 | GPS TX (to BN-220 RX) | UART2, sends the UBX setup |
-| 33 | Ignition sense | Opto output, external pull-up, active low |
-| 34 | Relay feedback | Input-only, opto output, external 10k pull-up |
-| 35 | Board battery ADC | Board wiring, unused without an 18650 |
-| 36 | Solar ADC | Board wiring, unused |
-| 39 | Car 12 V monitor | ADC1, divider about 47k/10k with clamp |
+Node C needs 7 pins of its own:
 
-Free for later: 5 (strapping, output only after boot), plus what is freed if the SD card stays unused. Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for 39) so bring-up tests it.
+| Use | Needs |
+|---|---|
+| CAN RX / TX | 2 free pins (SN65HVD230) |
+| Kill relay drive | Output, quiet at reset, 10k external pull-down |
+| Relay feedback | Input, opto output |
+| Ignition sense | Input, opto output; also wakes Node C from sleep (an RTC-capable pin) |
+| Hidden release button | Input with pull-up |
+| Car 12 V monitor | ADC1 (GPIO 1-10), divider about 47k/10k with clamp |
+
+The GPS UART pins (19 / 32 on the old board) are no longer needed. Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
 
 ## How the immobilizer works
 
 ### Modes
 
-| Mode | What it means | 0x301 `immobilizer_state` | Dash shield |
+| Mode | What it means | `immobilizer_state` (0x301 today, 0x310 after the rework) | Dash shield |
 |---|---|---|---|
 | Disarmed | Security off (workshop, valet, development). KILL is refused. The relay never energizes | 0 | Grey outline |
 | Armed | Security on. A confirmed KILL from an allowed phone with the passphrase can block the car | 1 | Green tick (amber "!" if no cell link) |
@@ -92,7 +115,7 @@ The relay energizes only when **all** of these are true:
 
 1. The mode is Immobilized (or Block pending, and the next two conditions have just become true).
 2. **The engine cannot be running, judged locally on Node C:** the key went from off to on (a fresh key-on). With the key off, a carburetted engine with a PerTronix ignition cannot run, so a fresh key-on means the engine is stopped. This needs no CAN data at all.
-3. **The car is stationary, judged locally on Node C:** a fresh GPS fix shows under 3 km/h for 10 s, **or** there is no fresh fix (indoors, parked) and the key has been off for at least 2 minutes and the last good fix before the key went off was under 3 km/h (choice C4).
+3. **The car is stationary, judged locally on Node C:** the key has been off for at least 2 minutes before this key-on (choice C4, reworked 2026-12-16: key-off timer only). A car cannot be driven with the key off, and a restart while still rolling (key turned off and on again while coasting) happens well within 2 minutes. No GPS and no CAN data are used.
 
 The block then holds for as long as the key stays on. The relay drops out when the key goes off (its coil is fed from the key), and Node C energizes it again at the next fresh key-on. Node C has 100 ms from key-on to open the circuit, well before a person can turn the key on to the start position.
 
@@ -111,6 +134,8 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 - **USB console** on the bench (`immob release`), for development.
 
 ### As built (step 3)
+
+> Step 3 was built with the earlier stationary rule (GPS speed on Node C). The rework replaces the **Stationary** and **Immobilized** bullets below with the key-off timer (rule 3); everything else stays.
 
 The rule above lives in `lib/p914_immob` (native tests in `test/test_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
@@ -134,7 +159,8 @@ The rule above lives in `lib/p914_immob` (native tests in `test/test_immob`); `s
 | Node C loses power, or its fuse is pulled | Relay off, car runs | Decision 2. (It also means a thief who finds Node C's fuse can defeat it. See choice C15 for tamper alerts.) |
 | Node C crashes or resets | GPIO 23 goes high-impedance, the 10k pull-down turns the relay off. After boot the saved mode is restored | Never a stuck-on relay during a reset |
 | Watchdog or brownout resets in a row | Board check blocks live operation after 3 in a row; relay held off, heartbeat state 3 | Same hardware gate as Node A |
-| GPS lost or no fix | Block pending stays pending until rule 3 is met (2 minutes key-off with a stationary last fix). An Immobilized car stays immobilized | The engine was off at key-on anyway |
+| GNSS lost or no fix | No effect on the immobilizer (rule 3 uses only the key-off timer). `LOCATE` replies with the last known position and its age | The block never depended on GNSS |
+| Node F (GPS node) missing | No effect on Node C. The dash loses MPH and the logs lose wall-clock time | Node C reads nothing from CAN for its decisions |
 | Modem lost, no signal | Mode unchanged. Remote commands can't arrive; the hidden button still releases. Shield goes amber ("no link") | Nothing is triggered by losing the link |
 | Relay feedback disagrees | Mode goes to Fault, relay off, SMS alert, amber shield | Fail to "car runs" |
 | CAN bus down or Node A missing | No effect on the immobilizer | It uses only local inputs |
@@ -157,8 +183,8 @@ SMS sender numbers can be faked, so a command needs all of these:
 
 | Text | Needs passphrase | Reply |
 |---|---|---|
-| `STATUS` | No (allowed numbers only, choice C8) | Mode, GPS fix and speed, battery volts, signal strength |
-| `LOCATE <passphrase>` | Yes | A map link with the last position and its age |
+| `STATUS` | No (allowed numbers only, choice C8) | Mode, age of the last position, battery volts, signal strength |
+| `LOCATE <passphrase>` | Yes | A map link with a fresh GNSS position (the cellular link pauses for up to about a minute to get it), or the last position and its age if there is no fix |
 | `ARM <passphrase>` | Yes, plus YES reply | "Armed" |
 | `DISARM <passphrase>` | Yes, plus YES reply | "Disarmed" (also releases a block) |
 | `KILL <passphrase>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized" |
@@ -166,34 +192,38 @@ SMS sender numbers can be faked, so a command needs all of these:
 
 Commands are not case-sensitive. Node C also sends alerts (choice C11): key turned on while Armed or Immobilized, a restart blocked, a fault, a lockout, and a boot after a power loss.
 
-## GPS driver
+## GNSS use on Node C
 
-- At boot, Node C tries 115200 baud first (the BN-220 may still be configured after an ESP32-only reset), then 9600. At whichever answers, it sends the UBX setup: port 115200, rate 100 ms (10 Hz), the binary UBX-NAV-PVT message on, NMEA off. Each message must be acknowledged (UBX-ACK); missing acks are retried 3 times, then the GPS is marked faulty and reported as such.
-- **UBX-NAV-PVT**, not NMEA, because one checksummed message carries the fix type, satellites, position, speed, heading, UTC time and accuracy estimates. If the receiver turns out not to support NAV-PVT, the fallback is NMEA RMC + GGA at the same rate.
-- Speed for the immobilizer is trusted only with a 2D or 3D fix, a reading under 0.5 s old and a speed accuracy better than about 1 m/s.
-- Time: 0x050 is sent once the fix has valid UTC date and time.
-- Parsing and all checks are pure code in `lib/p914_gps`, with native tests fed from UBX byte sequences.
-- If the GPS stops sending for 2 s, the link goes back to probing (115200, then 9600) and sends the full setup again; after 3 silent probe rounds it reports "no GPS" and retries every 10 s. Lost links and checksum errors are counted and printed on the console every 5 s (`[GPS] ...`).
-- When the GPS has no fix or no data: 0x300 sends 0x7FFFFFFF for latitude and longitude, 0x301 sends 0xFFFF speed and heading, with the satellite count and fix type 0 while the GPS talks but has no fix, or 0xFF for both when no GPS data arrives at all, and 0x050 sends time source 0 with 0xFFFFFFFF seconds. A GPS fault makes Node C's heartbeat state "degraded".
+The BN-220 driver (UBX NAV-PVT at 10 Hz) moved to Node F with the BN-220; see [node_f_gps.md](node_f_gps.md). Node C uses the SIM7080G's own GNSS only:
+
+- **`LOCATE`:** Node C pauses the cellular link, switches on the GNSS, waits for a fix (up to about 60 s), switches it off, reconnects, then replies. With no fix it replies with the last known position and its age.
+- **Parked position:** a few minutes after key-off Node C takes one fix the same way and keeps it as the "last known position" for `STATUS` and `LOCATE`.
+- Texts that arrive during a pause wait at the network and are handled after it.
+- The GNSS is never used for the immobilizer decision.
+
+The exact AT command flow for the SIM7080G is written with the modem step, from SIMCom's current documentation.
 
 ## CAN on Node C
 
+After the rework (protocol 8, built with the "GPS moves to Node F" change):
+
 | ID | Rate | Content |
 |---|---|---|
-| 0x050 | 1 Hz | GPS time (time source 1), or none (0) before a fix |
-| 0x300 | 10 Hz | Latitude, longitude (unchanged layout) |
-| 0x301 | 5 Hz | Speed, heading, satellites, fix type, immobilizer state (unchanged layout; new mode value 4 proposed) |
-| 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad passphrases), GPS setup result, relay feedback, 12 V supply, board check |
+| 0x310 (new) | 5 Hz | Security status: [u8 immobilizer_state][u8 rsv 0xFF x6][u8 seq]. `immobilizer_state` keeps today's meaning (mode bits 0-2, bit 7 cellular link) |
+| 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad passphrases), GNSS last fix age, relay feedback, 12 V supply, board check |
 | 0x703 | 1 Hz | Heartbeat. `node specific` = cellular signal strength (0-31, 0xFF unknown), proposed |
 
-In this phase Node C receives only heartbeats, to know which nodes are online. It sends no commands.
+0x050, 0x300 and 0x301 move to Node F with the same layouts; byte 6 of 0x301 (`immobilizer_state`) becomes reserved (0xFF). Node C sends 0x310-0x3FF; Node F sends 0x050 and 0x300-0x30F.
+
+In this phase Node C receives only heartbeats, to know which nodes are online. It sends no commands, and it never uses CAN data for the immobilizer.
 
 ### CAN changes
 
-The layouts of 0x300 and 0x301 stay as they are. Mode value 4 (Block pending) in `immobilizer_state` came with step 3 (protocol 6), together with the dash's Block pending icon in `lib/p914_dash`. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with step 4 and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
+Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 0x300 / 0x301 to Node F and the new 0x310 come together in one change (protocol 8), with the dash's security icon reading 0x310. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with the modem step and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
 
 ## Firmware layout
 
+- **Rework:** the envs move from the classic ESP32 (`esp32dev`) to an ESP32-S3 board definition matching the T-SIM7080G, and `can_bus.*` / `boot_info.*` can then share Node A's S3 code. The classic-ESP32 additions in `lib/p914_selftest` and `merge_wokwi.py` stay until Node C no longer needs them. The text below describes what was built for the T-SIM7000G.
 - PlatformIO envs: `node_c` (classic ESP32, board `esp32dev` with PSRAM flags, same pinned `espressif32 @ 9.0.0` platform, 4 MB `default.csv` partitions), `node_c_wokwi` (the main firmware for Wokwi, `-DP914_NODE_C_WOKWI`), `node_c_bringup` and `node_c_bringup_wokwi`. All four are in the CI matrix. In the two Wokwi builds `cfg::kSimulator` is true: checks of hardware the simulator only partly models (eFuse, flash ID, ADC, CAN loopback) report a failure as a warning, so the rest of the firmware can be tried; a `static_assert` keeps a Wokwi build out of live mode. `merge_wokwi.py` puts the classic ESP32 bootloader at 0x1000 for the Wokwi image.
 - Sources in `src/node_c/` (own `pins.h` with `static_assert`s against the classic ESP32 reserved list, `config.h` with `namespace cfg`), selected per env with `build_src_filter`; Node A's envs exclude `node_c/`. `can_bus.*` and `boot_info.*` are copies of Node A's files built against Node C's `config.h` and `pins.h`; they move into a shared library once the Node A work in progress has settled.
 - Shared code: `lib/p914_can` (frames), `lib/p914_selftest` (pass/fail rules, with classic ESP32 limits added). New pure libraries with native tests: `lib/p914_gps` (UBX parse and setup), `lib/p914_immob` (the mode state machine and the relay rule above, fed with key, speed and time), `lib/p914_auth` (salted passphrase check, YES confirmation numbers, lockout, SMS command parsing).
@@ -201,6 +231,8 @@ The layouts of 0x300 and 0x301 stay as they are. Mode value 4 (Block pending) in
 - Hardware gate: Node C is a new board type, so it has its own bring-up firmware and boot check (`src/node_c/board_checks.*`, rules in `lib/p914_selftest`). A failed boot check keeps the node out of live operation: relay held off, heartbeat state 3.
 
 ### Node C board self-test
+
+> As built for the T-SIM7000G. The jumpers and pin checks are redone with the new pin plan; a check that the AXP2101 power chip answers on I2C and the modem answers `AT` is added.
 
 **Bring-up set-up** (env `node_c_bringup`): bare T-SIM7000G, USB only (no SIM, no 18650, nothing on the pins), plus three jumper wires: GPIO22 to GPIO21 (CAN), GPIO23 to GPIO34 (relay drive to relay feedback), GPIO32 to GPIO39 (GPS TX to the 12 V monitor ADC). Input-only pins 34 and 39 have no internal pulls, so the jumpers are how bring-up tests them.
 
@@ -225,19 +257,27 @@ Bring-up pass is stored in Node C's NVS namespace `p914c` (`bringup_ver`).
 
 ### Build order (one change each, after approval)
 
-1. **Step 1: bring-up and skeleton (built, PR #16):** envs, pins, bring-up firmware, boot check, heartbeat 0x703 (`node specific` 0xFF until step 4), relay held off, CI matrix.
-2. **Step 2: GPS (built):** BN-220 driver (`src/node_c/gps_receiver.*`, pure logic in `lib/p914_gps`), 0x050 / 0x300 / 0x301, Wokwi GPS model `wokwi/chips/bn220.chip.*`. 0x301 sends `immobilizer_state` 0xFF (not available) until step 3.
-3. **Step 3: immobilizer logic (built):** `lib/p914_immob`, relay output, ignition sense, relay feedback, hidden button, console commands, block pending on CAN (protocol 6). Tested in Wokwi and native with no modem. See [As built](#as-built-step-3).
-4. **Step 4: modem and SMS:** SIM7000G power-up, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
-5. **Later:** cloud upload, SD card use, any passive arming (choice C17).
+Built for the T-SIM7000G:
+
+1. **Step 1: bring-up and skeleton (built, PR #16).**
+2. **Step 2: GPS (built, PR #19):** moves to Node F in the rework.
+3. **Step 3: immobilizer logic (built, PR #24).** See [As built](#as-built-step-3).
+
+After the 2026-12-16 rework:
+
+4. **GPS moves to Node F (protocol 8):** Node F firmware ([node_f_gps.md](node_f_gps.md)), 0x050 / 0x300 / 0x301 from Node F, 0x310 from Node C, the dash shield reads 0x310, GPS code removed from Node C. Needs no new hardware for Node C.
+5. **Key-off timer stationary rule:** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests and Wokwi updated.
+6. **Retarget to the T-SIM7080G (ESP32-S3):** after James's schematic check: new pin plan, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagram.
+7. **Modem and SMS:** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
+8. **Later:** cloud upload, SD card use, any passive arming (choice C17).
 
 ## Testing: what Wokwi can and can't do
 
 | Part | Wokwi | How we test it |
 |---|---|---|
-| Classic ESP32 | Yes (ESP32 DevKit board) | Wokwi |
-| BN-220 GPS | No part exists | A custom chip model (like the MAX31855 one) that plays UBX messages, with sliders for speed and fix, and checks our setup messages |
-| SIM7000G modem | **No** | Not simulated. In Wokwi a "fake modem" build reads SMS lines typed in the serial monitor (for example `sms +44... KILL 123456`) and prints replies, so the command and authentication flow can be tested end to end. The real modem is tested only on the bench, after the bring-up has passed |
+| ESP32-S3 (after the retarget) | Yes (ESP32-S3 DevKit board) | Wokwi |
+| BN-220 GPS (now on Node F) | No part exists | A custom chip model (like the MAX31855 one) that plays UBX messages, with sliders for speed and fix, and checks our setup messages |
+| SIM7080G modem and its GNSS | **No** | Not simulated. In Wokwi a "fake modem" build reads SMS lines typed in the serial monitor (for example `sms +44... KILL 123456`) and prints replies, so the command and authentication flow can be tested end to end. The real modem is tested only on the bench, after the bring-up has passed |
 | Ignition, relay, feedback, button | Yes | Slide switch (key) on GPIO 33 and the relay's COM, relay module (`pnp`: IN high = energized) on GPIO 23 whose NC contact feeds GPIO 34 (10k pull-up) and an orange "coil fed" LED, push button on GPIO 18 |
 | CAN | Wokwi lists TWAI as partly supported on the classic ESP32, as on the S3. The GPIO 22-21 jumper runs the same self-test loopback as Node A, but James's first run (2026-12-15) echoed 0 of 4 frames, so `node_c_wokwi` reports it as a warning; the console line says whether the transmit was refused, never completed, or completed with nothing received | Wokwi where it works, then the bench (strict) |
 | Passphrase check, confirmation, lockout, state machine, GPS parsing | n/a | `pio test -e native` |
@@ -253,7 +293,7 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 - [x] **C1 What the relay interrupts.** Decided by James (2026-12-14): the ignition coil feed (coil +, which also powers the PerTronix Ignitor).
 - [x] **C2 Relay coil supply.** Recommended: from the switched ignition line, so no battery drain while parked and no way for the relay to be on with the key off. Alternative: permanent 12 V.
 - [x] **C3 Also block after a stall?** Recommended: no, block only at a fresh key-on. Alternative: also block when the key is on, the engine has stopped (local RPM sense on Node C, plus Node A's RPM as an extra condition) and the car is stationary for 10 s. Needs a second ignition input on Node C.
-- [x] **C4 No GPS fix at key-on.** Recommended: block if the key was off for at least 2 minutes and the last good fix was stationary. Stricter alternative: only block with a fresh stationary fix (a car parked indoors without a fix could then still be started; the block stays pending).
+- [x] **C4 Stationary rule.** Reworked by James (2026-12-16): key-off timer only. The car counts as stationary when the key has been off for at least 2 minutes. The board's own GNSS is used only for `LOCATE` and the parked position; no speed is taken from CAN. (Earlier: GPS speed under 3 km/h for 10 s, or 2 minutes key-off with a stationary last fix.)
 
 **Authentication and commands**
 
@@ -271,9 +311,9 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 
 **Power and service**
 
-- [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (or 2G) and SMS. Many IoT-only SIMs do not support SMS.
+- [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (LTE-M) and SMS: the SIM7080G has no 2G fallback. Many IoT-only SIMs do not support SMS.
 - [x] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
-- [x] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (5 V input or battery terminals) chosen after the schematic check.
+- [x] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (the 5 V pad or the battery terminals, through the AXP2101) chosen after the schematic check of the T-SIM7080G.
 - [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope.
 - [x] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
 
@@ -282,4 +322,6 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 - [x] **C17 Passive arming** (block every start unless your phone or a tag is present). Recommended: not now; possible later with Bluetooth.
 - [x] **C18 Cloud upload.** Recommended: a later change, after SMS works.
 - [x] **C19 Block pending on the dash.** Recommended: new mode 4 shown as a red lock with "!", so you can see a block is waiting.
-- [x] **C20 Build order:** steps 1 to 4 as listed above.
+- [x] **C20 Build order:** steps 1 to 3 as built, then steps 4 to 7 of the rework, as listed above.
+- [x] **C21 Board (2026-12-16, James):** LILYGO T-SIM7080G (ESP32-S3) as the security board, in its own hidden module.
+- [x] **C22 Telemetry GPS (2026-12-16, James):** the BN-220 moves to a new small GPS node, Node F.
