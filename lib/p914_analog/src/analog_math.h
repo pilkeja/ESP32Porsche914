@@ -4,7 +4,7 @@
 //
 // One generic channel model covers oil and fuel pressure, MAP, TPS, the
 // wideband AFR output, battery voltage and the 5 V sensor supply monitor.
-// Each channel differs only in its ChannelConfig (src/config.h) and its
+// Each channel differs only in its ChannelConfig (src/node_a/config.h) and its
 // Calibration (NVS settings).
 //
 // Pure C++17: no Arduino or ESP-IDF headers, so it is unit tested on native.

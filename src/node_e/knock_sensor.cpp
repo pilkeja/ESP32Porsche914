@@ -6,8 +6,8 @@
 
 #include <tpic8101.h>
 
-#include "../config.h"
-#include "../pins.h"
+#include "../node_a/config.h"
+#include "../node_a/pins.h"
 #include "knock_settings.h"
 
 namespace {

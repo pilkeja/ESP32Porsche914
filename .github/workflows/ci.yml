@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # Every board env in platformio.ini. Add new node envs here.
-        env: [esp32-s3-devkitc-1, bringup, bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, knock, knock_wokwi, node_b_bringup, node_b]
+        env: [node_a, node_a_bringup, node_a_bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, node_e, node_e_wokwi, node_b_bringup, node_b]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
@@ -53,7 +53,7 @@ jobs:
 
   dash-screens:
     # Wokwi cannot simulate the Node B dash board, so draw every dash screen
-    # to a PNG on the runner (env:dash_render) and attach them to the run.
+    # to a PNG on the runner (env:node_b_render) and attach them to the run.
     # Download "dash-screens" from the run's Summary page to look at them.
     name: Dash screens
     runs-on: ubuntu-latest
@@ -68,11 +68,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install platformio
-      - run: pio run -e dash_render
+      - run: pio run -e node_b_render
       - name: Draw the screens
         run: |
           mkdir -p dash-screens
-          .pio/build/dash_render/program dash-screens | tee -a "$GITHUB_STEP_SUMMARY"
+          .pio/build/node_b_render/program dash-screens | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compare with docs/screens
         # Not a failure: the pictures in docs/screens are refreshed by hand.
         run: |

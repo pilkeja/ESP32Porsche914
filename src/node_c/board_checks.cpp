@@ -1,5 +1,5 @@
 // Node C board checks (classic ESP32, LILYGO T-SIM7000G). Derived from
-// src/board_checks.cpp (Node A); the CAN probe, memory, flash, NVS and reset
+// src/node_a/board_checks.cpp (Node A); the CAN probe, memory, flash, NVS and reset
 // checks are the same code. Pins and limits come from Node C's pins.h and
 // config.h. Design: docs/node_c.md.
 #include "board_checks.h"

@@ -1,5 +1,5 @@
 // board_checks.h - Node B hardware side of the board self-test (hardware
-// gate, CLAUDE.md). Same shape as Node A's src/board_checks.h, for the
+// gate, CLAUDE.md). Same shape as Node A's src/node_a/board_checks.h, for the
 // Waveshare ESP32-S3-Touch-LCD-2.8C. Every pass/fail rule is in
 // lib/p914_selftest.
 //

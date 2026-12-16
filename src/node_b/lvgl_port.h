@@ -10,7 +10,7 @@
 
 #include <lvgl.h>
 
-#include "../i2c_bus.h"
+#include "../node_a/i2c_bus.h"
 
 namespace lvgl_port {
 

@@ -1,0 +1,351 @@
+// node_b_render - draws every Node B dash screen to a PNG on a PC.
+//
+// Wokwi cannot simulate the Waveshare 2.8C dash board, so CI runs this to
+// show what the screens look like on every pull request. It builds the real
+// screens (lib/p914_dash_ui) on an LVGL display that lives in memory, feeds
+// them made-up car data through the real CAN decode, alert and view code
+// (the native test bench in test/node_b_dash_bench.h), and saves one PNG per
+// screen and state, plus a contact sheet of them all.
+//
+// Build and run (CI job "Dash screens", or locally with a C compiler):
+//   pio run -e node_b_render
+//   .pio/build/node_b_render/program docs/screens
+//
+// Not firmware: env:node_b_render is native only and never runs on a board.
+#include <lvgl.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <p914_dash.h>
+#include <p914_dash_ui.h>
+
+#include "node_b_dash_bench.h"
+
+// LVGL ships lodepng (decoder and encoder); only its PNG decoder is public.
+#define LODEPNG_NO_COMPILE_CPP
+#include <src/libs/lodepng/lodepng.h>
+
+namespace {
+
+constexpr int kSize = dash_ui::kScreenSize;
+
+alignas(64) uint8_t g_draw_buf[kSize * kSize * 2];
+uint16_t g_frame[kSize * kSize];
+uint32_t g_tick_ms = 0;
+
+uint32_t tick() { return g_tick_ms; }
+
+void flush(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map) {
+  const int32_t w = lv_area_get_width(area);
+  for (int32_t y = area->y1; y <= area->y2; ++y) {
+    std::memcpy(&g_frame[y * kSize + area->x1],
+                px_map + static_cast<size_t>((y - area->y1) * w) * 2, static_cast<size_t>(w) * 2);
+  }
+  lv_display_flush_ready(disp);
+}
+
+// RGB565 frame to RGBA, with the round panel's edge: outside the circle is
+// transparent, with a one-pixel soft edge.
+std::vector<uint8_t> toRgba() {
+  std::vector<uint8_t> out(static_cast<size_t>(kSize) * kSize * 4);
+  const float c = kSize / 2.0f;
+  for (int y = 0; y < kSize; ++y) {
+    for (int x = 0; x < kSize; ++x) {
+      const uint16_t p = g_frame[y * kSize + x];
+      uint8_t* o = &out[(static_cast<size_t>(y) * kSize + x) * 4];
+      const uint8_t r = static_cast<uint8_t>((p >> 11) & 0x1F);
+      const uint8_t g = static_cast<uint8_t>((p >> 5) & 0x3F);
+      const uint8_t b = static_cast<uint8_t>(p & 0x1F);
+      o[0] = static_cast<uint8_t>((r << 3) | (r >> 2));
+      o[1] = static_cast<uint8_t>((g << 2) | (g >> 4));
+      o[2] = static_cast<uint8_t>((b << 3) | (b >> 2));
+      const float d = std::hypot(x + 0.5f - c, y + 0.5f - c);
+      const float a = c - d + 0.5f;
+      o[3] = static_cast<uint8_t>(a >= 1.0f ? 255 : (a <= 0.0f ? 0 : a * 255.0f));
+    }
+  }
+  return out;
+}
+
+bool savePng(const std::string& path, const std::vector<uint8_t>& rgba, unsigned w, unsigned h) {
+  unsigned char* png = nullptr;
+  size_t size = 0;
+  if (lodepng_encode_memory(&png, &size, rgba.data(), w, h, LCT_RGBA, 8) != 0) return false;
+  FILE* f = std::fopen(path.c_str(), "wb");
+  const bool ok = f != nullptr && std::fwrite(png, 1, size, f) == size;
+  if (f != nullptr) std::fclose(f);
+  lv_free(png);
+  return ok;
+}
+
+struct Shot {
+  std::string name;
+  std::string caption;
+  std::vector<uint8_t> rgba;
+};
+
+std::vector<Shot> g_shots;
+std::string g_out_dir = ".";
+lv_display_t* g_disp = nullptr;
+dash_ui::DashUi g_ui;
+
+void capture(const char* name, const char* caption) {
+  lv_obj_invalidate(lv_display_get_screen_active(g_disp));
+  lv_obj_invalidate(lv_display_get_layer_top(g_disp));
+  g_tick_ms += 40;
+  lv_timer_handler();
+  lv_refr_now(g_disp);
+  Shot s{name, caption, toRgba()};
+  const std::string path = g_out_dir + "/" + name + ".png";
+  if (!savePng(path, s.rgba, kSize, kSize)) {
+    std::fprintf(stderr, "cannot write %s\n", path.c_str());
+    std::exit(1);
+  }
+  std::printf("  %-22s %s\n", (std::string(name) + ".png").c_str(), caption);
+  g_shots.push_back(std::move(s));
+}
+
+// --- Made-up car data ------------------------------------------------------
+
+constexpr uint8_t kAllNodes = bench::kEngineOnly | (1u << p914::kNodeGps) | (1u << p914::kNodeKnock);
+
+// A healthy car cruising, every sensor fitted, security armed.
+void cruise(bench::Car& c) {
+  c.rpm = 3250;
+  c.tps = 34.0f;
+  c.map_kpa = 72.0f;
+  c.oil_psi = 52.0f;
+  c.fuel_psi = 2.7f;
+  c.afr = 13.4f;
+  c.cht1 = 188;
+  c.cht2 = 196;
+  c.egt = 705;
+  c.batt_v = 14.2f;
+  c.fuel_pct = 72.0f;
+  c.oil_temp_c = 98.0f;
+  c.gps_node_on = true;
+  c.speed_kph_x10 = 998;  // 62 MPH
+  c.sats = 11;
+  c.fix_type = 3;
+  c.knock_node_on = true;
+  c.ratio1_x10 = 11;
+  c.ratio2_x10 = 9;
+}
+
+struct Rig {
+  explicit Rig(uint8_t fitted = kAllNodes) : b(fitted) {}
+
+  // Run the car for `ms`, updating knock bars and peaks like the UI task.
+  void run(uint32_t ms) {
+    const int64_t end = b.now_us + static_cast<int64_t>(ms) * 1000;
+    while (b.now_us < end) {
+      b.run(50);
+      knock.update(b.store, b.now_us);
+      knock_peaks.update(b.store, b.now_us);
+      peaks.update(b.store, b.now_us);
+      can.rx_frames += 9;
+    }
+    can.tx_frames = static_cast<uint32_t>(b.now_us / 1000000);
+  }
+
+  dash::DashView view(dash::HomeBig big = dash::HomeBig::kRpm) {
+    dash::ViewSources src;
+    src.store = &b.store;
+    src.alerts = &b.alerts;
+    src.knock = &knock;
+    src.knock_peaks = &knock_peaks;
+    src.peaks = &peaks;
+    src.settings.home_big = big;
+    src.can = can;
+    dash::DashView v;
+    dash::buildView(src, b.now_us, v);
+    // Show the flashing ring in its lit phase.
+    if (v.alert.ring != dash::Ring::kNone) v.alert.ring_lit = true;
+    return v;
+  }
+
+  bench::Bench b;
+  dash::KnockBars knock;
+  dash::KnockPeaks knock_peaks;
+  dash::Peaks peaks;
+  dash::CanCounters can;
+};
+
+void show(dash_ui::Screen s, const dash::DashView& v) {
+  g_ui.show(s);
+  g_ui.update(v);
+}
+
+// --- The shots -------------------------------------------------------------
+
+void renderAll() {
+  using dash_ui::Screen;
+
+  g_ui.showSplash("FIRMWARE 0.1.0");
+  capture("00_splash", "Startup splash (placeholder)");
+  g_ui.hideSplash();
+
+  {  // Just switched on: nothing from the engine node yet.
+    Rig r;
+    r.b.car.engine_node_on = false;
+    r.run(1000);
+    show(Screen::kHome, r.view());
+    capture("01_home_waiting", "Home at key-on: waiting for the engine node");
+  }
+
+  Rig cruising;
+  cruise(cruising.b.car);
+  // A short drive so the peaks have something in them.
+  cruising.b.car.rpm = 5850;
+  cruising.b.car.cht2 = 214;
+  cruising.b.car.egt = 790;
+  cruising.b.car.oil_temp_c = 104.0f;
+  cruising.b.car.ratio1_x10 = 17;
+  cruising.b.car.events1 = 2;
+  cruising.run(2000);
+  cruise(cruising.b.car);
+  cruising.run(3000);
+
+  show(Screen::kHome, cruising.view());
+  capture("02_home_rpm", "Home: big RPM, MPH under it (tap swaps)");
+  show(Screen::kHome, cruising.view(dash::HomeBig::kSpeed));
+  capture("03_home_mph", "Home after a tap: big MPH, RPM under it");
+  show(Screen::kCritical, cruising.view());
+  capture("04_critical", "Critical: all normal");
+
+  {  // Oil temperature high (warning): amber tile and banner.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.oil_temp_c = 113.0f;  // 235 F
+    r.run(6000);
+    show(Screen::kCritical, r.view());
+    capture("05_critical_warning", "Critical: oil temp warning (amber tile and banner)");
+  }
+
+  {  // Fuel pressure sensor fault and EGT not fitted.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.fuel_state = bench::kFault;
+    r.b.car.egt_state = bench::kNf;
+    r.run(3000);
+    show(Screen::kCritical, r.view());
+    capture("06_critical_fault", "Critical: fuel pressure in fault, EGT not fitted (tiles reflow)");
+  }
+
+  {  // Engine tuning under load, a little knock on cylinders 1-2.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 4200;
+    r.b.car.tps = 82.0f;
+    r.b.car.map_kpa = 92.0f;
+    r.b.car.afr = 13.2f;
+    r.b.car.ratio1_x10 = 16;
+    r.b.car.ratio2_x10 = 10;
+    r.run(3000);
+    show(Screen::kTuning, r.view());
+    capture("07_tuning", "Engine tuning: AFR, MAP, throttle, knock bars, RPM");
+  }
+
+  show(Screen::kPeaks, cruising.view());
+  capture("08_peaks", "Peaks since the last reset (hold 2 s to reset)");
+  show(Screen::kDiagnostics, cruising.view());
+  capture("09_diagnostics", "Diagnostics: nodes, security, faults, GPS, CAN");
+
+  {
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 0;
+    r.b.car.stopped_bit = true;
+    r.b.car.speed_kph_x10 = 0;
+    r.b.car.egt_state = bench::kNf;
+    r.run(2000);
+    dash_ui::SensorSetup s;
+    s.installed = 0x0FFF & ~(1u << p914::sensor_channel::kEgt1);
+    s.fitted_nodes = kAllNodes;
+    g_ui.setSensorSetup(s);
+    show(Screen::kSensors, r.view());
+    capture("10_settings_sensors", "Settings > Sensors: installed switches and fitted nodes");
+  }
+
+  {  // Low oil pressure: critical takeover, then acknowledged.
+    Rig r;
+    cruise(r.b.car);
+    r.run(4000);
+    r.b.car.oil_psi = 4.0f;
+    r.run(1500);
+    show(Screen::kHome, r.view());
+    capture("11_alert_critical", "Critical alert: flashing red ring and takeover");
+    r.b.alerts.acknowledge();
+    r.run(200);
+    show(Screen::kHome, r.view());
+    capture("12_alert_acknowledged", "After a tap: ring stays steady until the oil pressure is back");
+  }
+
+  {  // GPS node lost: amber banner, security amber.
+    Rig r;
+    cruise(r.b.car);
+    r.run(2000);
+    r.b.car.gps_node_on = false;
+    r.run(3500);
+    show(Screen::kHome, r.view());
+    capture("13_node_lost", "Warning banner: GPS node lost (security shield amber)");
+  }
+
+  g_ui.showBootFailure("PSRAM TEST FAILED");
+  capture("14_boot_failure", "Boot check failed: dash stays out of normal operation");
+}
+
+// All shots on one sheet, at half size, 5 per row.
+void contactSheet() {
+  constexpr int kTile = kSize / 2;
+  constexpr int kCols = 5;
+  const int rows = static_cast<int>((g_shots.size() + kCols - 1) / kCols);
+  const unsigned w = kCols * kTile;
+  const unsigned h = static_cast<unsigned>(rows * kTile);
+  std::vector<uint8_t> sheet(static_cast<size_t>(w) * h * 4, 0);
+  for (size_t i = 0; i < g_shots.size(); ++i) {
+    const int ox = static_cast<int>(i % kCols) * kTile;
+    const int oy = static_cast<int>(i / kCols) * kTile;
+    const std::vector<uint8_t>& src = g_shots[i].rgba;
+    for (int y = 0; y < kTile; ++y) {
+      for (int x = 0; x < kTile; ++x) {
+        int acc[4] = {0, 0, 0, 0};
+        for (int dy = 0; dy < 2; ++dy) {
+          for (int dx = 0; dx < 2; ++dx) {
+            const uint8_t* p = &src[((static_cast<size_t>(y) * 2 + dy) * kSize + x * 2 + dx) * 4];
+            for (int k = 0; k < 4; ++k) acc[k] += p[k];
+          }
+        }
+        uint8_t* o = &sheet[((static_cast<size_t>(oy) + y) * w + ox + x) * 4];
+        for (int k = 0; k < 4; ++k) o[k] = static_cast<uint8_t>(acc[k] / 4);
+      }
+    }
+  }
+  savePng(g_out_dir + "/contact_sheet.png", sheet, w, h);
+  std::printf("  contact_sheet.png      all of the above\n");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc > 1) g_out_dir = argv[1];
+
+  lv_init();
+  lv_tick_set_cb(tick);
+  g_disp = lv_display_create(kSize, kSize);
+  lv_display_set_color_format(g_disp, LV_COLOR_FORMAT_RGB565);
+  lv_display_set_buffers(g_disp, g_draw_buf, nullptr, sizeof(g_draw_buf),
+                         LV_DISPLAY_RENDER_MODE_FULL);
+  lv_display_set_flush_cb(g_disp, flush);
+
+  g_ui.create(g_disp);
+  std::printf("Rendering Node B dash screens to %s/\n", g_out_dir.c_str());
+  renderAll();
+  contactSheet();
+  return 0;
+}

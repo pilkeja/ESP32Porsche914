@@ -2,7 +2,7 @@
  * lv_conf.h - LVGL 9.6.0 settings for the Node B dash.
  *
  * Found by LVGL through -DLV_CONF_INCLUDE_SIMPLE and -I lib/p914_dash_ui/conf
- * (see env:dash_render in platformio.ini). Anything not set here keeps the
+ * (see env:node_b_render in platformio.ini). Anything not set here keeps the
  * LVGL default. P914_DASH_RENDER is set only by the PC screen renderer, which
  * uses the C library heap and the PNG encoder; the board build (env:node_b)
  * uses a fixed memory pool allocated once at boot, in PSRAM (lv_pool.h,

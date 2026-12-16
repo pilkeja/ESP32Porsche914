@@ -7,20 +7,20 @@
 - The BN-220 was on Node C, but Node C is now the security board (LILYGO T-SIM7080G) in its own hidden module ([node_c.md](node_c.md#the-2026-12-16-rework)). The SIM7080G's own GNSS can't run at the same time as its cellular link, so it can't feed telemetry.
 - Node A uses every free GPIO, and Node B (dash) exposes only its console pins.
 - The knock node (Node E) has free pins but sits near the engine, and the GPS would then depend on an optional board.
-- A second DevKitC-1 N16R8 (about $15) can be mounted where the GPS sees the sky, runs the same `bringup` firmware and boot check as Node A and Node E, and reuses the GPS code that is already built and tested (`lib/p914_gps`, `gps_receiver`).
+- A second DevKitC-1 N16R8 (about $15) can be mounted where the GPS sees the sky, runs the same `node_a_bringup` firmware and boot check as Node A and Node E, and reuses the GPS code that is already built and tested (`lib/p914_gps`, `gps_receiver`).
 
 ## Hardware
 
 | Part | Choice | Notes |
 |---|---|---|
-| Board | ESP32-S3 DevKitC-1 N16R8 | Same as Node A and Node E; `bringup` firmware first |
+| Board | ESP32-S3 DevKitC-1 N16R8 | Same as Node A and Node E; `node_a_bringup` firmware first |
 | GPS | Beitian BN-220 | u-blox M8 class, 3.3-5 V supply, 3.3 V UART. Mount face-up with a clear view of the sky (for example under the front or rear lid's fibreglass, or the parcel shelf), away from the ignition coil and HT leads. Keep its cable to the board short |
 | CAN | SN65HVD230 on GPIO 4 / 5 | Like Node A, so the same GPIO 4-5 bring-up jumper works |
 | Power | Automotive buck converter with load-dump and reverse-polarity protection | Fed from the same switched telemetry supply as Node A, so time and position are there whenever logging is |
 
 ## Pins
 
-`pins::gps_node` in `src/pins.h`, all from Node A's bring-up list (`kBringUpGpioPins`), so the same bring-up firmware tests a Node F board (the same rule as `pins::knock_node`):
+`pins::gps_node` in `src/node_a/pins.h`, all from Node A's bring-up list (`kBringUpGpioPins`), so the same bring-up firmware tests a Node F board (the same rule as `pins::knock_node`):
 
 | GPIO | Use |
 |---|---|
@@ -61,7 +61,7 @@ What uses it, unchanged apart from the sender: the dash MPH and "No GPS fix" (0x
 ## Build order
 
 1. **GPS moves to Node F (one change, protocol 8):** `src/node_f/`, envs and CI, `pins::gps_node`, 0x050 / 0x300 / 0x301 from Node F, Node C stops its GPS and sends 0x310, the dash reads 0x310 for the shield and Node F's heartbeat for "GPS NODE LOST", `can_map.md`, `p914.dbc` and `lib/p914_can` together, Wokwi diagram, wiki.
-2. **Hardware:** `bringup` on the Node F board (bare board, USB, GPIO 4-5 jumper) before anything else, then the BN-220 on the bench, then in the car.
+2. **Hardware:** `node_a_bringup` on the Node F board (bare board, USB, GPIO 4-5 jumper) before anything else, then the BN-220 on the bench, then in the car.
 
 ## Testing
 

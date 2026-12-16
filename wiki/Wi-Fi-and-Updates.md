@@ -34,14 +34,14 @@ On the page you'll see every log on the card (newest first, the one being record
 
 ## Updating Node A, step by step
 
-**Once, on your PC: make your signing key.** In the PlatformIO sidebar open **esp32-s3-devkitc-1 > Custom > OTA: make signing key**. It creates two files in a `.p914` folder in your home folder (on Windows `C:\Users\<you>\.p914\`), outside the project so they can never end up on GitHub:
+**Once, on your PC: make your signing key.** In the PlatformIO sidebar open **node_a > Custom > OTA: make signing key**. It creates two files in a `.p914` folder in your home folder (on Windows `C:\Users\<you>\.p914\`), outside the project so they can never end up on GitHub:
 
 - `ota_signing_key.pem` is the **private** key. Keep it secret and put a copy on a USB stick. Whoever has it can make firmware your nodes will accept. If you lose it, each board needs one USB flash with firmware that knows a new key.
 - `p914_ota_public_key.h` is the **public** half. Every build picks it up automatically, so the firmware knows which signature to trust. A build without it (for example on GitHub's build server) simply refuses all updates.
 
 **Every update:**
 
-1. Build with the check-mark button. Next to the normal `firmware.bin`, the build now also makes `firmware_signed.bin` in `.pio/build/esp32-s3-devkitc-1/`. That's the file to upload.
+1. Build with the check-mark button. Next to the normal `firmware.bin`, the build now also makes `firmware_signed.bin` in `.pio/build/node_a/`. That's the file to upload.
 2. Start a garage session and log in to the page as usual.
 3. Under **Firmware**, pick `firmware_signed.bin` and press **Upload**. A progress bar shows how far it is. Node A writes it into its spare firmware slot while the current firmware keeps running.
 4. Before the new firmware is made bootable, Node A checks that the file is for Node A, is newer than what's running, and carries your signature. Anything else is refused and nothing changes.

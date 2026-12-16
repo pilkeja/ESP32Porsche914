@@ -1,0 +1,7 @@
+# Wokwi config for the board bring-up firmware (PlatformIO env node_a_bringup_wokwi).
+# In VS Code: F1 > "Wokwi: Select Config File" > wokwi/node_a_bringup/wokwi.toml.
+# Paths are relative to this file.
+[wokwi]
+version = 1
+firmware = "../../.pio/build/node_a_bringup_wokwi/firmware.merged.bin"
+elf = "../../.pio/build/node_a_bringup_wokwi/firmware.elf"

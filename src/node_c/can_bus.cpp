@@ -1,4 +1,4 @@
-// Node C copy of src/can_bus.cpp (same code, built against Node C's config.h and pins.h).
+// Node C copy of src/node_a/can_bus.cpp (same code, built against Node C's config.h and pins.h).
 // Keep the two in step until the driver moves into a shared library.
 #include "can_bus.h"
 

@@ -6,9 +6,9 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 
 | Check | What it does | Why it matters |
 |---|---|---|
-| **Build esp32-s3-devkitc-1** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
-| **Build bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
-| **Build bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
+| **Build node_a** | Builds the normal Node A firmware | Proves the code that goes on the board compiles |
+| **Build node_a_bringup** | Builds the board self-test firmware | The self-test must always be ready to flash on a new board |
+| **Build node_a_bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
 | **Build node_b_bringup** | Builds the dash board's self-test | The dash board can't be simulated, so this proves its self-test is ready to flash |
 | **Build node_b** | Builds the dash firmware (the screens on the real board) | Proves the dash firmware is ready to flash |
 | **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |

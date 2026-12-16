@@ -19,7 +19,7 @@
 
 #include <selftest.h>
 
-#include "../../i2c_bus.h"
+#include "../../node_a/i2c_bus.h"
 #include "../board_checks.h"
 #include "../boot_info.h"
 #include "../config.h"

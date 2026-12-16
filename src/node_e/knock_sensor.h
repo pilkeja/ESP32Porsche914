@@ -16,7 +16,7 @@
 #include <p914_can.h>
 #include <rpm_math.h>
 
-#include "../spi_bus.h"
+#include "../node_a/spi_bus.h"
 
 class KnockSensor {
  public:

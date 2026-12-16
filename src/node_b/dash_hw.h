@@ -15,7 +15,7 @@
 
 #include <selftest.h>
 
-#include "../i2c_bus.h"
+#include "../node_a/i2c_bus.h"
 
 namespace dash_hw {
 
