@@ -112,6 +112,15 @@ void test_dir_scan() {
   TEST_ASSERT_EQUAL_UINT32(12, s.highest);
   TEST_ASSERT_EQUAL_UINT32(13, canlog::nextLogNumber(s.highest));
   TEST_ASSERT_EQUAL_UINT32(1, canlog::nextLogNumber(canlog::kMaxLogNumber));
+  // The logger's directory scan passes full paths.
+  canlog::DirScan p;
+  p.add("/P914/LOG00007.LOG");
+  p.add("/P914/LOG00007.TXT");
+  p.add("/P914/CHECK.TMP");
+  p.add("/P914/LOG00009.LOG");
+  TEST_ASSERT_EQUAL_UINT32(2, p.count);
+  TEST_ASSERT_EQUAL_UINT32(7, p.lowest);
+  TEST_ASSERT_EQUAL_UINT32(9, p.highest);
 }
 
 // ---------------------------------------------------------------------------

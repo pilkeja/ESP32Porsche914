@@ -542,6 +542,9 @@ constexpr uint64_t kLogMaxFileBytes = 64ull * 1024u * 1024u;
 constexpr uint64_t kLogMinFreeBytes = 4ull * 1024u * 1024u;
 // Re-check the free space after this many bytes written.
 constexpr uint32_t kLogSpaceCheckBytes = 1024u * 1024u;
+// Deleting old logs stops after about this long and goes on in the next logger
+// cycle, so a long cleanup never holds up the queue or the 5 s task watchdog.
+constexpr uint32_t kLogCleanupStepMs = 500;
 // No card, or a card error: retry the mount after 1 s, doubling to 30 s.
 constexpr uint32_t kLogRetryMinMs = 1000;
 constexpr uint32_t kLogRetryMaxMs = 30000;
@@ -557,6 +560,7 @@ static_assert(kLogWriteChunkBytes * 2 <= kLogBufferBytes, "Logger buffer must ho
 static_assert(kLogCardWriteBytes > 0 && kLogCardWriteBytes <= 512, "One card sector per write at most");
 static_assert(kLogFlushIntervalMs >= kLogTaskPeriodMs && kLogMaxWaitMs >= kLogTaskPeriodMs,
               "Logger flush faster than its task runs");
+static_assert(kLogCleanupStepMs <= 1000, "Cleanup step too long for the logger queue");
 
 // ---------------------------------------------------------------------------
 // Garage Wi-Fi: log download (src/node_a/garage_wifi.*, rules in lib/p914_garage).
