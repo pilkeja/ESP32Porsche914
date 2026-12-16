@@ -33,7 +33,6 @@ struct Record {
 constexpr const char* kMountPoint = "/sd";
 constexpr uint8_t kMaxOpenFiles = 3;  // the log, its info file while it is written, a garage download
 constexpr size_t kPathMax = 32;       // "/P914/LOG00042.LOG"
-constexpr uint32_t kMaxDeletesPerCheck = 8;
 
 // --- Set up once in begin() ------------------------------------------------
 SpiBus g_bus(HSPI, "sd");  // HSPI = SPI3 on the ESP32-S3
@@ -98,12 +97,17 @@ uint64_t freeBytes() {
   return free_bytes;
 }
 
+// Reads the names only: opening every file (openNextFile()) takes seconds in a
+// folder with many logs. Feeds the caller's watchdog per entry.
 bool scanDir() {
   g_scan = canlog::DirScan{};
   File dir = SD.open(canlog::kLogDir);
   if (!dir || !dir.isDirectory()) return false;
-  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-    if (!f.isDirectory()) g_scan.add(f.name());
+  bool is_dir = false;
+  for (String name = dir.getNextFileName(&is_dir); name.length() > 0;
+       name = dir.getNextFileName(&is_dir)) {
+    esp_task_wdt_reset();
+    if (!is_dir) g_scan.add(name.c_str());
   }
   return true;
 }
@@ -136,28 +140,51 @@ void fail(Detail d, int64_t now_us) {
   setState(s, d);
 }
 
+enum class Space : uint8_t {
+  kReady,  // the reserve is free
+  kMore,   // old logs remain to be deleted: call again next cycle
+  kFull,   // below the reserve and nothing more can be deleted
+};
+
 // Free space down to the reserve by deleting the oldest logs (never the one
-// being written). False if the card is still below the reserve.
-bool ensureSpace() {
-  for (uint32_t i = 0; i <= kMaxDeletesPerCheck; ++i) {
+// being written). Works for about cfg::kLogCleanupStepMs per call, so a long
+// cleanup is spread over several task cycles and the queue is drained in
+// between. Every call that returns kMore has deleted at least one log.
+Space ensureSpace() {
+  const int64_t start_us = esp_timer_get_time();
+  uint32_t deleted = 0;
+  Space result = Space::kFull;
+  for (;;) {
+    esp_task_wdt_reset();
     const uint32_t current = g_file ? g_file_number.load() : 0;
     uint32_t deletable = g_scan.count;
     if (current != 0 && deletable > 0) --deletable;
     if (g_scan.lowest == current) deletable = 0;
-    switch (canlog::spaceAction(freeBytes(), g_reserve_bytes, deletable)) {
-      case canlog::SpaceAction::kOk: return true;
-      case canlog::SpaceAction::kFull: return false;
-      case canlog::SpaceAction::kDeleteOldest: break;
+    const canlog::SpaceAction action = canlog::spaceAction(freeBytes(), g_reserve_bytes, deletable);
+    if (action == canlog::SpaceAction::kOk) {
+      result = Space::kReady;
+      break;
+    }
+    if (action == canlog::SpaceAction::kFull) break;
+    if (deleted > 0 &&
+        esp_timer_get_time() - start_us >= static_cast<int64_t>(cfg::kLogCleanupStepMs) * 1000) {
+      result = Space::kMore;
+      break;
     }
     char path[kPathMax];
-    char info_path[kPathMax];
-    if (!logPath(g_scan.lowest, false, path, sizeof(path)) || !SD.remove(path)) return false;
-    if (logPath(g_scan.lowest, true, info_path, sizeof(info_path))) SD.remove(info_path);
+    if (!logPath(g_scan.lowest, false, path, sizeof(path)) || !SD.remove(path)) break;
+    esp_task_wdt_reset();
+    if (logPath(g_scan.lowest, true, path, sizeof(path))) SD.remove(path);
+    ++deleted;
     ++g_files_deleted;
-    Serial.printf("[LOG] card nearly full: deleted the oldest log %s\r\n", path);
-    if (!scanDir()) return false;
+    if (!scanDir()) break;
   }
-  return false;
+  if (deleted > 0) {
+    Serial.printf("[LOG] card nearly full: deleted the %lu oldest log(s), %lu KiB free%s\r\n",
+                  static_cast<unsigned long>(deleted), static_cast<unsigned long>(g_free_kib.load()),
+                  result == Space::kMore ? ", more to delete" : "");
+  }
+  return result;
 }
 
 // Card layout as FatFs sees it (the SD library mounts the first FatFs
@@ -335,11 +362,13 @@ void drainQueue() {
 void writeBuffer(int64_t now_us) {
   if (canlog::rotateDue(g_file_bytes, g_len, g_max_file_bytes)) {
     g_file.flush();
-    if (!ensureSpace()) {
+    const Space space = ensureSpace();
+    if (space == Space::kFull) {
       fail(Detail::kCardFull, now_us);
       return;
     }
-    if (!openNewFile(now_us)) {
+    // Still cleaning up: stay in the current file, rotate at a later write.
+    if (space == Space::kReady && !openNewFile(now_us)) {
       fail(Detail::kFileError, now_us);
       return;
     }
@@ -372,8 +401,12 @@ void writeBuffer(int64_t now_us) {
   g_len = 0;
   g_last_write_us = now_us;
   if (g_since_space_check >= cfg::kLogSpaceCheckBytes) {
-    g_since_space_check = 0;
-    if (!ensureSpace()) fail(Detail::kCardFull, now_us);
+    const Space space = ensureSpace();
+    if (space == Space::kFull) {
+      fail(Detail::kCardFull, now_us);
+    } else if (space == Space::kReady) {
+      g_since_space_check = 0;  // kMore: go on with the cleanup at the next write
+    }
   }
 }
 
@@ -393,9 +426,12 @@ void logCycle(int64_t now_us) {
   }
 }
 
-// Open a new log file on a mounted card and start taking frames.
+// Open a new log file on a mounted card and start taking frames. While old
+// logs are still being deleted it returns early; task() calls it again.
 void startRecording(int64_t now_us) {
-  if (!ensureSpace()) {
+  const Space space = ensureSpace();
+  if (space == Space::kMore) return;
+  if (space == Space::kFull) {
     fail(Detail::kCardFull, now_us);
     return;
   }
@@ -485,7 +521,7 @@ void task(void*) {
     } else if (!g_mounted) {
       mount(now_us, lock);
     } else if (g_want_recording) {
-      startRecording(now_us);  // key on again after a key-off stop
+      startRecording(now_us);  // key on again, or still freeing space
     }
   }
 }
