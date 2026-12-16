@@ -137,7 +137,7 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 
 > Step 3 was built with the earlier stationary rule (GPS speed on Node C). The rework replaces the **Stationary** and **Immobilized** bullets below with the key-off timer (rule 3); everything else stays.
 
-The rule above lives in `lib/p914_immob` (native tests in `test/test_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
+The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
 - **Inputs:** ignition sense GPIO 33 and relay feedback GPIO 34 are opto outputs, low = voltage present. The button on GPIO 18 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
 - **Boot:** the key state counts only after a steady 20 ms reading, and a key that is on then is never a fresh key-on. So a Node C reset while the engine runs never blocks it. The other side of this: a reset during cranking (for example a brownout) releases the block for that key cycle. Fixing that needs a local "engine turning" input (choice C3), not a guess.

@@ -311,8 +311,8 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 
 ### Screen previews
 
-Wokwi cannot simulate this board, so `env:dash_render` (native) draws every screen to a PNG: `src/dash_render/main.cpp` builds the real `lib/p914_dash_ui` screens on an in-memory 480x480 RGB565 LVGL display, feeds made-up car data through the real CAN decode, alert and view code (the native test bench, `test/dash_bench.h`), and writes one PNG per screen and state, with the round edge, plus `contact_sheet.png`.
+Wokwi cannot simulate this board, so `env:node_b_render` (native) draws every screen to a PNG: `src/node_b/render/main.cpp` builds the real `lib/p914_dash_ui` screens on an in-memory 480x480 RGB565 LVGL display, feeds made-up car data through the real CAN decode, alert and view code (the native test bench, `test/node_b_dash_bench.h`), and writes one PNG per screen and state, with the round edge, plus `contact_sheet.png`.
 
 - CI job **Dash screens** runs it on every PR and uploads the PNGs as the `dash-screens` artifact. It also notes when they differ from the copies in `docs/screens/`.
-- `docs/screens/` holds the current pictures, so the PR and the wiki can show them. Refresh them when the look changes: `pio run -e dash_render`, then `.pio/build/dash_render/program docs/screens` (needs a C compiler), or copy them from the CI artifact.
+- `docs/screens/` holds the current pictures, so the PR and the wiki can show them. Refresh them when the look changes: `pio run -e node_b_render`, then `.pio/build/node_b_render/program docs/screens` (needs a C compiler), or copy them from the CI artifact.
 - The pictures are close to the real panel (same LVGL, fonts, colour depth and size) but not identical: brightness, colour and viewing angle are tuned on the board.

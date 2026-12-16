@@ -1,4 +1,4 @@
-// Node B copy of src/board_checks.cpp: the chip, memory, NVS, CAN and reset
+// Node B copy of src/node_a/board_checks.cpp: the chip, memory, NVS, CAN and reset
 // checks are the same code; GPIO and ADC are Node B's own (pins.h), and the
 // supply checks are left out (Node B has no supply monitor; a brownout shows
 // in the reset history). Keep the shared parts in step with Node A.

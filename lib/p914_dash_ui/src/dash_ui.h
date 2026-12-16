@@ -7,7 +7,7 @@
 // RPM/MPH, reset peaks, save the screen in NVS).
 //
 // No Arduino or ESP-IDF headers: the same code runs on the board and in the
-// PC screen renderer (env:dash_render), which draws every screen to a PNG in
+// PC screen renderer (env:node_b_render), which draws every screen to a PNG in
 // CI so the look can be reviewed without hardware. Everything is created
 // once in create(); update() changes only what changed, with no heap use
 // outside LVGL's own pool. Call from the UI task only.

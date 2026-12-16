@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 
-#include "../config.h"
+#include "../node_a/config.h"
 
 namespace knock_settings {
 namespace {

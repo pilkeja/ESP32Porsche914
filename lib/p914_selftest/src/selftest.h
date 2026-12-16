@@ -3,7 +3,7 @@
 // policy and range judgements.
 //
 // No Arduino or ESP-IDF headers, so it builds and is unit tested on the
-// native platform. The hardware side (src/board_checks.*) runs the checks
+// native platform. The hardware side (src/node_a/board_checks.*) runs the checks
 // and feeds the measurements in here; every pass/fail decision is made here.
 #pragma once
 

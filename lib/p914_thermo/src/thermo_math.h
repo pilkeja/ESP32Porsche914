@@ -83,7 +83,7 @@ constexpr float kColdJunctionMaxC = 125.0f;
 // (at 5 Hz, 5 s) is treated as no response.
 constexpr uint16_t kZeroReadsForNoResponse = 25;
 
-// Per-channel settings (src/config.h).
+// Per-channel settings (src/node_a/config.h).
 struct ChannelConfig {
   float valid_min;       // calibrated value outside [min, max] = out of range
   float valid_max;

@@ -33,7 +33,7 @@ Click the **✓** (checkmark) in the blue bar at the bottom of VS Code. The firs
 
 ## 4. Run the simulator
 
-1. Open `diagram.json` once so Wokwi knows which project you're in.
+1. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_a/wokwi.toml`. (Every node has its own folder under `wokwi/`, so you tell Wokwi which one to run. Once is enough per node.)
 2. Press **F1** and choose **Wokwi: Start Simulator**.
 3. The serial monitor opens at the bottom.
 
@@ -117,7 +117,7 @@ Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real pow
 
 Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
 
-1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:node_c_wokwi** (the simulator build of Node C; `env:node_c` is the one for the real board). Click **✓** to build. It should end with **SUCCESS**.
+1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:node_a`) and pick **env:node_c_wokwi** (the simulator build of Node C; `env:node_c` is the one for the real board). Click **✓** to build. It should end with **SUCCESS**.
 2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
 3. **F1** > **Wokwi: Start Simulator**.
 
@@ -166,13 +166,13 @@ If it says `key=ON` at the start, slide the switch to the other side. Click in t
 
 **The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
 
-When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+When you're done, switch the environment back to **env:node_a** and select `wokwi/node_a/wokwi.toml` to go back to Node A.
 ## 12. Try the knock node (Node E)
 
 Node E is a separate firmware with its own simulator setup.
 
-1. **Build it:** in the blue bar at the bottom, click the environment name (it says `Default` or `env:esp32-s3-devkitc-1`) and pick **env:knock_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
-2. **Pick its simulator setup:** press **F1** > **Wokwi: Select Config File** > `wokwi/knock/wokwi.toml`.
+1. **Build it:** in the blue bar at the bottom, click the environment name (it says `Default` or `env:node_a`) and pick **env:node_e_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
+2. **Pick its simulator setup:** press **F1** > **Wokwi: Select Config File** > `wokwi/node_e/wokwi.toml`.
 3. **F1** > **Wokwi: Start Simulator**.
 
 You should see:
@@ -206,11 +206,11 @@ The clock generator makes 100 sparks a second (3000 RPM). The small chip to the 
 
 **What Wokwi can't show:** real engine vibration, the chip's filter and gain, the 8 MHz chip clock (switched off in the simulator build) and how well a sensor hears through the case. Those get tuned on the real engine, after the board self-test.
 
-When you're done, switch the environment back to **env:esp32-s3-devkitc-1** and select `wokwi.toml` (the top-level one) to go back to Node A.
+When you're done, switch the environment back to **env:node_a** and select `wokwi/node_a/wokwi.toml` to go back to Node A.
 
 ## 13. Try switching sensors from the dash (CAN command)
 
-The dash's Sensors screen switches sensors on and off by sending Node A a "set installed" command over CAN. There's no dash board in Wokwi, so on the bench Node A can send that same command to itself: the CAN loopback brings it back and Node A answers it exactly as it would answer the dash. This uses the normal Node A setup (env **esp32-s3-devkitc-1** and the top-level `wokwi.toml`).
+The dash's Sensors screen switches sensors on and off by sending Node A a "set installed" command over CAN. There's no dash board in Wokwi, so on the bench Node A can send that same command to itself: the CAN loopback brings it back and Node A answers it exactly as it would answer the dash. This uses the normal Node A setup (env **node_a** and `wokwi/node_a/wokwi.toml`).
 
 1. **Refused while the engine turns.** The clock generator makes the "engine" run at 3000 RPM, so type `dash install oil on`. Within a second you should see:
 
@@ -232,7 +232,7 @@ What the codes mean: `0x0001` RPM, `0x0008` oil pressure, `0x1FFF` everything. T
 
 ## 14. Try garage Wi-Fi (download the logs in your browser)
 
-Wokwi can't make a Wi-Fi hotspot, so in the simulator Node A joins Wokwi's own pretend network instead, and Wokwi passes its web page through to your PC at `http://localhost:8180/`. This uses the normal Node A setup (env **esp32-s3-devkitc-1** and the top-level `wokwi.toml`). Make sure the simulator has run at least once before, so there are a few logs on the pretend SD card.
+Wokwi can't make a Wi-Fi hotspot, so in the simulator Node A joins Wokwi's own pretend network instead, and Wokwi passes its web page through to your PC at `http://localhost:8180/`. This uses the normal Node A setup (env **node_a** and `wokwi/node_a/wokwi.toml`). Make sure the simulator has run at least once before, so there are a few logs on the pretend SD card.
 
 There's a small **slide switch** above the clock generator: left = engine running (3000 RPM, as before), right = engine stopped. Next to it is the **key switch**: left = key on (the default), right = key off. A session needs both the engine stopped and the key off.
 
@@ -252,9 +252,9 @@ Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: swit
 
 ## 15. Try a signed firmware update over Wi-Fi
 
-This uses the same setup as section 14 (env **esp32-s3-devkitc-1**, the top-level `wokwi.toml`, web password already set).
+This uses the same setup as section 14 (env **node_a**, `wokwi/node_a/wokwi.toml`, web password already set).
 
-**Once: make your signing key.** In the PlatformIO sidebar (the ant icon) open **esp32-s3-devkitc-1 > Custom > OTA: make signing key**. The terminal ends with `OTA: new signing key made.` and the two file locations (a `.p914` folder in your home folder, outside the project). Then build with the ✓ button. The build output should include `OTA: firmware will accept updates signed with ...` and `OTA: signed update file: ...firmware_signed.bin`.
+**Once: make your signing key.** In the PlatformIO sidebar (the ant icon) open **node_a > Custom > OTA: make signing key**. The terminal ends with `OTA: new signing key made.` and the two file locations (a `.p914` folder in your home folder, outside the project). Then build with the ✓ button. The build output should include `OTA: firmware will accept updates signed with ...` and `OTA: signed update file: ...firmware_signed.bin`.
 
 Don't rebuild while the simulator runs in the steps below: Wokwi restarts with the new build and you lose the test.
 

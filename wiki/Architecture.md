@@ -37,6 +37,10 @@ This split means a message can go out before all of its sensors exist, and addin
 
 A watchdog keeps an eye on every job and restarts the board if one hangs. Each boot is counted and the reason for the last reset is reported in the heartbeat message.
 
+## Where things live
+
+Everything is named by node, so you can find a node's files, simulator setup and tests by its letter. Node A's firmware is in `src/node_a/`, and Nodes B, C and E have `src/node_b/`, `src/node_c/` and `src/node_e/`. The simulator setups are in `wokwi/node_a/`, `wokwi/node_e/` and so on. The build names you pick in VS Code are `node_a`, `node_b`, `node_c` and `node_e`, plus `_bringup` for each board's first self-test. Unit tests are `test_node_a_...`, `test_node_b_...` and so on, with `test_shared_...` for code every node uses. The code that several nodes share (the CAN messages, the self-test rules) stays in the `lib/` folder. Node E reuses a few of Node A's files, since it is the same board.
+
 ## Key decisions
 
 These were agreed on 14 Dec 2026:

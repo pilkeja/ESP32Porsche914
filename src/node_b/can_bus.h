@@ -1,4 +1,4 @@
-// Node B copy of src/can_bus.h (same code, built against Node B's config.h and pins.h).
+// Node B copy of src/node_a/can_bus.h (same code, built against Node B's config.h and pins.h).
 // Keep it in step with Node A until the driver moves into a shared library.
 // can_bus.h - TWAI (CAN 2.0B) wrapper on the ESP-IDF esp_twai node driver:
 // 500 kbit/s, optional self-test loopback, TX/RX counters and bus-off

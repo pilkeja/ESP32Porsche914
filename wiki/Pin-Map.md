@@ -1,6 +1,6 @@
 # Pin map (Node A)
 
-Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, every pin number lives in one file, `src/pins.h`, and the build refuses any pin that's on the off-limits list below.
+Node A is an ESP32-S3 DevKitC-1 with 16 MB flash and 8 MB PSRAM. In the code, every pin number lives in one file, `src/node_a/pins.h`, and the build refuses any pin that's on the off-limits list below.
 
 ## Pins in use or planned
 

@@ -1,6 +1,6 @@
 // config.h - Node C compile-time configuration (GPS, cellular, immobilizer).
 //
-// Same shape as Node A's src/config.h, so the shared driver files
+// Same shape as Node A's src/node_a/config.h, so the shared driver files
 // (can_bus.*, boot_info.*) build against either one. CAN IDs and layouts live
 // in lib/p914_can. Design: docs/node_c.md.
 #pragma once

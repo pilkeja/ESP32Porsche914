@@ -1,4 +1,4 @@
-// Node C copy of src/boot_info.h (same code, built against Node C's config.h and pins.h).
+// Node C copy of src/node_a/boot_info.h (same code, built against Node C's config.h and pins.h).
 // Keep the two in step until the driver moves into a shared library.
 // boot_info.h - Reset reason, persistent boot counter, reset history and the
 // bring-up record, read once at boot.

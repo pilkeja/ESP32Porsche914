@@ -9,7 +9,7 @@
 
 #include <tpic8101.h>
 
-#include "../config.h"
+#include "../node_a/config.h"
 #include "knock_sensor.h"
 #include "knock_settings.h"
 

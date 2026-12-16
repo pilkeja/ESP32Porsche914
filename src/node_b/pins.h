@@ -18,7 +18,7 @@
 namespace pins {
 
 // ---------------------------------------------------------------------------
-// Reserved on every ESP32-S3 N16R8 (as in src/pins.h): flash 26-32, Octal
+// Reserved on every ESP32-S3 N16R8 (as in src/node_a/pins.h): flash 26-32, Octal
 // PSRAM 33-37, UART0 console 43/44. Strapping 0/3/45/46, USB 19/20 and the
 // RGB LED pins 38/48 are taken by the board or by the Node B exception.
 // ---------------------------------------------------------------------------

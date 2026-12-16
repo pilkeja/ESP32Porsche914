@@ -1,4 +1,4 @@
-// Node C copy of src/boot_info.cpp (same code, built against Node C's config.h and pins.h).
+// Node C copy of src/node_a/boot_info.cpp (same code, built against Node C's config.h and pins.h).
 // Keep the two in step until the driver moves into a shared library.
 #include "boot_info.h"
 

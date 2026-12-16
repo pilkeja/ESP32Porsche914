@@ -2,18 +2,18 @@
 
 Wokwi has no MAX31855, ADS1115, MCP23008 or TPIC8101 part, so the project brings small models of them:
 
-- `max31855.chip.*`: used by `diagram.json` (Node A) for the CHT1, CHT2 and EGT1 thermocouple converters.
-- `ads1115.chip.*`: used by `diagram.json` (Node A): the ADS1115 slow-sender board (oil temperature on AIN0,
+- `max31855.chip.*`: used by `wokwi/node_a/diagram.json` (Node A) for the CHT1, CHT2 and EGT1 thermocouple converters.
+- `ads1115.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the ADS1115 slow-sender board (oil temperature on AIN0,
   fuel level on AIN1, the 3.3 V pull-up rail on AIN2, a 1 k pull-up to each sender), at I2C address 0x48.
-- `tpic8101.chip.*`: the knock interface, used by `wokwi/knock/diagram.json` (Node E).
-- `mcp23008.chip.*`: used by `diagram.json` (Node A): the I2C GPIO expander on the latched supply board, at
+- `tpic8101.chip.*`: the knock interface, used by `wokwi/node_e/diagram.json` (Node E).
+- `mcp23008.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the I2C GPIO expander on the latched supply board, at
   0x20. Its GP0 (the supply hold output) lights the green "Supply held" LED.
 
 | File | What it is |
 |---|---|
 | `max31855.chip.c` | The model's source (Wokwi chip API, C) |
 | `max31855.chip.json` | Pins (GND, VCC, SCK, CS, SO) and the sliders shown when you click the chip |
-| `max31855.chip.wasm` | The compiled model that Wokwi loads (`wokwi.toml`, `[[chip]]`) |
+| `max31855.chip.wasm` | The compiled model that Wokwi loads (`wokwi/<node>/wokwi.toml`, `[[chip]]`) |
 | `ads1115.chip.c` / `.json` / `.wasm` | Same three files for the ADS1115 model (pins GND, VCC, SCL, SDA) |
 | `mcp23008.chip.c` / `.json` / `.wasm` | The MCP23008 supply hold expander: source, pins (GND, VCC, SCL, SDA, GP0) and the fault slider (0 none, 1 no answer), compiled model. Builds like `ads1115.chip.c` |
 | `tpic8101.chip.c` / `.json` / `.wasm` | The TPIC8101 knock interface model: source, pins (GND, VDD, SCLK, SI, SO, CS, INT) and sliders, compiled model |
