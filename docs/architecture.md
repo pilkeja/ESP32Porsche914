@@ -308,6 +308,18 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 - The filter frequency, gain, window and threshold are starting values: they get tuned in the car from logged 0x110/0x111 data.
 - In Wokwi the TPIC8101 is a custom chip model (`wokwi/chips/tpic8101.chip.*`) whose results come from sliders. It checks the SPI protocol, the window timing, detection, levels, faults and frames, but not the filter, gain, real engine noise or sensor mounting.
 
+## Future enhancements
+
+Not planned and not in any milestone. Recorded so they are not lost; each needs its own spec before work starts.
+
+### Battery voltage and charging current (INA226)
+
+James has an INA226 module (I2C, bus voltage up to 36 V, shunt for up to about 20 A). Idea:
+
+- Put it on Node A's I2C bus (GPIO 17/18, `I2cBus` wrapper) next to the ADS1115 and MCP23008. Default address 0x40 (A0/A1 straps give 0x40-0x4F; avoid 0x48, the ADS1115). No clash with the MCP23008 at 0x20.
+- Bus voltage would replace the battery divider on GPIO 9 (freeing an ADC1 pin) and the shunt would give alternator charging current for the dash's battery/charging display (today "charging" is inferred from voltage).
+- Open points before a spec: shunt placement (alternator output lead only, never in the starter path; the module's 20 A rating is below some alternators' peak output, so a higher-rated external shunt may be needed); whether a new signal goes into 0x104 or a new frame (CAN map, DBC and `kProtocolVersion` change together); boot-check and bring-up coverage (I2C probe); fuse on the sense lead; Wokwi needs a custom chip model.
+
 ## Implementation status
 
 | Part | Status |
