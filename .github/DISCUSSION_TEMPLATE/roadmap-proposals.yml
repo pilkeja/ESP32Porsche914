@@ -1,1 +1,94 @@
+title: "[Roadmap Proposal] "
+labels: ["roadmap-proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to propose a new roadmap item or a change to an existing one.
+        The team will refine it here. Once we agree, it is converted to an Issue
+        and the roadmap item is created or updated in GitHub.
 
+  - type: input
+    id: proposal-type
+    attributes:
+      label: Existing roadmap item (if updating)
+      description: Link or name of the existing roadmap item. Leave blank for a new item.
+      placeholder: "e.g., Link to existing issue"
+
+  - type: dropdown
+    id: change-type
+    attributes:
+      label: Type of proposal
+      options:
+        - New roadmap item
+        - Update to existing item
+        - Re-prioritization
+        - Remove or defer item
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: What problem are we solving, and who is affected?
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: What does success look like? Include measurable results where possible.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in scope, and what is explicitly out of scope?
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and affected teams
+      description: Other roadmap items, systems, or teams this depends on or affects.
+
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks and constraints
+      description: Known risks, compliance or security considerations, timing constraints.
+
+  - type: dropdown
+    id: target-timeframe
+    attributes:
+      label: Target timeframe
+      options:
+        - Now
+        - Next
+        - Later
+        - Not sure yet
+
+  - type: textarea
+    id: open-questions
+    attributes:
+      label: Open questions
+      description: What needs to be decided or clarified before we can agree?
+
+  - type: textarea
+    id: related-work
+    attributes:
+      label: Related work
+      description: Links to related Jira items, issues, PRs, or documents.
+
+  - type: checkboxes
+    id: readiness
+    attributes:
+      label: Before posting
+      options:
+        - label: I checked for existing roadmap items covering this
+        - label: I identified the people who should weigh in
