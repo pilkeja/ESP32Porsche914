@@ -27,6 +27,7 @@ The full plan is on the [[Roadmap]].
 | [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
 | [[Wi-Fi and Updates\|Wi-Fi-and-Updates]] | Downloading logs and updating firmware over Wi-Fi in the garage, and how it stays safe |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |
+| [[CAN Bench Test\|CAN-Bench-Test]] | Wiring two boards together with the isolated CAN modules and checking they talk |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |
 

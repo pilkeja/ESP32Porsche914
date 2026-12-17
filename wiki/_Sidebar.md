@@ -13,5 +13,6 @@
 - [[Wi-Fi and Updates|Wi-Fi-and-Updates]]
 - [[Testing in Wokwi|Testing-in-Wokwi]]
 - [[How Checks Work|How-Checks-Work]]
+- [[CAN Bench Test|CAN-Bench-Test]]
 - [[Roadmap]]
 - [[How We Work|How-We-Work]]

@@ -46,7 +46,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 - Analog 0-5 V senders: divider about 10k/11k so 0-5.5 V maps to about 0-2.9 V, inside the S3 ADC range at 12 dB attenuation (confirm in the S3 datasheet). This leaves room to detect a sender stuck at its rail. Add a Schottky clamp to 3.3 V and an RC anti-alias filter.
 - Ratiometric senders (MAP, TPS, pressures) are corrected using the measured 5 V sensor supply.
 - Thermocouples: ungrounded Type-K probes on MAX31855K converters (3.3 V, one per probe), ferrites on the leads, a 10 nF capacitor across T+/T- at the chip as the data sheet suggests, Type-K extension wire all the way to the chip (any copper joint adds error), and a 10k pull-up on the shared MISO line (the firmware also turns on the pin's internal pull-up). Grounded or exposed-junction probes defeat the short-to-GND and short-to-VCC detection.
-- CAN: SN65HVD230 or isolated CA-IS3050G; split termination (60 ohm + 4.7 nF + 60 ohm) at the two bus ends.
+- CAN: SN65HVD230 or isolated CA-IS3050G; split termination (60 ohm + 4.7 nF + 60 ohm) at the two bus ends. The black ISO1050 isolated modules (5 V supply, header 5V/T/R/GND, CAN_GND to be joined between nodes) are a bench option: they are not a drop-in for the 3.3 V VP230 boards, see [can_bench_test.md](can_bench_test.md).
 
 ## Node A firmware
 
