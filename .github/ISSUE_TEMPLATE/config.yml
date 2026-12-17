@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/pilkeja/ESP32Porsche914/security/advisories/new
+    about: Report privately. Please don't open a public issue for security problems.

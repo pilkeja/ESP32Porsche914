@@ -12,6 +12,8 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 The full plan is on the [[Roadmap]].
 
+New here, or thinking of helping? The repository's [README](https://github.com/pilkeja/ESP32Porsche914#readme) has the big picture with pictures, and [CONTRIBUTING](https://github.com/pilkeja/ESP32Porsche914/blob/main/CONTRIBUTING.md) says how to join in. The code is open source (MIT) and these pages are shared under CC BY 4.0.
+
 ## Find your way around
 
 | Page | What it covers |
