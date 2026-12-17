@@ -25,7 +25,7 @@ If the PR gets updated later, pull the new changes with:
 git pull origin pull/6/head
 ```
 
-To go back to the main code: `git checkout main`, then `git pull`.
+To go back to the main code: `git checkout main`, then `git pull`. More Git commands are on [[GitHub Reference|GitHub-Reference]].
 
 ## 3. Build
 

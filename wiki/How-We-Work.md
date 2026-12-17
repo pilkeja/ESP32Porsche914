@@ -10,6 +10,8 @@ Each pull request (PR) adds one sensor or one feature. Every PR:
 4. Includes step-by-step test instructions for Wokwi and what output to expect.
 5. Passes the **automatic checks** (green tick on the PR) before it is merged. See [[How Checks Work|How-Checks-Work]].
 
+The commands for all of this are on [[GitHub Reference|GitHub-Reference]].
+
 ## Labels
 
 | Label | Meaning |

@@ -30,6 +30,7 @@ The full plan is on the [[Roadmap]].
 | [[Building and Flashing\|Building-and-Flashing]] | Step by step: build the firmware and put it on a real board from VS Code, with a page for each node |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |
+| [[GitHub Reference\|GitHub-Reference]] | The everyday Git commands: pull, commit, push, and testing a PR before merging |
 
 ## Safety first
 
