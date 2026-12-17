@@ -14,8 +14,8 @@ jobs:
   claude:
     if: |
       (
-        github.actor == 'YOUR-GITHUB-USERNAME' ||
-        github.actor == 'COLLABORATOR-USERNAME'
+        github.actor == 'pilkeja' ||
+        github.actor == 'pilkeja'
       ) && (
         (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
         (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
