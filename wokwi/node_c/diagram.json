@@ -4,20 +4,15 @@
   "editor": "wokwi",
   "parts": [
     {
-      "type": "board-esp32-devkit-c-v4",
+      "type": "board-esp32-s3-devkitc-1",
       "id": "esp",
       "top": 0,
       "left": 0,
       "attrs": {
-        "psramSize": "4"
+        "flashSize": "16",
+        "psramType": "octal",
+        "psramSize": "8"
       }
-    },
-    {
-      "type": "chip-bn220",
-      "id": "gps",
-      "top": -20,
-      "left": 200,
-      "attrs": {}
     },
     {
       "type": "wokwi-slide-switch",
@@ -76,6 +71,15 @@
         "color": "black",
         "label": "Hidden release"
       }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "car12v",
+      "top": -120,
+      "left": -170,
+      "attrs": {
+        "label": "Car 12 V (scaled)"
+      }
     }
   ],
   "connections": [
@@ -90,52 +94,28 @@
       ""
     ],
     [
-      "esp:22",
-      "esp:21",
+      "esp:47",
+      "esp:48",
       "orange",
       [
         "v0"
       ]
     ],
     [
-      "gps:TX",
-      "esp:19",
-      "green",
-      []
-    ],
-    [
-      "gps:RX",
-      "esp:32",
-      "blue",
-      []
-    ],
-    [
-      "gps:VCC",
-      "esp:3V3",
-      "red",
-      []
-    ],
-    [
-      "gps:GND",
-      "esp:GND.1",
-      "black",
-      []
-    ],
-    [
       "key:2",
-      "esp:33",
+      "esp:2",
       "purple",
       []
     ],
     [
       "key:1",
-      "esp:3V3",
+      "esp:3V3.1",
       "red",
       []
     ],
     [
       "key:3",
-      "esp:GND.2",
+      "esp:GND.1",
       "black",
       []
     ],
@@ -147,7 +127,7 @@
     ],
     [
       "relay:IN",
-      "esp:23",
+      "esp:17",
       "yellow",
       []
     ],
@@ -159,31 +139,31 @@
     ],
     [
       "relay:GND",
-      "esp:GND.3",
+      "esp:GND.1",
       "black",
       []
     ],
     [
       "relay:NC",
-      "esp:34",
+      "esp:18",
       "gray",
       []
     ],
     [
       "r_fb:1",
-      "esp:3V3",
+      "esp:3V3.1",
       "red",
       []
     ],
     [
       "r_fb:2",
-      "esp:34",
+      "esp:18",
       "gray",
       []
     ],
     [
       "r_led:1",
-      "esp:3V3",
+      "esp:3V3.1",
       "red",
       []
     ],
@@ -201,7 +181,7 @@
     ],
     [
       "btn:1.l",
-      "esp:18",
+      "esp:21",
       "white",
       []
     ],
@@ -209,6 +189,24 @@
       "btn:2.l",
       "esp:GND.1",
       "black",
+      []
+    ],
+    [
+      "car12v:VCC",
+      "esp:3V3.1",
+      "red",
+      []
+    ],
+    [
+      "car12v:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "car12v:SIG",
+      "esp:1",
+      "orange",
       []
     ]
   ],

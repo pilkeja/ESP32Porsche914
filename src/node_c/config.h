@@ -1,4 +1,4 @@
-// config.h - Node C compile-time configuration (GPS, cellular, immobilizer).
+// config.h - Node C compile-time configuration (cellular, immobilizer).
 //
 // Same shape as Node A's src/node_a/config.h, so the shared driver files
 // (can_bus.*, boot_info.*) build against either one. CAN IDs and layouts live
@@ -23,7 +23,7 @@ constexpr uint32_t kSerialBaud = 115200;
 constexpr uint32_t kCanBitrate = 500000;
 constexpr uint16_t kCanSamplePointPermill = 800;
 
-// Bench / Wokwi: self-test loopback with GPIO 22 jumpered to GPIO 21. Set to
+// Bench / Wokwi: self-test loopback with GPIO 47 jumpered to GPIO 48. Set to
 // false for the car (and remove the jumper); live mode then also requires a
 // bring-up pass on this board.
 constexpr bool kCanSelfTestLoopback = true;
@@ -59,27 +59,14 @@ constexpr uint32_t kHeartbeatTaskPrio = 3;
 constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------
-// GPS (BN-220 on UART2, step 2). Link timings are in lib/p914_gps LinkConfig.
+// CAN frames from docs/can_map.md. The BN-220 GPS moved to Node F, so Node C
+// no longer sends the GPS frames 0x300 and 0x050; it keeps sending 0x301
+// (immobilizer state) until the security status gets its own frame 0x310.
 // ---------------------------------------------------------------------------
-constexpr uint32_t kGpsTaskPeriodMs = 10;
-constexpr uint32_t kGpsTaskStack = 4096;
-constexpr uint32_t kGpsTaskPrio = 4;
-constexpr size_t kGpsRxBufferBytes = 1024;  // ~90 ms of 115200 baud; allocated once at boot
-
-// A NAV-PVT older than this is not sent as current (0x300 / 0x301 go to
-// "no fix"); 5 missed solutions at 10 Hz.
-constexpr uint32_t kGpsMaxAgeMs = 500;
-// Speed trusted by the immobilizer rule (docs/node_c.md): fix, at most
-// kGpsMaxAgeMs old, speed accuracy better than this.
-constexpr uint32_t kGpsMaxSpeedAccMms = 1000;
-
-// CAN frames from docs/can_map.md
 constexpr uint32_t kFrameTaskPeriodMs = 20;
 constexpr uint32_t kFrameTaskStack = 3072;
 constexpr uint32_t kFrameTaskPrio = 3;
-constexpr uint32_t kFrameGpsPosPeriodMs = 100;     // 0x300, 10 Hz
-constexpr uint32_t kFrameGpsStatusPeriodMs = 200;  // 0x301, 5 Hz
-constexpr uint32_t kFrameTimeSyncPeriodMs = 1000;  // 0x050, 1 Hz
+constexpr uint32_t kFrameStatusPeriodMs = 200;  // 0x301, 5 Hz
 
 // ---------------------------------------------------------------------------
 // Immobilizer (step 3). The rule and its timings: docs/node_c.md "How the
@@ -91,7 +78,7 @@ constexpr uint32_t kImmobTaskPrio = 6;       // above CAN and GPS: the relay com
 constexpr uint32_t kImmobStatusPeriodMs = 5000;
 constexpr uint32_t kImmobQueueLen = 4;       // console requests
 
-// Relay feedback opto wired on GPIO 34. With it fitted, a disagreement
+// Relay feedback opto wired on GPIO 18. With it fitted, a disagreement
 // between the relay command and the circuit is a fault (relay held off).
 constexpr bool kRelayFeedbackFitted = true;
 
@@ -131,12 +118,13 @@ constexpr bool kRequireBringUpPass = kLiveMode;
 constexpr uint8_t kBringUpVersion = 1;
 constexpr uint8_t kBringUpMinVersion = 1;
 
-// T-SIM7000G: 4 MB flash; WROVER-B PSRAM, of which a classic ESP32 maps 4 MB.
-constexpr uint32_t kExpectedFlashBytes = 4u * 1024u * 1024u;
-constexpr uint32_t kExpectedPsramBytes = 4u * 1024u * 1024u;
+// T-SIM7080G: ESP32-S3-WROOM-1 with 16 MB flash and 8 MB Octal PSRAM (the
+// sizes James's bench probe expected on 2026-12-18).
+constexpr uint32_t kExpectedFlashBytes = 16u * 1024u * 1024u;
+constexpr uint32_t kExpectedPsramBytes = 8u * 1024u * 1024u;
 
 constexpr uint32_t kBootPsramTestBytes = 128u * 1024u;
-constexpr uint32_t kBringUpPsramSimBytes = 512u * 1024u;
+constexpr uint32_t kBringUpPsramSimBytes = 1024u * 1024u;
 constexpr uint32_t kInternalRamTestBytes = 16u * 1024u;
 constexpr uint32_t kMemTestChunkBytes = 128u * 1024u;  // watchdog fed between chunks
 constexpr uint32_t kFlashTestSectors = 4;
@@ -148,13 +136,22 @@ constexpr uint32_t kCanBusListenMs = 1500;
 constexpr uint8_t kResetStreakFail = 3;
 
 constexpr uint32_t kAdcSamples = 8;
-constexpr float kAdcJumperLowMaxMv = 300.0f;    // GPS TX driven low, read on GPIO 39
-constexpr float kAdcJumperHighMinMv = 2500.0f;  // driven high (3.3 V; ADC tops out near 3.1 V)
+constexpr float kAdcJumperLowMaxMv = 300.0f;    // ignition pin driven low, read on GPIO 1
+constexpr float kAdcJumperHighMinMv = 2500.0f;  // driven high (3.3 V; the ADC reads about 3.1 V at most)
 constexpr uint32_t kPinSettleMs = 2;
 
-// Modem "AT" check (bring-up only in step 1). The SIM7000G needs a power-key
-// pulse, then a few seconds before its UART answers.
+// Power chip (AXP2101) and modem checks (bring-up only; the modem step uses
+// the same power-up). The chip's rails come on first, then the power key is
+// pulsed (LILYGO's example, confirmed by James's probe on 2026-12-18), then the
+// modem needs a few seconds before its UART answers.
+constexpr uint32_t kPmuI2cHz = 400000;
+constexpr uint16_t kPmuI2cTimeoutMs = 50;
+constexpr uint32_t kPmuLockTimeoutMs = 100;
+constexpr uint16_t kModemSupplyMv = 3000;         // DC3
+constexpr uint16_t kModemLevelShifterMv = 3300;   // BLDO1
+constexpr uint32_t kModemRailSettleMs = 200;
 constexpr uint32_t kModemBaud = 115200;
+constexpr uint32_t kModemPwrKeyLowMs = 100;
 constexpr uint32_t kModemPwrKeyPulseMs = 1000;
 constexpr uint32_t kModemAtTimeoutMs = 15000;
 constexpr uint32_t kModemAtRetryMs = 500;

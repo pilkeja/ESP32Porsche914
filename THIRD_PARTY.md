@@ -6,6 +6,7 @@
 | Arduino-ESP32 and ESP-IDF | Downloaded by PlatformIO through `espressif32 @ 9.0.0`; not copied into this repository | LGPL 2.1 / Apache 2.0 |
 | Chakra Petch font | `tools/fonts/` (used to make the dash fonts) | SIL Open Font License 1.1, text in `tools/fonts/OFL-ChakraPetch.txt` |
 | Wokwi chip API header | `wokwi/chips/wokwi-api.h` (used to build the simulator chip models) | Copied from Wokwi's published chip examples; carries no license header. It is only used for the simulator, never in firmware. |
+| XPowersLib (AXP2101 power chip driver, Node C) | Downloaded by PlatformIO at build time (`platformio.ini`); not copied into this repository | MIT |
 | Unity test framework | Downloaded by PlatformIO for `pio test` | MIT |
 | GitHub Actions used in CI | `.github/workflows/` | Their own licenses; not copied |
 

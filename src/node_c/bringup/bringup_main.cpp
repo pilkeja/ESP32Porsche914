@@ -1,13 +1,13 @@
 // bringup_main.cpp - P914 Node C board bring-up firmware (hardware gate).
 //
-// Flash this FIRST on every new LILYGO T-SIM7000G, before the Node C firmware:
+// Flash this FIRST on every new LILYGO T-SIM7080G, before the Node C firmware:
 //   PlatformIO env "node_c_bringup" (real board) or "node_c_bringup_wokwi".
 //
 // Set-up for a real board: bare board, USB only (no SIM card needed, no
-// 18650, nothing on the pins), plus three jumper wires:
-//   GPIO22 -> GPIO21  (CAN TX -> RX)
-//   GPIO23 -> GPIO34  (relay drive -> relay feedback)
-//   GPIO32 -> GPIO39  (GPS TX -> 12 V monitor ADC)
+// 18650, nothing on the pins), the LTE antenna fitted, plus three jumper wires:
+//   GPIO47 -> GPIO48  (CAN TX -> RX)
+//   GPIO17 -> GPIO18  (relay drive -> relay feedback)
+//   GPIO2  -> GPIO1   (ignition pin -> 12 V monitor ADC)
 //
 // It runs every board check once, prints a PASS/FAIL report, and on a real
 // board writes the result to NVS: the Node C firmware will not run live on a
@@ -28,6 +28,7 @@ namespace bc = p914::board_check;
 using selftest::Outcome;
 
 selftest::Report g_report;
+Outcome g_pmu = Outcome::kSkip;
 Outcome g_modem = Outcome::kSkip;
 bool g_pass = false;
 bool g_recorded = false;
@@ -36,7 +37,7 @@ char g_warn_list[96] = {};
 
 void printSummary() {
   Serial.printf("[BRINGUP] NODE C RESULT: %s | %u pass, %u warn, %u fail, %u skipped | failed: %s"
-                " | warnings: %s | modem: %s | %s\r\n",
+                " | warnings: %s | pmu: %s | modem: %s | %s\r\n",
                 g_pass ? (g_report.verdict() == p914::BoardVerdict::kPassWithWarnings
                               ? "PASS (with warnings)"
                               : "PASS")
@@ -45,7 +46,7 @@ void printSummary() {
                 static_cast<unsigned>(g_report.count(Outcome::kWarn)),
                 static_cast<unsigned>(g_report.count(Outcome::kFail)),
                 static_cast<unsigned>(g_report.count(Outcome::kSkip)), g_fail_list, g_warn_list,
-                selftest::outcomeName(g_modem),
+                selftest::outcomeName(g_pmu), selftest::outcomeName(g_modem),
                 cfg::kSimulator ? "simulator: not recorded"
                 : g_recorded    ? "recorded in NVS"
                                 : "NOT recorded (NVS error)");
@@ -80,8 +81,8 @@ void setup() {
     Serial.println("Wokwi simulation: pull tests and the modem need a real board and are skipped. "
                    "A simulator pass is never recorded.");
   } else {
-    Serial.println("Set-up: bare T-SIM7000G, USB only, plus jumpers GPIO22->21, GPIO23->34 and "
-                   "GPIO32->39.");
+    Serial.println("Set-up: bare T-SIM7080G, USB only, LTE antenna on, plus jumpers GPIO47->48, "
+                   "GPIO17->18 and GPIO2->1.");
   }
 
   esp_task_wdt_add(nullptr);
@@ -104,17 +105,20 @@ void setup() {
   } else {
     board_checks::gpio(r);
   }
-  board_checks::adc(r);  // jumper GPIO32 -> GPIO39, also modelled in Wokwi
+  board_checks::adc(r);  // jumper GPIO2 -> GPIO1, also modelled in Wokwi
 
   Serial.println("--- CAN ---");
   board_checks::canLoopback(r);
   board_checks::canBus(r);
 
-  Serial.println("--- Modem ---");
+  Serial.println("--- Power chip and modem ---");
   if (cfg::kSimulator) {
-    Serial.println("  [SKIP] modem           Wokwi has no SIM7000G");
+    Serial.println("  [SKIP] pmu             Wokwi has no AXP2101");
+    Serial.println("  [SKIP] modem           Wokwi has no SIM7080G");
+    g_pmu = Outcome::kSkip;
     g_modem = Outcome::kSkip;
   } else {
+    g_pmu = board_checks::powerChip(true);
     g_modem = board_checks::modem(true);
   }
 
@@ -125,7 +129,7 @@ void setup() {
   board_checks::skip(r, bc::kBringUpRecord, "written by this firmware below");
 
   g_pass = !r.blocksLiveOperation() && r.verdict() != p914::BoardVerdict::kNotRun &&
-           g_modem != Outcome::kFail;
+           g_pmu != Outcome::kFail && g_modem != Outcome::kFail;
   if (!cfg::kSimulator) g_recorded = recordBringUpResult(g_pass ? cfg::kBringUpVersion : 0);
   board_checks::listChecks(r.failMask(), g_fail_list, sizeof(g_fail_list));
   board_checks::listChecks(r.warnMask(), g_warn_list, sizeof(g_warn_list));

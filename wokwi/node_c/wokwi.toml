@@ -1,14 +1,8 @@
-# Wokwi config for Node C (PlatformIO env node_c_wokwi, LILYGO T-SIM7000G).
+# Wokwi config for Node C (PlatformIO env node_c_wokwi, LILYGO T-SIM7080G).
 # In VS Code: F1 > "Wokwi: Select Config File" > wokwi/node_c/wokwi.toml.
-# Wokwi has no SIM7000G modem; see docs/node_c.md "Testing".
+# Wokwi has no SIM7080G modem or AXP2101 power chip; see docs/node_c.md "Testing".
 # Paths are relative to this file.
 [wokwi]
 version = 1
 firmware = "../../.pio/build/node_c_wokwi/firmware.merged.bin"
 elf = "../../.pio/build/node_c_wokwi/firmware.elf"
-
-# BN-220 GPS model (Wokwi has no GPS part). Source and build steps:
-# wokwi/chips/README.md
-[[chip]]
-name = 'bn220'  # used in diagram.json as "chip-bn220"
-binary = '../chips/bn220.chip.wasm'

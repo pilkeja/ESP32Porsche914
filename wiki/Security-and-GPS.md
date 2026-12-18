@@ -82,5 +82,5 @@ Next, after the 16 Dec rework:
 
 1. Move the GPS to its own node. The security state gets its own CAN message.
 2. Switch the "standing still" rule to the 2-minute key-off timer.
-3. Move Node C to the T-SIM7080G: the pin plan is agreed; next are the new code and a new board self-test.
+3. Move Node C to the T-SIM7080G: built on 18 Dec (new pins, new board self-test), waiting for its first run on the real board. Node C no longer has a GPS, so a "kill" waits as "block pending" until step 2 is built.
 4. The modem and texting, including `LOCATE` with the board's own GPS.

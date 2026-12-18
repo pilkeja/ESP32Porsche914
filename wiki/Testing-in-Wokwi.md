@@ -113,15 +113,15 @@ The last second or so before you pressed stop may be missing from the file: that
 
 Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real power cuts get checked on the real board after its self-test. The file naming, cleanup and retry rules are covered by the PC unit tests.
 
-## 11. Try Node C (security and GPS board)
+## 11. Try Node C (security board)
 
-Node C has its own firmware and its own simulator set-up, because it is a different chip (the classic ESP32 on the LILYGO T-SIM7000G).
+Node C has its own firmware and its own simulator set-up. It is built for the LILYGO T-SIM7080G (an ESP32-S3). The simulator has no modem and no power chip, so only the immobilizer part can be tried here. The BN-220 GPS moved to its own node, so Node C has no GPS and no speed.
 
 1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:node_a`) and pick **env:node_c_wokwi** (the simulator build of Node C; `env:node_c` is the one for the real board). Click **✓** to build. It should end with **SUCCESS**.
 2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
 3. **F1** > **Wokwi: Start Simulator**.
 
-You should see the board check, then `CAN: started`, `GPS: started`, `Immobilizer: mode DISARMED ...`, and every 5 seconds a line like:
+You should see the board check, then `CAN: started`, `GPS: none on Node C ...`, `Immobilizer: mode DISARMED ...`, and every 5 seconds a line like:
 
 ```
 [NODE C] state=1 relay=OFF | CAN RUNNING tx=5 ... | heartbeats rx=5 from [C]
@@ -129,44 +129,29 @@ You should see the board check, then `CAN: started`, `GPS: started`, `Immobilize
 
 `heartbeats rx` going up from `[C]` means Node C hears its own 0x703 heartbeat through the jumper. `state=1` means running.
 
-The simulator only partly copies the CAN part of this older ESP32 chip. If the board check shows `[WARN] can_loopback ... simulator: classic ESP32 CAN not fully modelled`, that's the simulator, not the firmware: Node C carries on, the `[NODE C]` line shows `state=2` (degraded) and `heartbeats rx=0`, and everything else (GPS and immobilizer) still works. On the real board the same check is strict and blocks live operation if it fails.
+The simulator only partly copies the CAN part of the chip. If the board check shows `[WARN] can_loopback ... simulator: CAN not fully modelled`, that's the simulator, not the firmware: Node C carries on, the `[NODE C]` line shows `state=2` (degraded) and `heartbeats rx=0`, and the immobilizer still works. On the real board the same check is strict and blocks live operation if it fails.
 
-**The GPS:** the small chip labelled BN-220 next to the board is a pretend GPS. At start you'll see `GPS: started ...`, and within a few seconds the `[GPS]` line every 5 seconds looks like:
-
-```
-[GPS] link=running baud=115200 fix=3D sats=9 speed=0.0 km/h lat=48.834600 lon=9.152000 time=ok setups=1 lost=0 ck_err=0
-```
-
-That means Node C found the GPS at its factory speed (9600), switched it to 115200 baud and 10 updates a second, and is reading its position. Click the BN-220 chip to get its sliders:
-
-- **Speed (km/h):** move it to 50 and the next `[GPS]` line shows `speed=50.0 km/h`.
-- **Fix:** set it to 0 and the line shows `fix=none` and `speed=--`. Set it back to 3 for a fix again.
-- **Satellites** and **Heading** change `sats=` and the heading on the CAN bus.
-- **Fault = 1** makes the GPS go silent, like an unplugged cable. Within about 2 seconds the line shows `link=probe-115200` (then `probe-9600`, and `no-gps` after a few tries), and the `[NODE C]` line shows `state=2` (degraded). Set Fault back to 0: the link goes back to `running` and `lost=1`, `setups=2`.
-
-`ck_err` should stay at 0.
-
-**The immobilizer:** next to the board there is a slide switch (the ignition key), a relay module (the kill relay), an orange LED ("coil fed": lit means the engine could run) and a black push button (the hidden release button). Every 5 seconds you'll also see:
+**The immobilizer:** next to the board there is a slide switch (the ignition key), a relay module (the kill relay), an orange LED ("coil fed": lit means the engine could run), a black push button (the hidden release button) and a slider labelled "Car 12 V (scaled)" (not used by the firmware yet). Every 5 seconds you'll also see:
 
 ```
-[IMMOB] mode=DISARMED relay=OFF key=OFF circuit=dead gps=stationary button=NOT SET blocked=0 fault=none
+[IMMOB] mode=DISARMED relay=OFF key=OFF circuit=dead speed=unknown (no GPS) button=NOT SET blocked=0 fault=none
 ```
 
 If it says `key=ON` at the start, slide the switch to the other side. Click in the serial monitor to type commands, and press Enter after each one. Try this:
 
 1. **Turn the key on and off** with the slide switch. The orange LED follows the key, and nothing else happens (Disarmed).
-2. **Arm and stop while "driving":** key ON, then type `immob arm`, then `immob kill`. The answer is `block pending`. The relay stays OFF and the LED stays lit: a running engine is never cut. Set the GPS speed slider to 50 for a while, it still stays off.
-3. **Park:** set the speed back to 0 and slide the key OFF. About 10 seconds later the console says `mode IMMOBILIZED (saved)`.
-4. **Try to restart:** slide the key ON. Straight away you'll see `ALERT: restart blocked (relay ON)`, the relay clicks on and the orange LED goes out: no power to the coil. Key OFF and ON again: blocked again.
-5. **Release with the button:** type `button set`, then type a 4-digit code using digits 1 to 9 (for example one you make up just for the simulator) and press Enter. With the key ON, click the button: tap the number of the first digit, wait about a second, tap the second digit, and so on. After the last digit and a short pause: `button code OK: RELEASE done`, the relay goes OFF and the LED lights. A wrong code says `wrong button code (1 of 3)`; three in a row lock it for 15 minutes.
-6. **Moving car is never blocked:** `immob kill` with the key OFF and the speed slider at 50. Slide the key ON: `block still pending`, relay stays OFF.
-7. **Power cut:** stop and start the simulator. The mode comes back from memory (`Immobilizer: mode ... from NVS`). Type `immob disarm` when you're done.
+2. **Arm and "kill" while the key is on:** key ON, then type `immob arm`, then `immob kill`. The answer is `block pending`. The relay stays OFF and the LED stays lit: a running engine is never cut.
+3. **Release with the button:** type `button set`, then type a 4-digit code using digits 1 to 9 (for example one you make up just for the simulator) and press Enter. With the key ON, click the button: tap the number of the first digit, wait about a second, tap the second digit, and so on. After the last digit and a short pause: `button code OK: RELEASE done`. A wrong code says `wrong button code (1 of 3)`; three in a row lock it for 15 minutes.
+4. **Power cut:** stop and start the simulator. The mode comes back from memory (`Immobilizer: mode ... from NVS`). Type `immob disarm` when you're done.
+
+**Not possible yet:** the car never reaches "immobilized" in this build, because the old rule needed a GPS speed and the new rule (key off for 2 minutes) is not built yet. A `kill` stays at "block pending". That rule is the next Node C change.
 
 `immob status` prints the status line straight away, and `help` lists the commands. The relay check (the "circuit" in the status line) is wired through the relay too, so it agrees with the relay and never shows a fault in the simulator; the fault cases are covered by the PC unit tests.
 
-**The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio` and `modem` say SKIP: they need the real board. The simulator never records a pass.
+**The Node C self-test:** pick **env:node_c_bringup_wokwi**, build, then **F1** > **Wokwi: Select Config File** > `wokwi/node_c_bringup/wokwi.toml`, and start the simulator. It ends with a box saying `NODE C RESULT: PASS` (or PASS with warnings: `can_bus` always warns, because there is no other node, and the simulator may warn on `efuse` or `adc`). `gpio`, `pmu` and `modem` say SKIP: they need the real board. The simulator never records a pass.
 
 When you're done, switch the environment back to **env:node_a** and select `wokwi/node_a/wokwi.toml` to go back to Node A.
+
 ## 12. Try the knock node (Node E)
 
 Node E is a separate firmware with its own simulator setup.

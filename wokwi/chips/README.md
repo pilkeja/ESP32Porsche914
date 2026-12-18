@@ -78,8 +78,8 @@ clang --target=wasm32 -ffreestanding -nostdlib -isystem wokwi/chips \
 
 ## BN-220 GPS model (Node C)
 
-`bn220.chip.*` stands in for the Beitian BN-220 on Node C (`wokwi/node_c/`). Pins GND, VCC, TX (to ESP32 GPIO19)
-and RX (from GPIO32). Like the real receiver it starts at 9600 baud with one NMEA GGA sentence a second. It
+`bn220.chip.*` stands in for the Beitian BN-220 (it was on Node C; it moves to Node F, and is in no diagram right now). Pins GND, VCC, TX
+and RX. Like the real receiver it starts at 9600 baud with one NMEA GGA sentence a second. It
 answers each UBX CFG-PRT / CFG-RATE / CFG-MSG with an ACK, then follows them: CFG-PRT moves it to 115200 baud,
 CFG-RATE sets the update rate, CFG-MSG turns NAV-PVT on. After that it sends a 92-byte UBX-NAV-PVT at the set
 rate with a fixed position near Stuttgart and the time 2026-12-15 12:00:00 UTC plus simulation time. Wokwi's

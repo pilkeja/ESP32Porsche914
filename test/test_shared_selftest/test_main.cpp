@@ -240,6 +240,14 @@ void test_judge_modem() {
   TEST_ASSERT_EQUAL(Outcome::kWarn, selftest::judgeModem(false, false));
 }
 
+void test_judge_pmu() {
+  TEST_ASSERT_EQUAL(Outcome::kPass, selftest::judgePmu(true, true, true));
+  TEST_ASSERT_EQUAL(Outcome::kPass, selftest::judgePmu(true, true, false));
+  TEST_ASSERT_EQUAL(Outcome::kWarn, selftest::judgePmu(true, false, true));
+  TEST_ASSERT_EQUAL(Outcome::kFail, selftest::judgePmu(false, false, true));
+  TEST_ASSERT_EQUAL(Outcome::kWarn, selftest::judgePmu(false, false, false));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_empty_report_is_not_run);
@@ -265,5 +273,6 @@ int main() {
   RUN_TEST(test_judge_can_bus);
   RUN_TEST(test_judge_jumper);
   RUN_TEST(test_judge_modem);
+  RUN_TEST(test_judge_pmu);
   return UNITY_END();
 }
