@@ -85,5 +85,6 @@ Modules label TX and RX differently. If the boot check's `can_loopback` fails wi
 |---|---|
 | `[FAIL] can_loopback` | No jumper or transceiver on GPIO4/5, or TX and RX swapped |
 | `[CAN] state=ERROR_PASSIVE` with `tx_err` climbing, in live mode | No other node is answering. Normal when Node A is alone on a bus |
-| `SD logger: ... no card` | No SD card fitted. Node A runs fine without one |
+| `[LOG] state=no card` | No SD card fitted, or it isn't answering (check the wires). Node A runs fine without one |
+| `[LOG] state=error (card found but its format cannot be read...)` | Reformat the card as FAT32. See [[SD Card Logging\|SD-Card-Logging]] |
 | `LIVE OPERATION BLOCKED` | The boot check failed: the line before it says which check. Fix that, then run bring-up again |

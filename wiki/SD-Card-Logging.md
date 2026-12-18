@@ -36,12 +36,23 @@ That reads as: 12.345678 seconds after start-up, message ID 0x100 (engine), thes
 
 ## How Node A reports it
 
-- The **node health** diagnostics on the bus carry the logger state: logging, off (still starting, or stopped at key-off), error, or no card. An error (card full, write failed) also marks Node A as "running with a problem" in its heartbeat. A missing card doesn't, because you may simply not have fitted one.
+- The **node health** diagnostics on the bus carry the logger state: logging, off (still starting, or stopped at key-off), error, or no card. An error (card full, write failed, card format not readable) also marks Node A as "running with a problem" in its heartbeat. A missing card doesn't, because you may simply not have fitted one.
 - The serial console prints a `[LOG]` line every 5 seconds, and the `log` command shows the full story: current file, messages logged and dropped, bytes written and free space.
 
 ## Hardware
 
 A bare 3.3 V microSD socket on its own SPI bus (GPIO 39-42, see [[Pin Map|Pin-Map]]), separate from the thermocouples so a slow card can never delay a temperature reading. Use a plain 3.3 V socket, not a 5 V Arduino module with a level shifter. Any normal microSD card formatted as FAT32 works.
+
+**Format every new card as FAT32 before you use it, even if Windows already says it's FAT32.** On the bench, a 32 GB card that Windows showed as FAT32 wouldn't work in Node A until it was reformatted. Formatting erases the card, so copy anything you need off it first. Cards over 32 GB usually come as exFAT, which Node A can't read.
+
+Then start Node A with the card in and check the serial console:
+
+| `[LOG]` message | Meaning |
+|---|---|
+| `card check: OK` | The card works |
+| `card found but its format cannot be read` | Reformat the card as FAT32 |
+| `no card answering` | No card, or a problem with the socket, its power or the wires |
+| `stopped at key-off` | Normal: recording starts when the key is on |
 
 ## In the simulator
 
