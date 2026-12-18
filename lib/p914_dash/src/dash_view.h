@@ -55,8 +55,8 @@ enum class Charge : uint8_t {
 struct ViewSettings {
   Units units = Units::kImperial;
   HomeBig home_big = HomeBig::kRpm;
-  float gauge_max_rpm = 7000.0f;  // end of the Home RPM arc
-  float shift_rpm = 6000.0f;      // red zone on the arc starts here
+  float gauge_max_rpm = 8000.0f;  // end of the Home RPM arc (and the shift light strip)
+  float shift_rpm = 6500.0f;      // red zone on the arc starts here (the strip goes red here too)
 };
 
 // Node B's own CAN counters for the Diagnostics screen.
@@ -91,7 +91,7 @@ struct DashView {
   ValueView rpm, speed, fuel_level, battery;
   Charge charge = Charge::kUnknown;
   float shift_fraction = 0.0f;  // where the red zone starts on the RPM arc
-  float gauge_max_rpm = 7000.0f;
+  float gauge_max_rpm = 8000.0f;
   bool gps_fix = false;         // speed has a GPS fix
 
   // Critical

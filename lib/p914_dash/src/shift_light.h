@@ -1,4 +1,4 @@
-// shift_light.h - Node B 16-LED shift light pattern.
+// shift_light.h - Node B 28-LED shift light pattern.
 //
 // Implements "Shift light" in docs/node_b_ui.md: off below the fill start,
 // is a bar graph from both ends inwards towards the middle, one pair per

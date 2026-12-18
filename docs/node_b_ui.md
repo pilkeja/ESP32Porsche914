@@ -78,7 +78,7 @@ The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-preview
 Choices made while building, also for James's OK:
 
 - The security shield sits in the title tab (left of the title) on every screen but Home, where it stands alone at the top of the dial between the 3 and 4. It is drawn above the alert ring, so it stays visible during an alert.
-- Home: the RPM arc runs 0 to 7000 with numbers 1 to 6 (the ends are left bare to make room for the fuel and battery tiles); ticks are red from the shift point. Big digits are 110 px, not 120, so the arc numbers do not touch them.
+- Home: the RPM arc runs 0 to 8000 with numbers 1 to 7 (the ends are left bare to make room for the fuel and battery tiles); the red zone and red ticks start at 6500 (James 2026-12-17), matching the shift light strip, and the arc turns yellow at about 5000. Big digits are 110 px, not 120, so the arc numbers do not touch them.
 - Critical: each tile gets a coloured border with its own alert; the oil pressure and oil temp side arcs follow the design.
 - Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
 - Peaks has no design: it uses a plain list in the same style.
@@ -175,7 +175,7 @@ Starting values for the Type 4, adjustable in settings.
 | Overcharging | Critical | Battery over 15.0 V | 2 s | Under 14.7 V |
 | Low fuel | Warning | Fuel level under 12 % | 10 s | Over 15 % |
 | Low fuel pressure | Warning | Engine running and fuel pressure under 2.0 psi (carbs, regulator 2.5 to 2.8 psi); high warning over 3.5 psi, which can push past the float needles | 1 s | Back between 2.3 and 3.2 psi |
-| Over-rev | Warning | RPM over 6200 or 0x100 RPM fault | none | Under 6100 |
+| Over-rev | Warning | RPM over 8000 (the top of the scale; 6500 to 8000 is the normal red zone) or 0x100 RPM fault | none | Under 7900 |
 | Knock | Warning | 0x110 `level` = 1 (a knock event in the last second). The banner names the side: "KNOCK CYL 1-2", "KNOCK CYL 3-4" or "KNOCK" when both | none (Node E already debounces) | `level` back to 0 |
 | Heavy knock | Critical | 0x110 `level` = 2 (3 or more events a second for 2 s). The ring shows "HEAVY KNOCK" and the side | none | `level` below 2 |
 | Node lost | Warning | No heartbeat from a fitted node for 3 s. Warning, not critical, because analog gauges back up everything critical. The amber banner names the node, e.g. "ENGINE NODE LOST", stays on screen until it returns, and the affected values show grey dashes | none | Heartbeat back |

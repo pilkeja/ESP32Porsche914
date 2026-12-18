@@ -57,7 +57,7 @@ enum class Palette : uint8_t {
 };
 
 // Colour at position t (0..1) of a scale. `red_from` is used by kRpm.
-lv_color_t paletteColour(Palette p, float t, float red_from = 0.857f);
+lv_color_t paletteColour(Palette p, float t, float red_from = 0.8125f);
 
 // Mix a towards b by t (0..1).
 lv_color_t mix(lv_color_t a, lv_color_t b, float t);

@@ -59,7 +59,7 @@ lv_color_t paletteColour(Palette p, float t, float red_from) {
       if (t >= red_from) return hex(0xFF2A1A);
       const Stop s[] = {{0.0f, 0x7FD69A},
                         {red_from * 0.55f, 0xB5DC78},
-                        {red_from * 0.8f, 0xF5C518},
+                        {red_from * 0.77f, 0xF5C518},
                         {red_from, 0xFF7A1A}};
       return ramp(s, sizeof(s) / sizeof(s[0]), t);
     }
