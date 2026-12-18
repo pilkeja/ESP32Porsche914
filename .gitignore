@@ -17,3 +17,6 @@ Graphics/StartupIdea1.jpeg
 *.pem
 *signing_key*
 p914_ota_public_key.h
+
+#Token
+ClaudeCodeToken.txt
