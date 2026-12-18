@@ -63,6 +63,16 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
   shiftPattern(cfg, rpm.value, store.engineRunning(now_us), out);
 }
 
+uint8_t clampBrightnessPct(int pct) {
+  if (pct < kMinBrightnessPct) return kMinBrightnessPct;
+  if (pct > kMaxBrightnessPct) return kMaxBrightnessPct;
+  return static_cast<uint8_t>(pct);
+}
+
+uint8_t brightnessLevel(uint8_t pct) {
+  return static_cast<uint8_t>((static_cast<uint32_t>(clampBrightnessPct(pct)) * 255u + 50u) / 100u);
+}
+
 bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {
   fill(out, colour::kOff);
   if (elapsed_us < 0 || elapsed_us >= static_cast<int64_t>(cfg.boot_sweep_us)) return false;

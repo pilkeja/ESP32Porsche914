@@ -272,6 +272,20 @@ void renderAll() {
     capture("10_settings_sensors", "Settings > Sensors: installed switches and fitted nodes");
   }
 
+  {  // Settings: shift light switch and brightness.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 0;
+    r.b.car.stopped_bit = true;
+    r.b.car.speed_kph_x10 = 0;
+    r.run(2000);
+    dash::LightSettings lights;
+    lights.brightness_pct = 70;
+    g_ui.setLights(lights);
+    show(Screen::kSettings, r.view());
+    capture("15_settings", "Settings: shift light on/off and brightness (opened from Diagnostics, stopped only)");
+  }
+
   {  // Low oil pressure: critical takeover, then acknowledged.
     Rig r;
     cruise(r.b.car);

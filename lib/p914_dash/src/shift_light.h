@@ -61,6 +61,23 @@ struct ShiftConfig {
   uint16_t max_current_ma = 2000;
 };
 
+// The driver's shift light settings (Settings screen, saved in Node B's NVS):
+// the RPM fill on or off, and the brightness from a dim minimum to the
+// maximum the strip supply is rated for (ShiftConfig::max_current_ma).
+// Critical alerts ignore both: they always flash at full brightness.
+constexpr uint8_t kMinBrightnessPct = 5;
+constexpr uint8_t kMaxBrightnessPct = 100;
+struct LightSettings {
+  bool enabled = true;
+  uint8_t brightness_pct = kMaxBrightnessPct;
+};
+
+// Clamp to the allowed range (a corrupt saved value cannot switch the strip
+// to black or past the maximum).
+uint8_t clampBrightnessPct(int pct);
+// Brightness percent to the 0-255 level used by applyBrightness().
+uint8_t brightnessLevel(uint8_t pct);
+
 // LED pattern for an RPM. `valid` = RPM OK and the engine running; otherwise
 // every LED is off.
 void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out);

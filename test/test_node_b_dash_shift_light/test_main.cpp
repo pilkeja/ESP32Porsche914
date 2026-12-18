@@ -211,6 +211,20 @@ void test_current_estimate_and_cap() {
   TEST_ASSERT_TRUE(dash::estimateCurrentMa(white) <= kCfg.max_current_ma);
 }
 
+void test_brightness_percent_to_level() {
+  TEST_ASSERT_EQUAL_UINT8(255, dash::brightnessLevel(100));
+  TEST_ASSERT_EQUAL_UINT8(13, dash::brightnessLevel(5));
+  TEST_ASSERT_EQUAL_UINT8(128, dash::brightnessLevel(50));
+  // Out-of-range values (corrupt save) are clamped, never black or over the maximum.
+  TEST_ASSERT_EQUAL_UINT8(13, dash::brightnessLevel(0));
+  TEST_ASSERT_EQUAL_UINT8(255, dash::brightnessLevel(250));
+  TEST_ASSERT_EQUAL_UINT8(5, dash::clampBrightnessPct(-3));
+  TEST_ASSERT_EQUAL_UINT8(100, dash::clampBrightnessPct(1000));
+  const dash::LightSettings defaults;
+  TEST_ASSERT_TRUE(defaults.enabled);
+  TEST_ASSERT_EQUAL_UINT8(100, defaults.brightness_pct);
+}
+
 void test_pack_grb_order_for_the_ws2812b() {
   LedFrame f;
   f.led[0] = Rgb{1, 2, 3};
@@ -248,6 +262,7 @@ int main() {
   RUN_TEST(test_critical_alert_overrides_until_acknowledged);
   RUN_TEST(test_boot_sweep);
   RUN_TEST(test_current_estimate_and_cap);
+  RUN_TEST(test_brightness_percent_to_level);
   RUN_TEST(test_pack_grb_order_for_the_ws2812b);
   RUN_TEST(test_pack_grb_refuses_a_small_buffer);
   return UNITY_END();

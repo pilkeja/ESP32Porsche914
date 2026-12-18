@@ -83,7 +83,7 @@ Choices made while building, also for James's OK:
 - Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
 - Peaks has no design: it uses a plain list in the same style.
 - Acknowledged critical alert: the ring stays steady with the alert name and value on a red pill at its foot.
-- Settings: only the Sensors screen is built so far; the settings menu (shift RPM, brightness, units, thresholds) follows.
+- Settings: built so far are the shift light on/off switch and brightness slider (`15_settings.png`) and, behind its SENSORS button, the Sensors screen. Shift RPM, units and thresholds follow.
 
 ## Screens and navigation
 
@@ -96,7 +96,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 5 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x70x |
-| S | Settings | Shift RPM, brightness, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
 
@@ -132,7 +132,8 @@ The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18
 - RPM stale, faulted, or engine stopped: LEDs off.
 - At boot, one 1 s sweep shows every LED works.
 - Two brightness levels (day, night), set in settings or by the RTC clock. Brightness is capped so the strip draws under 300 mA.
-- The shift RPM is stored in Node B's NVS and set from the settings screen.
+- Settings screen: a shift light switch (off = no RPM fill) and a brightness slider from 5 % to 100 % (100 % = the full brightness the 2 A strip supply allows). Both apply live and are saved in Node B's NVS (`led_on`, `led_pct`) when the finger comes off the slider or the switch is flipped.
+- A critical alert always flashes the strip red at full brightness, even when the switch is off.
 
 ### Shift light wiring
 
@@ -319,7 +320,7 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Boot check** at every start (hardware gate): `board_checks::runBootCheck()` (chip, flash and PSRAM size, a 128 KiB PSRAM pattern, internal RAM, NVS, CAN loopback, reset history, and a bring-up pass v1 or later recorded on this board), then the I2C chips, display, backlight and touch. Any failure: the screen shows "BOOT CHECK FAILED" and the failed checks, no values are drawn, only the heartbeat (state 3, fault) is sent, and the console repeats the reason every 5 s. If CAN loopback failed, the dash stays off the bus.
 - **Drawing:** LVGL renders into a 40-line partial buffer in internal RAM; the flush copies it into the RGB panel's single PSRAM frame buffer (with the bounce buffers from bring-up). LVGL's 256 KiB pool is allocated once in PSRAM by `lv_init()` through `LV_MEM_POOL_ALLOC` (`lib/p914_dash_ui/conf/lv_pool.h`). The two-frame-buffer, tear-free set-up in "Memory and drawing" is a later step.
 - **Tasks:** `ui` (priority 2, 10 ms: LVGL timer handler; every 50 ms it copies the store under its spinlock, runs the alerts, knock bars and peaks, builds the view, updates the screens and drives the buzzer), `can_rx` (5, decodes frames into the store), `can_health` (3, 50 ms: bus-off recovery with backoff and a cap, status line every 5 s), `heartbeat` (1, 0x702 at 1 Hz). Step 1 folds the alerts task into the UI task.
-- **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings > Sensors.
+- **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings (refused while the engine runs), whose SENSORS button opens Settings > Sensors.
 - **Shift light:** the `shift_light` task drives the strip on GPIO 0 (see "Shift light wiring"). Start-up prints `Shift light: started (28 LEDs on GPIO0)`.
 - **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
 

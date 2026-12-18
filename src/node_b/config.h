@@ -52,6 +52,8 @@ constexpr const char* kNvsKeyResetStreak = "rst_streak";
 constexpr const char* kNvsKeyBrownouts = "brownouts";
 constexpr const char* kNvsKeyBringUpVer = "bringup_ver";
 constexpr const char* kNvsKeyProbe = "st_probe";
+constexpr const char* kNvsKeyLedOn = "led_on";    // shift light switch (Settings screen)
+constexpr const char* kNvsKeyLedPct = "led_pct";  // shift light brightness, percent
 
 // Version of the Node B bring-up firmware; written to NVS on a pass.
 constexpr uint8_t kBringUpVersion = 1;
