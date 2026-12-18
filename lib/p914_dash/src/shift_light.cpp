@@ -10,14 +10,13 @@ void fill(LedFrame& out, Rgb c) {
   for (Rgb& led : out.led) led = c;
 }
 
-// Colour of pair k: by the RPM at which it lights (green below green_until,
-// yellow below the redline), except the last pair, where the two halves meet,
-// which is always red.
+// Colour of pair k: by the RPM at which it starts to light.
 Rgb pairColour(const ShiftConfig& cfg, size_t pair) {
-  if (pair + 1 == kLedPairs) return colour::kRed;
-  const float step = (cfg.redline_rpm - cfg.fill_start_rpm) / static_cast<float>(kLedPairs);
+  const float step = (cfg.full_rpm - cfg.fill_start_rpm) / static_cast<float>(kLedPairs);
   const float lights_at = cfg.fill_start_rpm + step * static_cast<float>(pair);
-  return lights_at < cfg.green_until_rpm ? colour::kGreen : colour::kYellow;
+  if (lights_at < cfg.green_until_rpm) return colour::kGreen;
+  if (lights_at < cfg.yellow_until_rpm) return colour::kYellow;
+  return colour::kRed;
 }
 
 // Light pair k: LED k from the left end and LED k from the right end.
@@ -34,22 +33,24 @@ uint8_t scale(uint8_t v, uint32_t num, uint32_t den) {
 
 void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out) {
   fill(out, colour::kOff);
-  if (!valid || !(rpm >= cfg.fill_start_rpm)) return;
+  if (!cfg.enabled || !valid || !(rpm >= cfg.fill_start_rpm)) return;
 
-  if (rpm >= cfg.redline_rpm) {
-    fill(out, colour::kRed);  // solid, no flash: every remaining LED goes red
+  // One step per pair. Pairs below the current step are full; the pair at the
+  // current step glows in proportion to how far the rpm is through it.
+  const float band = cfg.full_rpm - cfg.fill_start_rpm;
+  if (!(band > 0.0f) || rpm >= cfg.full_rpm) {
+    for (size_t k = 0; k < kLedPairs; ++k) setPair(out, k, pairColour(cfg, k));
     return;
   }
-  // The band is split into one step per pair: the first pair lights at the
-  // fill start, the strip is full for the last step before the redline
-  // (about 280 rpm each with the defaults).
-  const float band = cfg.redline_rpm - cfg.fill_start_rpm;
-  size_t pairs = kLedPairs;
-  if (band > 0.0f) {
-    pairs = 1 + static_cast<size_t>((rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band);
+  const float position = (rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band;
+  const size_t whole = static_cast<size_t>(position);  // pairs completely lit
+  const float part = position - static_cast<float>(whole);
+  for (size_t k = 0; k < whole && k < kLedPairs; ++k) setPair(out, k, pairColour(cfg, k));
+  if (whole < kLedPairs) {
+    const Rgb c = pairColour(cfg, whole);
+    const uint32_t level = static_cast<uint32_t>(part * 255.0f);
+    setPair(out, whole, Rgb{scale(c.r, level, 255), scale(c.g, level, 255), scale(c.b, level, 255)});
   }
-  if (pairs > kLedPairs) pairs = kLedPairs;
-  for (size_t k = 0; k < pairs; ++k) setPair(out, k, pairColour(cfg, k));
 }
 
 void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore& store,

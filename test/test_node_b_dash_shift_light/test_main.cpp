@@ -41,68 +41,93 @@ LedFrame at(float rpm, int64_t = 0, bool valid = true) {
 
 }  // namespace
 
-// 18 LEDs = 9 pairs between 4000 and 6500 rpm: one pair per 2500/9 = 277.8 rpm.
+// 28 LEDs = 14 pairs between 1000 and 8000 rpm: one pair per 500 rpm, the next
+// pair fading in as the rpm moves through its step.
+size_t full(const LedFrame& f) {  // LEDs at full colour (no fade)
+  size_t n = 0;
+  for (const Rgb& c : f.led) {
+    if (c == colour::kGreen || c == colour::kYellow || c == colour::kRed) ++n;
+  }
+  return n;
+}
+
 void test_off_below_fill_start() {
   TEST_ASSERT_EQUAL_UINT32(0, lit(at(0.0f)));
-  TEST_ASSERT_EQUAL_UINT32(0, lit(at(3999.0f)));
+  TEST_ASSERT_EQUAL_UINT32(0, lit(at(999.0f)));
 }
 
-void test_one_pair_per_step() {
-  TEST_ASSERT_EQUAL_UINT32(2, lit(at(4000.0f)));
-  TEST_ASSERT_EQUAL_UINT32(2, lit(at(4277.0f)));
-  TEST_ASSERT_EQUAL_UINT32(4, lit(at(4279.0f)));
-  TEST_ASSERT_EQUAL_UINT32(16, lit(at(6200.0f)));
-  TEST_ASSERT_EQUAL_UINT32(18, lit(at(6223.0f)));
-  TEST_ASSERT_EQUAL_UINT32(18, lit(at(6499.0f)));
+void test_one_pair_per_500_rpm() {
+  TEST_ASSERT_EQUAL_UINT32(0, full(at(1000.0f)));   // first pair just starting to glow
+  TEST_ASSERT_EQUAL_UINT32(2, lit(at(1100.0f)));
+  TEST_ASSERT_EQUAL_UINT32(2, full(at(1500.0f)));
+  TEST_ASSERT_EQUAL_UINT32(6, full(at(2500.0f)));
+  TEST_ASSERT_EQUAL_UINT32(14, full(at(4500.0f)));
+  TEST_ASSERT_EQUAL_UINT32(26, full(at(7999.0f)));
+  TEST_ASSERT_EQUAL_UINT32(28, full(at(8000.0f)));
+  TEST_ASSERT_EQUAL_UINT32(28, full(at(9000.0f)));
 }
 
-void test_fill_starts_with_outer_pair_green() {
-  const LedFrame f = at(4000.0f);
-  TEST_ASSERT_EQUAL_UINT32(2, lit(f));
+void test_next_pair_fades_in() {
+  // Halfway through the 1500-2000 step: pair 1 (LEDs 1 and 26) at half brightness.
+  const LedFrame f = at(1750.0f);
   TEST_ASSERT_TRUE(f.led[0] == colour::kGreen);
-  TEST_ASSERT_TRUE(f.led[17] == colour::kGreen);
+  TEST_ASSERT_TRUE(f.led[27] == colour::kGreen);
+  TEST_ASSERT_UINT8_WITHIN(2, 127, f.led[1].g);
+  TEST_ASSERT_EQUAL_UINT8(f.led[1].g, f.led[26].g);
+  TEST_ASSERT_EQUAL_UINT8(0, f.led[2].g);
+  // The glow never dims as the rpm rises.
+  uint8_t prev = 0;
+  for (float rpm = 1500.0f; rpm < 2000.0f; rpm += 10.0f) {
+    const uint8_t g = at(rpm).led[1].g;
+    TEST_ASSERT_TRUE(g >= prev);
+    prev = g;
+  }
 }
 
 void test_fill_grows_from_both_ends_inwards() {
   size_t prev = 0;
-  for (float rpm = 4000.0f; rpm < 6500.0f; rpm += 25.0f) {
+  for (float rpm = 1000.0f; rpm <= 8000.0f; rpm += 25.0f) {
     const LedFrame f = at(rpm);
     const size_t n = lit(f);
     TEST_ASSERT_TRUE(n >= prev);
     TEST_ASSERT_EQUAL_UINT32(0, n % 2);  // always symmetrical pairs
     for (size_t i = 0; i < n / 2; ++i) {
       TEST_ASSERT_TRUE(f.led[i] != colour::kOff);
-      TEST_ASSERT_TRUE(f.led[17 - i] != colour::kOff);
+      TEST_ASSERT_TRUE(f.led[27 - i] != colour::kOff);
     }
     prev = n;
   }
-  TEST_ASSERT_EQUAL_UINT32(18, prev);  // full just before the redline
+  TEST_ASSERT_EQUAL_UINT32(28, prev);
 }
 
 void test_fill_colours_green_yellow_red() {
-  const LedFrame f = at(6499.0f);
-  // Pairs light at 4000, 4278, 4556, 4833 (green: below 5000) ...
-  for (size_t i = 0; i < 4; ++i) {
+  const LedFrame f = at(8000.0f);
+  for (size_t i = 0; i < 8; ++i) {  // pairs light at 1000 ... 4500: green
     TEST_ASSERT_TRUE(f.led[i] == colour::kGreen);
-    TEST_ASSERT_TRUE(f.led[17 - i] == colour::kGreen);
+    TEST_ASSERT_TRUE(f.led[27 - i] == colour::kGreen);
   }
-  // ... then yellow ...
-  for (size_t i = 4; i < 8; ++i) {
+  for (size_t i = 8; i < 11; ++i) {  // 5000, 5500, 6000: yellow
     TEST_ASSERT_TRUE(f.led[i] == colour::kYellow);
-    TEST_ASSERT_TRUE(f.led[17 - i] == colour::kYellow);
+    TEST_ASSERT_TRUE(f.led[27 - i] == colour::kYellow);
   }
-  // ... and the two LEDs that meet in the middle are red.
-  TEST_ASSERT_TRUE(f.led[8] == colour::kRed);
-  TEST_ASSERT_TRUE(f.led[9] == colour::kRed);
+  for (size_t i = 11; i < 14; ++i) {  // 6500, 7000, 7500: red, meeting in the middle
+    TEST_ASSERT_TRUE(f.led[i] == colour::kRed);
+    TEST_ASSERT_TRUE(f.led[27 - i] == colour::kRed);
+  }
 }
 
-void test_redline_is_solid_red() {
-  TEST_ASSERT_TRUE(all(at(6499.0f, 0), colour::kRed) == false);
-  for (int64_t t = 0; t < 400000; t += 62500) {
-    TEST_ASSERT_TRUE(all(at(6500.0f, t), colour::kRed));
-    TEST_ASSERT_TRUE(all(at(7200.0f, t), colour::kRed));
-    TEST_ASSERT_TRUE(all(at(8000.0f, t), colour::kRed));
-  }
+void test_no_flash_and_no_jump_at_6500() {
+  // Past 6500 the strip keeps filling red, it does not light everything.
+  TEST_ASSERT_EQUAL_UINT32(22, full(at(6500.0f)));
+  TEST_ASSERT_EQUAL_UINT32(24, full(at(7000.0f)));
+}
+
+void test_switched_off_shows_nothing() {
+  ShiftConfig off = kCfg;
+  off.enabled = false;
+  LedFrame f;
+  dash::shiftPattern(off, 7000.0f, true, f);
+  TEST_ASSERT_EQUAL_UINT32(0, lit(f));
 }
 
 void test_invalid_rpm_is_off() {
@@ -112,13 +137,13 @@ void test_invalid_rpm_is_off() {
 
 void test_shift_light_from_store() {
   Bench b;
-  b.car.rpm = 6600;
+  b.car.rpm = 8100;
   b.run(100);
   LedFrame f;
   // No alert state here: the over-rev alert would otherwise take over the LEDs.
   const dash::AlertView none;
   dash::shiftLight(kCfg, none, b.store, b.now_us, f);
-  TEST_ASSERT_TRUE(all(f, colour::kRed));
+  TEST_ASSERT_EQUAL_UINT32(28, full(f));
   // RPM goes stale: off
   b.silence(200);
   dash::shiftLight(kCfg, none, b.store, b.now_us, f);
@@ -147,7 +172,7 @@ void test_critical_alert_overrides_until_acknowledged() {
 
   b.alerts.acknowledge();
   dash::shiftLight(kCfg, b.view(), b.store, b.now_us, f);
-  TEST_ASSERT_EQUAL_UINT32(8, lit(f));  // back to the normal pattern at 5000 rpm
+  TEST_ASSERT_EQUAL_UINT32(16, lit(f));  // back to the normal pattern at 5000 rpm
 }
 
 void test_boot_sweep() {
@@ -155,9 +180,9 @@ void test_boot_sweep() {
   TEST_ASSERT_TRUE(dash::bootSweep(kCfg, 0, f));
   TEST_ASSERT_EQUAL_UINT32(2, lit(f));
   TEST_ASSERT_TRUE(dash::bootSweep(kCfg, 250000, f));
-  TEST_ASSERT_EQUAL_UINT32(10, lit(f));
+  TEST_ASSERT_EQUAL_UINT32(16, lit(f));
   TEST_ASSERT_TRUE(dash::bootSweep(kCfg, 600000, f));
-  TEST_ASSERT_EQUAL_UINT32(18, lit(f));
+  TEST_ASSERT_EQUAL_UINT32(28, lit(f));
   TEST_ASSERT_FALSE(dash::bootSweep(kCfg, 1000000, f));
   TEST_ASSERT_EQUAL_UINT32(0, lit(f));
 }
@@ -165,7 +190,7 @@ void test_boot_sweep() {
 void test_current_estimate_and_cap() {
   LedFrame f;
   for (Rgb& c : f.led) c = Rgb{255, 255, 255};
-  TEST_ASSERT_EQUAL_UINT32(18 * 60 + 18, dash::estimateCurrentMa(f));
+  TEST_ASSERT_EQUAL_UINT32(28 * 60 + 28, dash::estimateCurrentMa(f));
   dash::applyBrightness(f, 255, 300);
   TEST_ASSERT_TRUE(dash::estimateCurrentMa(f) <= 300);
   TEST_ASSERT_TRUE(f.led[0].r > 0);
@@ -177,26 +202,29 @@ void test_current_estimate_and_cap() {
   TEST_ASSERT_EQUAL_UINT8(40, n.led[0].r);
   TEST_ASSERT_EQUAL_UINT8(0, n.led[0].g);
 
-  // Redline (all red, full day level) fits under 300 mA
-  LedFrame red = at(6500.0f, 0);
-  dash::applyBrightness(red, kCfg.day_level, kCfg.max_current_ma);
-  TEST_ASSERT_TRUE(dash::estimateCurrentMa(red) <= 300);
+  // Default cap 2000 mA: the whole strip red or even white at full brightness fits
+  // untouched (28 white LEDs are about 1.7 A).
+  LedFrame white;
+  for (Rgb& c : white.led) c = Rgb{255, 255, 255};
+  dash::applyBrightness(white, kCfg.day_level, kCfg.max_current_ma);
+  TEST_ASSERT_EQUAL_UINT8(255, white.led[0].r);
+  TEST_ASSERT_TRUE(dash::estimateCurrentMa(white) <= kCfg.max_current_ma);
 }
 
 void test_pack_grb_order_for_the_ws2812b() {
   LedFrame f;
   f.led[0] = Rgb{1, 2, 3};
-  f.led[17] = Rgb{10, 20, 30};
+  f.led[27] = Rgb{10, 20, 30};
   uint8_t out[dash::kLedBytes];
-  TEST_ASSERT_EQUAL_UINT32(54, dash::packGrb(f, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_UINT32(84, dash::packGrb(f, out, sizeof(out)));
   // Green first, then red, then blue; LED 0 first.
   TEST_ASSERT_EQUAL_UINT8(2, out[0]);
   TEST_ASSERT_EQUAL_UINT8(1, out[1]);
   TEST_ASSERT_EQUAL_UINT8(3, out[2]);
   TEST_ASSERT_EQUAL_UINT8(0, out[3]);
-  TEST_ASSERT_EQUAL_UINT8(20, out[51]);
-  TEST_ASSERT_EQUAL_UINT8(10, out[52]);
-  TEST_ASSERT_EQUAL_UINT8(30, out[53]);
+  TEST_ASSERT_EQUAL_UINT8(20, out[81]);
+  TEST_ASSERT_EQUAL_UINT8(10, out[82]);
+  TEST_ASSERT_EQUAL_UINT8(30, out[83]);
 }
 
 void test_pack_grb_refuses_a_small_buffer() {
@@ -209,11 +237,12 @@ void test_pack_grb_refuses_a_small_buffer() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_off_below_fill_start);
-  RUN_TEST(test_fill_starts_with_outer_pair_green);
-  RUN_TEST(test_one_pair_per_step);
+  RUN_TEST(test_one_pair_per_500_rpm);
+  RUN_TEST(test_next_pair_fades_in);
   RUN_TEST(test_fill_grows_from_both_ends_inwards);
   RUN_TEST(test_fill_colours_green_yellow_red);
-  RUN_TEST(test_redline_is_solid_red);
+  RUN_TEST(test_no_flash_and_no_jump_at_6500);
+  RUN_TEST(test_switched_off_shows_nothing);
   RUN_TEST(test_invalid_rpm_is_off);
   RUN_TEST(test_shift_light_from_store);
   RUN_TEST(test_critical_alert_overrides_until_acknowledged);

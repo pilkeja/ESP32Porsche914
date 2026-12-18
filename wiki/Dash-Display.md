@@ -1,6 +1,6 @@
 # Dash display (Node B)
 
-Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus an 18-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
+Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus a 28-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
 
 ## Screens
 
@@ -54,7 +54,7 @@ Not every sensor will be there on day one, and that's fine. Each sensor has an *
 
 ## Shift light
 
-The LEDs start filling from both ends at 4000 RPM and meet in the middle at the 6500 RPM redline: green up to 5000 RPM, then yellow, with the two middle LEDs red. From 6500 RPM every LED goes solid red. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
+The LEDs fill from both ends like a bar graph, one pair per 500 RPM from 1000 RPM, and meet in the middle at 8000 RPM: green up to 5000 RPM, yellow up to 6500, then red. The next pair fades in smoothly as the RPM rises. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
 
 ## Alerts
 
