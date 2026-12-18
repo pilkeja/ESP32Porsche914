@@ -1,4 +1,4 @@
-// shift_leds.h - Node B: the 16-LED WS2812B shift light strip on GPIO 0.
+// shift_leds.h - Node B: the 28-LED WS2812B shift light strip on GPIO 0.
 //
 // Output only: the colours come from dash::shiftLight() in lib/p914_dash. The
 // data line goes through the 74AHCT125 level shifter (3.3 V -> 5 V), see

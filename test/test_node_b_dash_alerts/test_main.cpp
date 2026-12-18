@@ -304,13 +304,17 @@ void test_fuel_pressure_low_and_high_running_only() {
 void test_over_rev_no_hold_and_hysteresis() {
   Bench b;
   warm(b);
-  b.car.rpm = 6250;
+  // The distributor limits at 7500: the limiter holding there is normal.
+  b.car.rpm = 7500;
+  b.run(50);
+  TEST_ASSERT_FALSE(b.active(AlertId::kOverRev));
+  b.car.rpm = 7650;
   b.run(50);
   TEST_ASSERT_TRUE(b.active(AlertId::kOverRev));
-  b.car.rpm = 6150;
+  b.car.rpm = 7550;
   b.run(50);
   TEST_ASSERT_TRUE(b.active(AlertId::kOverRev));
-  b.car.rpm = 6050;
+  b.car.rpm = 7450;
   b.run(50);
   TEST_ASSERT_FALSE(b.active(AlertId::kOverRev));
 }
@@ -483,7 +487,7 @@ void test_critical_beats_warning_and_counts_others() {
   b.run(10100);
   b.car.oil_psi = 4.0f;
   b.run(1100);
-  b.car.rpm = 6300;  // over-rev is newest, but only a warning
+  b.car.rpm = 8100;  // over-rev is newest, but only a warning
   b.car.oil_psi = 4.0f;
   b.run(50);
   const dash::AlertView v = b.view();

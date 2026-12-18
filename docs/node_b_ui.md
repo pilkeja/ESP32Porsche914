@@ -15,7 +15,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
-| Shift light | 28 LEDs (60 LEDs/m strip, about 18.4 in): bar graph 1000 to 8000 RPM, 500 RPM per pair, green to 5000, yellow to 6500, red to 8000, next pair fades in; critical alerts always flash it (James 2026-12-17) |
+| Shift light | 28 LEDs (60 LEDs/m strip, about 18.4 in): bar graph 1000 to 7500 RPM (the distributor limiter is at 7500), 464 RPM per pair, green to 5000, yellow to 6500, red to 7500, next pair fades in; critical alerts always flash it (James 2026-12-17) |
 | Fuel system | Carburettors, regulator 2.5-2.8 psi; fuel pressure sender must be low range (0-15 psi) |
 | Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
@@ -78,7 +78,7 @@ The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-preview
 Choices made while building, also for James's OK:
 
 - The security shield sits in the title tab (left of the title) on every screen but Home, where it stands alone at the top of the dial between the 3 and 4. It is drawn above the alert ring, so it stays visible during an alert.
-- Home: the RPM arc runs 0 to 7000 with numbers 1 to 6 (the ends are left bare to make room for the fuel and battery tiles); ticks are red from the shift point. Big digits are 110 px, not 120, so the arc numbers do not touch them.
+- Home: the RPM arc runs 0 to 7500 with numbers 1 to 7 (the ends are left bare to make room for the fuel and battery tiles); the red zone and red ticks start at 6500 (James 2026-12-17), matching the shift light strip, and the arc turns yellow at about 5000. Big digits are 110 px, not 120, so the arc numbers do not touch them.
 - Critical: each tile gets a coloured border with its own alert; the oil pressure and oil temp side arcs follow the design.
 - Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
 - Peaks has no design: it uses a plain list in the same style.
@@ -125,9 +125,9 @@ The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18
 | RPM band | LEDs |
 | --- | --- |
 | Below 1000 | Off |
-| 1000 to 8000 | One pair (one LED from each end) per 500 RPM, 14 pairs, meeting in the middle at 8000. Pairs that start below 5000 RPM are green (8 pairs), below 6500 yellow (3 pairs), from 6500 red (3 pairs) |
-| Between steps | The next pair glows in proportion to how far the RPM is through its 500 RPM step, so the bar moves smoothly |
-| 8000 and above | Strip full, no flash |
+| 1000 to 7500 | One pair (one LED from each end) per 464 RPM, 14 pairs, meeting in the middle at 7500. Pairs that start below 5000 RPM are green (9 pairs), below 6500 yellow (3 pairs), from 6500 red (2 pairs) |
+| Between steps | The next pair glows in proportion to how far the RPM is through its 464 RPM step, so the bar moves smoothly |
+| 7500 and above | Strip full, no flash |
 
 - RPM stale, faulted, or engine stopped: LEDs off.
 - At boot, one 1 s sweep shows every LED works.
@@ -175,7 +175,7 @@ Starting values for the Type 4, adjustable in settings.
 | Overcharging | Critical | Battery over 15.0 V | 2 s | Under 14.7 V |
 | Low fuel | Warning | Fuel level under 12 % | 10 s | Over 15 % |
 | Low fuel pressure | Warning | Engine running and fuel pressure under 2.0 psi (carbs, regulator 2.5 to 2.8 psi); high warning over 3.5 psi, which can push past the float needles | 1 s | Back between 2.3 and 3.2 psi |
-| Over-rev | Warning | RPM over 6200 or 0x100 RPM fault | none | Under 6100 |
+| Over-rev | Warning | RPM over 7600 (the distributor limiter holds the engine at 7500, so only a failed limiter gets here) or 0x100 RPM fault | none | Under 7500 |
 | Knock | Warning | 0x110 `level` = 1 (a knock event in the last second). The banner names the side: "KNOCK CYL 1-2", "KNOCK CYL 3-4" or "KNOCK" when both | none (Node E already debounces) | `level` back to 0 |
 | Heavy knock | Critical | 0x110 `level` = 2 (3 or more events a second for 2 s). The ring shows "HEAVY KNOCK" and the side | none | `level` below 2 |
 | Node lost | Warning | No heartbeat from a fitted node for 3 s. Warning, not critical, because analog gauges back up everything critical. The amber banner names the node, e.g. "ENGINE NODE LOST", stays on screen until it returns, and the affected values show grey dashes | none | Heartbeat back |

@@ -56,12 +56,14 @@ Not every sensor will be there on day one, and that's fine. Each sensor has an *
 
 ## Shift light
 
-The LEDs fill from both ends like a bar graph, one pair per 500 RPM from 1000 RPM, and meet in the middle at 8000 RPM: green up to 5000 RPM, yellow up to 6500, then red. The next pair fades in smoothly as the RPM rises. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
+The big round RPM dial on the Home screen uses the same scale as the strip: 0 to 7500 RPM, yellow from about 5000, and the red zone and red ticks from 6500.
+
+The LEDs fill from both ends like a bar graph, one pair per 464 RPM from 1000 RPM, and meet in the middle at 7500 RPM (your distributor limiter): green up to 5000 RPM, yellow up to 6500, then red. The next pair fades in smoothly as the RPM rises. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
 
 ## Alerts
 
 - **Critical** (low oil pressure, very hot heads or oil, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps, but the red ring stays until the problem is gone.
-- **Warning** (things like low fuel, not charging, a lean mixture, a sensor fault or a node going quiet): an amber banner across the top.
+- **Warning** (things like low fuel, not charging, a lean mixture, a sensor fault or a node going quiet): an amber banner across the top. Over-rev is a warning too, but only above 7600 RPM. The distributor stops the engine at 7500, so the red zone up to 7500 is normal driving; a warning means the limiter is not doing its job or the reading is wrong.
 - A broken or missing sensor shows grey dashes, never a believable but wrong number, and never sets off a false alarm.
 - **Knock** (from the knock node): an amber **KNOCK** banner naming the side, for example "KNOCK CYL 1-2", or a red-ring **HEAVY KNOCK** alert when it keeps knocking. The dash only shows it; nothing changes the ignition timing. See [[Knock Sensing|Knock-Sensing]].
 - If the engine node goes quiet, the banner says so and stays up. The car's analog gauges remain the backup for everything critical.

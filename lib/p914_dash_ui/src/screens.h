@@ -66,8 +66,8 @@ class HomePage : public Page {
   lv_obj_t* dial_ = nullptr;
   float needle_ = 0.0f;
   bool needle_live_ = false;
-  float shift_ = 0.857f;
-  float max_rpm_ = 7000.0f;
+  float shift_ = 6500.0f / 7500.0f;
+  float max_rpm_ = 7500.0f;
   Value big_;
   lv_obj_t* big_unit_ = nullptr;
   Value small_;
