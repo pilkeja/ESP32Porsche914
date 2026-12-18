@@ -92,7 +92,7 @@ Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). What's left: the shift-light LEDs, remembering your settings and last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are now driven by the board too (wiring on [[Build Node B|Build-Node-B]]). What's left: setting the shift RPM and day/night brightness on the dash, remembering your settings and last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
 
 ## Testing the board (self-test)
 

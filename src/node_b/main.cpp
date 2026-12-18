@@ -8,7 +8,8 @@
 // tap to acknowledge alerts (and swap RPM / MPH on Home), hold 2 s on Peaks
 // to reset them, hold 2 s on Diagnostics for Settings > Sensors.
 //
-// Not yet: the shift light LEDs, saving settings and the last screen in NVS,
+// Not yet: the shift light's day/night brightness and shift RPM from settings
+// (it runs on the defaults), saving settings and the last screen in NVS,
 // sending the Sensors screen's changes to Node A, and the RTC. The switches
 // on the Sensors screen move, but Save does not send anything yet.
 //
@@ -17,6 +18,7 @@
 // heartbeat (state 3 = fault) goes out, and the console repeats why.
 //
 // Tasks (periodic work uses vTaskDelayUntil; each task feeds the watchdog):
+//   shift_light - 100 Hz: RPM pattern or red critical flash to the WS2812B strip
 //   ui        - LVGL (the only task that touches it), alerts, buzzer, 100 Hz
 //   can_rx    - drains the TWAI RX queue into the dash store
 //   can_health- TWAI state changes and bus-off recovery, status line every 5 s
@@ -45,6 +47,7 @@
 #include "dash_hw.h"
 #include "lvgl_port.h"
 #include "pins.h"
+#include "shift_leds.h"
 
 namespace {
 
@@ -75,6 +78,13 @@ dash::ViewSettings g_settings;
 dash::DashView g_view;
 dash_ui::DashUi g_ui;
 bool g_buzzer_on = false;
+
+// Alert state for the shift light: written by the UI task at 20 Hz, read by
+// the shift_light task, shared through this spinlock.
+portMUX_TYPE g_led_mux = portMUX_INITIALIZER_UNLOCKED;
+dash::AlertView g_led_alerts;
+int64_t g_led_alerts_us = 0;
+bool g_leds_ok = false;
 
 void subscribeWatchdog(const char* task_name) {
   const esp_err_t err = esp_task_wdt_add(nullptr);
@@ -159,6 +169,10 @@ void refreshView() {
     src.can.errors = c.bus_errors;
   }
   dash::buildView(src, now_us, g_view);
+  portENTER_CRITICAL(&g_led_mux);
+  g_led_alerts = g_view.alert;
+  g_led_alerts_us = now_us;
+  portEXIT_CRITICAL(&g_led_mux);
   g_ui.update(g_view);
 
   if (g_view.alert.buzzer_on != g_buzzer_on && dash_hw::buzzer(g_i2c, g_view.alert.buzzer_on)) {
@@ -186,6 +200,45 @@ void uiTask(void*) {
       refreshView();
     }
     lv_timer_handler();
+  }
+}
+
+// 100 Hz straight from the store, so the LEDs never wait on screen drawing.
+// One start-up sweep, then the shift pattern (or the red critical flash).
+void shiftLightTask(void*) {
+  subscribeWatchdog("shift_light");
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kShiftPeriodMs);
+  const dash::ShiftConfig shift_cfg;
+  const int64_t start_us = esp_timer_get_time();
+  const int64_t max_age_us = static_cast<int64_t>(cfg::kShiftAlertMaxAgeMs) * 1000;
+  static dash::DashStore store;  // this task only; static to keep it off the small stack
+  dash::LedFrame frame;
+  uint32_t failures = 0;
+  int64_t last_print_us = 0;
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    const int64_t now_us = esp_timer_get_time();
+    if (!dash::bootSweep(shift_cfg, now_us - start_us, frame)) {
+      dash::AlertView alerts;
+      portENTER_CRITICAL(&g_store_mux);
+      store = g_store;
+      portEXIT_CRITICAL(&g_store_mux);
+      portENTER_CRITICAL(&g_led_mux);
+      if (now_us - g_led_alerts_us <= max_age_us) alerts = g_led_alerts;
+      portEXIT_CRITICAL(&g_led_mux);
+      dash::shiftLight(shift_cfg, alerts, store, now_us, frame);
+    }
+    dash::applyBrightness(frame, shift_cfg.day_level, shift_cfg.max_current_ma);
+    if (!shift_leds::show(frame)) {
+      ++failures;
+      if (now_us - last_print_us >= static_cast<int64_t>(cfg::kShiftErrorPrintMs) * 1000) {
+        last_print_us = now_us;
+        Serial.printf("[LEDS] write to the strip failed (%lu so far)\r\n",
+                      static_cast<unsigned long>(failures));
+      }
+    }
   }
 }
 
@@ -391,6 +444,15 @@ void setup() {
                    "bus every value shows grey dashes and an amber ENGINE NODE LOST banner.");
   }
 
+  if (!g_blocked) {
+    g_leds_ok = shift_leds::begin();
+    Serial.printf("Shift light: %s (%u LEDs on GPIO%u)\r\n",
+                  g_leds_ok ? "started" : "FAILED to start the RMT output",
+                  static_cast<unsigned>(dash::kLedCount), pins::kLedData);
+    if (g_leds_ok) {
+      startTask(shiftLightTask, "shift_light", cfg::kShiftTaskStack, cfg::kShiftTaskPrio);
+    }
+  }
   if (g_display_ok) startTask(uiTask, "ui", cfg::kUiTaskStack, cfg::kUiTaskPrio);
   if (g_can_ok) {
     startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);

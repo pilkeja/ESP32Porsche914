@@ -71,6 +71,12 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
 // seen to work. Returns false (and all off) once the sweep is over.
 bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out);
 
+// WS2812B wants each LED as three bytes in green, red, blue order. Writes
+// kLedCount * 3 bytes to `out` (LED 0 first) and returns the count, or 0 when
+// `capacity` is too small.
+constexpr size_t kLedBytes = kLedCount * 3;
+size_t packGrb(const LedFrame& frame, uint8_t* out, size_t capacity);
+
 // Estimated strip current in mA (WS2812B: about 20 mA per colour channel at
 // full, plus about 1 mA per LED idle).
 uint32_t estimateCurrentMa(const LedFrame& frame);

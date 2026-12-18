@@ -177,6 +177,29 @@ void test_current_estimate_and_cap() {
   TEST_ASSERT_TRUE(dash::estimateCurrentMa(blue) <= 300);
 }
 
+void test_pack_grb_order_for_the_ws2812b() {
+  LedFrame f;
+  f.led[0] = Rgb{1, 2, 3};
+  f.led[15] = Rgb{10, 20, 30};
+  uint8_t out[dash::kLedBytes];
+  TEST_ASSERT_EQUAL_UINT32(48, dash::packGrb(f, out, sizeof(out)));
+  // Green first, then red, then blue; LED 0 first.
+  TEST_ASSERT_EQUAL_UINT8(2, out[0]);
+  TEST_ASSERT_EQUAL_UINT8(1, out[1]);
+  TEST_ASSERT_EQUAL_UINT8(3, out[2]);
+  TEST_ASSERT_EQUAL_UINT8(0, out[3]);
+  TEST_ASSERT_EQUAL_UINT8(20, out[45]);
+  TEST_ASSERT_EQUAL_UINT8(10, out[46]);
+  TEST_ASSERT_EQUAL_UINT8(30, out[47]);
+}
+
+void test_pack_grb_refuses_a_small_buffer() {
+  LedFrame f;
+  uint8_t out[dash::kLedBytes - 1];
+  TEST_ASSERT_EQUAL_UINT32(0, dash::packGrb(f, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_UINT32(0, dash::packGrb(f, nullptr, 48));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_off_below_fill_start);
@@ -191,5 +214,7 @@ int main() {
   RUN_TEST(test_critical_alert_overrides_until_acknowledged);
   RUN_TEST(test_boot_sweep);
   RUN_TEST(test_current_estimate_and_cap);
+  RUN_TEST(test_pack_grb_order_for_the_ws2812b);
+  RUN_TEST(test_pack_grb_refuses_a_small_buffer);
   return UNITY_END();
 }

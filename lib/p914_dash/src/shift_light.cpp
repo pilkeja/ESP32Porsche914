@@ -77,6 +77,16 @@ bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {
   return true;
 }
 
+size_t packGrb(const LedFrame& frame, uint8_t* out, size_t capacity) {
+  if (out == nullptr || capacity < kLedBytes) return 0;
+  for (size_t i = 0; i < kLedCount; ++i) {
+    out[i * 3 + 0] = frame.led[i].g;
+    out[i * 3 + 1] = frame.led[i].r;
+    out[i * 3 + 2] = frame.led[i].b;
+  }
+  return kLedBytes;
+}
+
 uint32_t estimateCurrentMa(const LedFrame& frame) {
   uint32_t sum = 0;
   for (const Rgb& c : frame.led) sum += static_cast<uint32_t>(c.r) + c.g + c.b;
