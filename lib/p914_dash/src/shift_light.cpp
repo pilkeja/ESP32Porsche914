@@ -32,13 +32,12 @@ uint8_t scale(uint8_t v, uint32_t num, uint32_t den) {
 
 }  // namespace
 
-void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, int64_t now_us, LedFrame& out) {
+void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out) {
   fill(out, colour::kOff);
   if (!valid || !(rpm >= cfg.fill_start_rpm)) return;
 
   if (rpm >= cfg.redline_rpm) {
-    const int64_t half = cfg.flash_half_us > 0 ? cfg.flash_half_us : 1;
-    if ((now_us / half) % 2 == 0) fill(out, colour::kRed);
+    fill(out, colour::kRed);  // solid, no flash: every remaining LED goes red
     return;
   }
   // The band is split into one step per pair: the first pair lights at the
@@ -60,7 +59,7 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
     return;
   }
   const Reading rpm = store.read(Sig::kRpm, now_us);
-  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), now_us, out);
+  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), out);
 }
 
 bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {

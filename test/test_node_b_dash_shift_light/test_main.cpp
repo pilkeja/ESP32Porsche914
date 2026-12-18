@@ -33,9 +33,9 @@ bool all(const LedFrame& f, Rgb c) {
   return true;
 }
 
-LedFrame at(float rpm, int64_t now_us = 0, bool valid = true) {
+LedFrame at(float rpm, int64_t = 0, bool valid = true) {
   LedFrame f;
-  dash::shiftPattern(kCfg, rpm, valid, now_us, f);
+  dash::shiftPattern(kCfg, rpm, valid, f);
   return f;
 }
 
@@ -96,11 +96,13 @@ void test_fill_colours_green_yellow_red() {
   TEST_ASSERT_TRUE(f.led[9] == colour::kRed);
 }
 
-void test_redline_flashes_red_at_8_hz() {
-  TEST_ASSERT_TRUE(all(at(6500.0f, 0), colour::kRed));
-  TEST_ASSERT_TRUE(all(at(6500.0f, 62500), colour::kOff));
-  TEST_ASSERT_TRUE(all(at(7000.0f, 125000), colour::kRed));
-  TEST_ASSERT_TRUE(all(at(7000.0f, 187500), colour::kOff));
+void test_redline_is_solid_red() {
+  TEST_ASSERT_TRUE(all(at(6499.0f, 0), colour::kRed) == false);
+  for (int64_t t = 0; t < 400000; t += 62500) {
+    TEST_ASSERT_TRUE(all(at(6500.0f, t), colour::kRed));
+    TEST_ASSERT_TRUE(all(at(7200.0f, t), colour::kRed));
+    TEST_ASSERT_TRUE(all(at(8000.0f, t), colour::kRed));
+  }
 }
 
 void test_invalid_rpm_is_off() {
@@ -115,14 +117,8 @@ void test_shift_light_from_store() {
   LedFrame f;
   // No alert state here: the over-rev alert would otherwise take over the LEDs.
   const dash::AlertView none;
-  ShiftConfig fast = kCfg;
-  fast.flash_half_us = 5000;  // short phases: the reading stays fresh between the two frames
-  const int64_t phase = (b.now_us / 5000) * 5000;
-  dash::shiftLight(fast, none, b.store, phase, f);
-  LedFrame g;  // the redline flash is red in one half period and dark in the other
-  dash::shiftLight(fast, none, b.store, phase + 5000, g);
-  TEST_ASSERT_TRUE(all(f, colour::kRed) != all(g, colour::kRed));
-  TEST_ASSERT_TRUE(all(f, colour::kRed) || all(g, colour::kRed));
+  dash::shiftLight(kCfg, none, b.store, b.now_us, f);
+  TEST_ASSERT_TRUE(all(f, colour::kRed));
   // RPM goes stale: off
   b.silence(200);
   dash::shiftLight(kCfg, none, b.store, b.now_us, f);
@@ -181,7 +177,7 @@ void test_current_estimate_and_cap() {
   TEST_ASSERT_EQUAL_UINT8(40, n.led[0].r);
   TEST_ASSERT_EQUAL_UINT8(0, n.led[0].g);
 
-  // Redline flash (all red, full day level) fits under 300 mA
+  // Redline (all red, full day level) fits under 300 mA
   LedFrame red = at(6500.0f, 0);
   dash::applyBrightness(red, kCfg.day_level, kCfg.max_current_ma);
   TEST_ASSERT_TRUE(dash::estimateCurrentMa(red) <= 300);
@@ -217,7 +213,7 @@ int main() {
   RUN_TEST(test_one_pair_per_step);
   RUN_TEST(test_fill_grows_from_both_ends_inwards);
   RUN_TEST(test_fill_colours_green_yellow_red);
-  RUN_TEST(test_redline_flashes_red_at_8_hz);
+  RUN_TEST(test_redline_is_solid_red);
   RUN_TEST(test_invalid_rpm_is_off);
   RUN_TEST(test_shift_light_from_store);
   RUN_TEST(test_critical_alert_overrides_until_acknowledged);

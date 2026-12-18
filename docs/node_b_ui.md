@@ -15,7 +15,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
-| Shift light | 18 LEDs (60 LEDs/m strip, about 11 in), fill from 4000 RPM, redline 6500 RPM (James 2026-12-17; replaces 16 LEDs / 6000 / 6200) |
+| Shift light | 18 LEDs (60 LEDs/m strip, about 11 in), fill from 4000 RPM, solid red from the 6500 RPM redline (James 2026-12-17; replaces 16 LEDs / 6000 / 6200) |
 | Fuel system | Carburettors, regulator 2.5-2.8 psi; fuel pressure sender must be low range (0-15 psi) |
 | Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
@@ -126,7 +126,7 @@ The 18-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 18 LEDs) fills fr
 | --- | --- |
 | Below 4000 | Off |
 | 4000 to 6500 | Fill in pairs from both ends inwards, one pair per 278 RPM (9 pairs). A pair that lights below 5000 is green, below 6500 yellow; the last pair, in the middle, is red. Full from about 6220 |
-| 6500 (redline) and above | All LEDs flash red at 8 Hz |
+| 6500 (redline) up to 8000 and above | Every LED solid red (no flash) |
 
 - RPM stale, faulted, or engine stopped: LEDs off.
 - At boot, one 1 s sweep shows every LED works.

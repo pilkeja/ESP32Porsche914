@@ -54,7 +54,7 @@ Not every sensor will be there on day one, and that's fine. Each sensor has an *
 
 ## Shift light
 
-The LEDs start filling from both ends at 4000 RPM and meet in the middle at the 6500 RPM redline: green up to 5000 RPM, then yellow, with the two middle LEDs red. From 6500 RPM the whole strip flashes red. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
+The LEDs start filling from both ends at 4000 RPM and meet in the middle at the 6500 RPM redline: green up to 5000 RPM, then yellow, with the two middle LEDs red. From 6500 RPM every LED goes solid red. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
 
 ## Alerts
 
