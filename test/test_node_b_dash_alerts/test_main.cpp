@@ -304,17 +304,17 @@ void test_fuel_pressure_low_and_high_running_only() {
 void test_over_rev_no_hold_and_hysteresis() {
   Bench b;
   warm(b);
-  // 6500 to 8000 is the normal red zone: no warning there.
+  // The distributor limits at 7500: the limiter holding there is normal.
   b.car.rpm = 7500;
   b.run(50);
   TEST_ASSERT_FALSE(b.active(AlertId::kOverRev));
-  b.car.rpm = 8050;
+  b.car.rpm = 7650;
   b.run(50);
   TEST_ASSERT_TRUE(b.active(AlertId::kOverRev));
-  b.car.rpm = 7950;
+  b.car.rpm = 7550;
   b.run(50);
   TEST_ASSERT_TRUE(b.active(AlertId::kOverRev));
-  b.car.rpm = 7850;
+  b.car.rpm = 7450;
   b.run(50);
   TEST_ASSERT_FALSE(b.active(AlertId::kOverRev));
 }

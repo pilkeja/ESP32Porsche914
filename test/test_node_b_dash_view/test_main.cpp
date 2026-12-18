@@ -82,8 +82,8 @@ void test_values_in_display_units_imperial() {
   TEST_ASSERT_TRUE(v.oil.visible);
   TEST_ASSERT_TRUE(v.oil.has_value);
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 52.0f / 80.0f, v.oil.fraction);
-  TEST_ASSERT_FLOAT_WITHIN(0.01f, 3254.0f / 8000.0f, v.rpm.fraction);
-  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6500.0f / 8000.0f, v.shift_fraction);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 3254.0f / 7500.0f, v.rpm.fraction);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6500.0f / 7500.0f, v.shift_fraction);
 }
 
 void test_values_in_display_units_metric() {

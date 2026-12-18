@@ -2,7 +2,7 @@
 //
 // Implements "Shift light" in docs/node_b_ui.md: off below the fill start,
 // is a bar graph from both ends inwards towards the middle, one pair per
-// 500 rpm from 1000 to 8000 (green to 5000, yellow to 6500, red to 8000); the
+// 464 rpm from 1000 to 7500 (green to 5000, yellow to 6500, red to 7500); the
 // next pair fades in as the rpm moves through its step. It gives way to the
 // red critical-alert flash until the driver acknowledges it, even when the
 // lights are switched off.
@@ -50,7 +50,7 @@ struct LedFrame {
 
 struct ShiftConfig {
   float fill_start_rpm = 1000.0f;    // first pair starts to glow here
-  float full_rpm = 8000.0f;          // last pair (the middle two LEDs) is full here
+  float full_rpm = 7500.0f;          // last pair (the middle two LEDs) is full here
   float green_until_rpm = 5000.0f;   // a pair that lights below this is green ...
   float yellow_until_rpm = 6500.0f;  // ... yellow below this, red from here up
   bool enabled = true;               // false: no rpm fill (alerts still flash)
