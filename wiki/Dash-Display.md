@@ -1,6 +1,6 @@
 # Dash display (Node B)
 
-Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus a 16-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
+Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus a 28-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
 
 ## Screens
 
@@ -45,6 +45,8 @@ These are the real dash screens, drawn by the actual dash code with made-up car 
 | ![Sensors](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/10_settings_sensors.png) | ![Critical alert](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/11_alert_critical.png) | ![Acknowledged](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/12_alert_acknowledged.png) |
 | **Warning banner** | **Sensor fault** | **Key-on, engine node not heard yet** |
 | ![Node lost](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/13_node_lost.png) | ![Sensor fault](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/06_critical_fault.png) | ![Waiting](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/01_home_waiting.png) |
+| **Settings** | | |
+| ![Settings](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/15_settings.png) | | |
 
 All of them, including the start-up splash and the boot-check failure screen, are in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens). The splash is a plain "914" placeholder; your own start-up picture stays on your PC.
 
@@ -54,7 +56,7 @@ Not every sensor will be there on day one, and that's fine. Each sensor has an *
 
 ## Shift light
 
-The LEDs start filling from both ends at 4800 RPM (green, then yellow, then red), are full by 5850, flash blue at the 6000 RPM shift point, and go solid red above 6200 RPM. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
+The LEDs fill from both ends like a bar graph, one pair per 500 RPM from 1000 RPM, and meet in the middle at 8000 RPM: green up to 5000 RPM, yellow up to 6500, then red. The next pair fades in smoothly as the RPM rises. They switch off if the RPM reading is lost or the engine stops, and sweep once at start-up so you can see every LED works.
 
 ## Alerts
 
@@ -92,7 +94,7 @@ Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). What's left: the shift-light LEDs, remembering your settings and last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are now driven by the board too (wiring on [[Build Node B|Build-Node-B]]). What's left: setting the shift RPM, units and alert limits on the dash, remembering the last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
 
 ## Testing the board (self-test)
 
@@ -112,7 +114,7 @@ Once the board has passed its self-test, the dash firmware `node_b` puts the rea
 
 Every time it starts, it first runs a short version of the self-test (memory, CAN, screen, touch, and a check that the full self-test passed on this board). If anything fails, the screen shows **BOOT CHECK FAILED** with the reason and the dash doesn't run, so a faulty board never shows numbers you might trust.
 
-Then a "914" splash shows for about 1.5 seconds and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert (on Home, a tap also swaps the big RPM and MPH), hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics to open Settings > Sensors.
+Then a "914" splash shows for about 1.5 seconds and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert (on Home, a tap also swaps the big RPM and MPH), hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings. There you can switch the shift light off and slide its brightness up or down; the dash remembers both. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
 
 **On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical, Engine tuning and Peaks screens have nothing to show yet, so swiping may skip them. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
 

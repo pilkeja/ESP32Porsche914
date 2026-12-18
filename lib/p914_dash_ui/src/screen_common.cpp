@@ -68,6 +68,19 @@ void Tile::set(const dash::ValueView& v, const char* unit_text) {
   lv_obj_set_style_border_opa(box, alarm ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 }
 
+lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary) {
+  lv_obj_t* b = lv_button_create(parent);
+  lv_obj_set_size(b, 116, 40);
+  lv_obj_align(b, LV_ALIGN_CENTER, x, y);
+  lv_obj_set_style_radius(b, 12, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_bg_color(b, hex(primary ? colour::kTab : colour::kBg), 0);
+  lv_obj_set_style_border_color(b, hex(primary ? colour::kGreen : colour::kPanelBorder), 0);
+  lv_obj_set_style_border_width(b, 2, 0);
+  label(b, &dash_text_18, primary ? colour::kGreen : colour::kLabel, text);
+  return b;
+}
+
 lv_obj_t* Page::makeRoot(lv_obj_t* parent) {
   root = plain(parent);
   lv_obj_set_size(root, kScreenSize, kScreenSize);

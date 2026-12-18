@@ -2,7 +2,7 @@
 
 Approved by James on 2026-12-14. This is the design for Node B, the dash display. The CAN layouts it reads are in [can_map.md](can_map.md); the system design is in [architecture.md](architecture.md).
 
-Node B is a read-only cockpit display. It listens to CAN, draws swipeable gauge screens on the 480x480 round touch screen, drives a 16-LED WS2812B shift light, and raises alerts. It never sends anything that can affect the engine.
+Node B is a read-only cockpit display. It listens to CAN, draws swipeable gauge screens on the 480x480 round touch screen, drives a 28-LED WS2812B shift light, and raises alerts. It never sends anything that can affect the engine.
 
 Wokwi cannot simulate this board, so display code on hardware waits for the board self-test (CLAUDE.md hardware gate). The pure logic (`lib/p914_dash`: alert rules, shift-light pattern, security icon, unit conversion, staleness) is built and unit-tested on `native` first.
 
@@ -15,7 +15,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
-| Shift light | 16 LEDs, shift at 6000 RPM, over-rev at 6200 RPM |
+| Shift light | 28 LEDs (60 LEDs/m strip, about 18.4 in): bar graph 1000 to 8000 RPM, 500 RPM per pair, green to 5000, yellow to 6500, red to 8000, next pair fades in; critical alerts always flash it (James 2026-12-17) |
 | Fuel system | Carburettors, regulator 2.5-2.8 psi; fuel pressure sender must be low range (0-15 psi) |
 | Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
@@ -83,7 +83,7 @@ Choices made while building, also for James's OK:
 - Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
 - Peaks has no design: it uses a plain list in the same style.
 - Acknowledged critical alert: the ring stays steady with the alert name and value on a red pill at its foot.
-- Settings: only the Sensors screen is built so far; the settings menu (shift RPM, brightness, units, thresholds) follows.
+- Settings: built so far are the shift light on/off switch and brightness slider (`15_settings.png`) and, behind its SENSORS button, the Sensors screen. Shift RPM, units and thresholds follow.
 
 ## Screens and navigation
 
@@ -96,7 +96,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 5 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x70x |
-| S | Settings | Shift RPM, brightness, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
 
@@ -120,19 +120,41 @@ The security icon sits at the top centre of every screen (see [Security indicato
 
 ## Shift light
 
-The 16-LED WS2812B strip fills from the outside in as RPM rises, then flashes at the shift point. It runs in its own 100 Hz task straight from 0x100 (50 Hz), so it never waits on screen drawing.
+The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18.4 in) is a bar graph that fills from both ends towards the middle as RPM rises. It runs in its own 100 Hz task straight from 0x100 (50 Hz), so it never waits on screen drawing.
 
 | RPM band | LEDs |
 | --- | --- |
-| Below 4800 | Off |
-| 4800 to 6000 | Fill in pairs from both ends inwards, one pair per 150 RPM: 3 pairs green, 3 yellow, 2 red; full from 5850 |
-| 6000 (shift point) and above | All LEDs flash blue at 8 Hz |
-| Above 6200 (over-rev) | All LEDs solid red |
+| Below 1000 | Off |
+| 1000 to 8000 | One pair (one LED from each end) per 500 RPM, 14 pairs, meeting in the middle at 8000. Pairs that start below 5000 RPM are green (8 pairs), below 6500 yellow (3 pairs), from 6500 red (3 pairs) |
+| Between steps | The next pair glows in proportion to how far the RPM is through its 500 RPM step, so the bar moves smoothly |
+| 8000 and above | Strip full, no flash |
 
 - RPM stale, faulted, or engine stopped: LEDs off.
 - At boot, one 1 s sweep shows every LED works.
 - Two brightness levels (day, night), set in settings or by the RTC clock. Brightness is capped so the strip draws under 300 mA.
-- The shift RPM is stored in Node B's NVS and set from the settings screen.
+- Settings screen: a shift light switch (off = no RPM fill) and a brightness slider from 5 % to 100 % (100 % = the full brightness the 2 A strip supply allows). Both apply live and are saved in Node B's NVS (`led_on`, `led_pct`) when the finger comes off the slider or the switch is flipped.
+- A critical alert always flashes the strip red at full brightness, even when the switch is off.
+
+### Shift light wiring
+
+The ESP32-S3 outputs 3.3 V, but a WS2812B strip run from 5 V wants a data "high" of at least 0.7 x 5 V = 3.5 V, so the data line goes through one gate of a **SN74AHCT125N** (DIP-14, powered from 5 V, accepts 3.3 V inputs). GPIO 0 drives only the gate's input, so the gate cannot pull GPIO 0 low at reset (the BOOT-button strapping rule above).
+
+| From | To |
+| --- | --- |
+| Node B header **IO0** (GPIO 0) | 74AHCT125 pin 2 (1A) |
+| 74AHCT125 pin 3 (1Y) | 330 ohm resistor, then strip **DIN** |
+| 74AHCT125 pin 1 (1OE, active low) | GND |
+| 74AHCT125 pin 14 (VCC) | +5 V, with a 100 nF ceramic capacitor from pin 14 to pin 7 right at the chip |
+| 74AHCT125 pin 7 (GND) | GND |
+| Unused gates: pins 4, 10, 13 (OE) and 5, 9, 12 (A inputs) | GND (inputs must never float) |
+| Strip **+5V** | +5 V from the buck converter (not from the board), with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND at the strip end |
+| Strip **GND** | GND, joined to Node B's GND pin on the header and the buck converter's GND |
+
+- The strip is 28 LEDs (cut a longer strip at the copper pads between two LEDs; keep the end with the DIN pad), data flows in one direction: connect to the end marked **DIN** (arrow pointing away from it). The strip is capped in firmware at 2 A (`ShiftConfig::max_current_ma`; 28 LEDs at full white draw about 1.7 A, full red about 0.6 A), so use a 2 A fuse on the +5 V feed and 18 AWG wire for it, from the buck converter.
+- Common ground is the one wire people forget: without it the strip flickers or shows random colours.
+- Bring-up (`node_b_bringup`) already checks that GPIO 0 reads high; do the check with the strip and chip disconnected first, then fit them and flash `node_b`.
+
+Firmware: `src/node_b/shift_leds.*` sends the frame from `dash::shiftLight()` with one RMT channel on GPIO 0 (10 MHz tick, WS2812B timings in `config.h`). The `shift_light` task runs every 10 ms, plays the 1 s start-up sweep, then the RPM pattern or the red critical flash. The alert state it needs is copied from the UI task at 20 Hz; if that copy is older than 0.5 s the red override is dropped and the RPM pattern shows. Day and night brightness and the shift RPM from settings are not built yet: the defaults in `ShiftConfig` apply.
 
 ## Alerts and takeovers
 
@@ -182,7 +204,7 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
 - **No false alarms on bad data:** an alert rule only runs on a signal whose state is OK. A stale or faulted sensor raises "sensor fault" instead of "low oil pressure".
 - **Engine-off:** oil pressure, charging and fuel pressure alerts stay quiet while the engine is stopped (0x101 bit 0 or RPM 0), so key-on does not set them off.
 - **Display only:** Node B never asks any node to cut ignition or fuel.
-- **Shift light backup:** during a critical alert, all 16 LEDs flash red at 2 Hz (this takes priority over the shift pattern until acknowledged), so the alert is seen even when eyes are on the road.
+- **Shift light backup:** during a critical alert, all 28 LEDs flash red at 2 Hz (this takes priority over the shift pattern until acknowledged), so the alert is seen even when eyes are on the road.
 
 ## Security indicator
 
@@ -298,8 +320,9 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Boot check** at every start (hardware gate): `board_checks::runBootCheck()` (chip, flash and PSRAM size, a 128 KiB PSRAM pattern, internal RAM, NVS, CAN loopback, reset history, and a bring-up pass v1 or later recorded on this board), then the I2C chips, display, backlight and touch. Any failure: the screen shows "BOOT CHECK FAILED" and the failed checks, no values are drawn, only the heartbeat (state 3, fault) is sent, and the console repeats the reason every 5 s. If CAN loopback failed, the dash stays off the bus.
 - **Drawing:** LVGL renders into a 40-line partial buffer in internal RAM; the flush copies it into the RGB panel's single PSRAM frame buffer (with the bounce buffers from bring-up). LVGL's 256 KiB pool is allocated once in PSRAM by `lv_init()` through `LV_MEM_POOL_ALLOC` (`lib/p914_dash_ui/conf/lv_pool.h`). The two-frame-buffer, tear-free set-up in "Memory and drawing" is a later step.
 - **Tasks:** `ui` (priority 2, 10 ms: LVGL timer handler; every 50 ms it copies the store under its spinlock, runs the alerts, knock bars and peaks, builds the view, updates the screens and drives the buzzer), `can_rx` (5, decodes frames into the store), `can_health` (3, 50 ms: bus-off recovery with backoff and a cap, status line every 5 s), `heartbeat` (1, 0x702 at 1 Hz). Step 1 folds the alerts task into the UI task.
-- **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings > Sensors.
-- **Not yet:** shift-light LEDs, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
+- **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings (refused while the engine runs), whose SENSORS button opens Settings > Sensors.
+- **Shift light:** the `shift_light` task drives the strip on GPIO 0 (see "Shift light wiring"). Start-up prints `Shift light: started (28 LEDs on GPIO0)`.
+- **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
 
 **On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical, Engine tuning and Peaks have nothing fitted to show, so swiping skips them. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.
 
