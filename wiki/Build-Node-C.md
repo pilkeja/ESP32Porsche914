@@ -2,7 +2,7 @@
 
 Node C is the security board: the remote immobilizer and, later, texting the car. The general steps and the buttons are on [[Building and Flashing|Building-and-Flashing]]. This page has the Node C details. What Node C does is on [[Security and GPS|Security-and-GPS]].
 
-> **Board change coming.** Today's firmware is for the **LILYGO T-SIM7000G** (a classic ESP32). Node C is moving to the **T-SIM7080G** (an ESP32-S3). Its pins and its self-test get redone after the schematic check, and this page will be updated then. Don't flash these envs onto a T-SIM7080G.
+> **Board change coming.** Today's firmware is for the **LILYGO T-SIM7000G** (a classic ESP32). Node C is moving to the **T-SIM7080G** (an ESP32-S3). The new pin plan is agreed (see [[Pin Map (Node C)|Pin-Map]]); the code and self-test follow, and this page will be updated then. Don't flash these envs onto a T-SIM7080G.
 
 ## The board (today)
 

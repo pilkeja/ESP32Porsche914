@@ -8,7 +8,7 @@
 - **The BN-220 GPS moves out.** It's the GPS that gives the dash its MPH and the logs their clock, and it now gets a small node of its own: [[GPS Node|GPS-Node]].
 - **Why:** the T-SIM7080G's own GPS can't run while the modem is connected, and it takes far too long to get a fix to be useful for telemetry. It's good enough to tell you where the car is parked, so that's all it does.
 - **No 2G:** this modem only does LTE-M and NB-IoT, so the SIM card has to support texting on LTE-M.
-- **Pins to be redone:** the new board wires its pins differently. James checks the board's schematic first, and then the pin plan is written. No pins are guessed.
+- **Pins:** the new board wires its pins differently. The pin plan was agreed on 18 Dec 2026 after James's bench test showed the modem and power chip working ([[Pin Map|Pin-Map]]). The code follows in the board-move step.
 
 ## What Node C does
 
@@ -82,5 +82,5 @@ Next, after the 16 Dec rework:
 
 1. Move the GPS to its own node. The security state gets its own CAN message.
 2. Switch the "standing still" rule to the 2-minute key-off timer.
-3. Move Node C to the T-SIM7080G once James has checked its schematic: new pins and a new board self-test.
+3. Move Node C to the T-SIM7080G: the pin plan is agreed; next are the new code and a new board self-test.
 4. The modem and texting, including `LOCATE` with the board's own GPS.
