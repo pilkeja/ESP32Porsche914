@@ -73,7 +73,7 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 | 15, 7 | The power chip (I2C). Checked on the bench |
 | 38-40 | microSD card, unused |
 
-The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. Details and the open checks are in `docs/node_c.md`.
+The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. The DC1 header pin measured 3.3 V, so it powers the CAN module. Details and the open checks are in `docs/node_c.md`.
 
 For the self-test on a bare board, three jumper wires will connect 47 to 48, 17 to 18 and 2 to 1.
 

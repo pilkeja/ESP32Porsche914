@@ -112,12 +112,13 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 
 **Bring-up jumpers** (a bare board): 47 to 48 (CAN loopback), 17 to 18 (relay drive to feedback), 2 to 1 (ignition pin driven as an output, so the 12 V monitor input can be checked). Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
 
+**Confirmed 2026-12-18 (James, multimeter, board on USB):** the DC1 header pin reads 3.3 V against GND, so it is the 3.3 V source for the CAN module.
+
 **Still to confirm, before the retarget code (step 6) is written:**
 
 1. **Pin check.** The bench probe's `c` key sets 1, 2, 14, 17, 18, 21, 47 and 48 as inputs with pull-ups and reads them, then drives each in turn as an output while the others are read, to catch a pin that is tied to something on the board (see the PR for the exact steps). Passing means each pin behaves as a plain GPIO with nothing fitted.
-2. **DC1 header pin.** Believed to be the 3.3 V rail (it would power the CAN module). Measure it with a multimeter against GND before using it.
-3. **Board supply from the car.** VSYS looks like the 5 V entry from the buck converter. Choice C14 stays open until the supply path is checked on the schematic.
-4. **Camera pins.** The exact camera pin map is not read from the schematic. Nothing here depends on it while no camera is fitted.
+2. **Board supply from the car.** VSYS looks like the 5 V entry from the buck converter. Choice C14 stays open until the supply path is checked on the schematic.
+3. **Camera pins.** The exact camera pin map is not read from the schematic. Nothing here depends on it while no camera is fitted.
 
 The GPS UART pins from the old plan are not needed (the BN-220 is on Node F). The code in `src/node_c/pins.h` is still the T-SIM7000G plan until step 6 retargets it.
 
