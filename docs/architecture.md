@@ -25,7 +25,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | Node | Hardware | Role |
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
-| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 16-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
+| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 18-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
 | C: Security | LILYGO T-SIM7080G (ESP32-S3, SIM7080G modem with GNSS); steps 1-3 were built on the T-SIM7000G (classic ESP32) | Cellular SMS, remote immobilizer, `LOCATE`, low-rate cloud upload. Spec (approved 2026-12-14, reworked 2026-12-16): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
 | E: Knock monitor | ESP32-S3-N16R8 (same board as Node A) | TPIC8101 knock interface, two piezo knock sensors, its own ignition input |

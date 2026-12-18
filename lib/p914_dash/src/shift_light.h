@@ -1,8 +1,8 @@
 // shift_light.h - Node B 16-LED shift light pattern.
 //
 // Implements "Shift light" in docs/node_b_ui.md: off below the fill start,
-// fills from both ends inwards (green, yellow, red) up to the shift point,
-// flashes blue at the shift point, solid red over-rev, and gives way to the
+// fills from both ends inwards towards the middle (green, then yellow, the
+// last pair red), all LEDs flash red from the redline, and gives way to the
 // red critical-alert flash until the driver acknowledges it.
 //
 // Produces colours only. The RMT/WS2812B output lives in node_b/.
@@ -17,7 +17,9 @@
 
 namespace dash {
 
-constexpr size_t kLedCount = 16;
+// 60 LEDs/m WS2812B strip cut to 18 LEDs (about 11 inches). Even, so the two
+// halves meet in the middle.
+constexpr size_t kLedCount = 18;
 constexpr size_t kLedPairs = kLedCount / 2;
 static_assert(kLedCount % 2 == 0, "The strip fills in pairs from both ends");
 
@@ -45,12 +47,10 @@ struct LedFrame {
 };
 
 struct ShiftConfig {
-  float fill_start_rpm = 4800.0f;
-  float shift_rpm = 6000.0f;     // flash from here
-  float over_rev_rpm = 6200.0f;  // solid red above this
-  uint32_t shift_flash_half_us = 62500;  // 8 Hz flash
-  uint8_t green_pairs = 3;  // outermost pairs; then yellow ...
-  uint8_t yellow_pairs = 3; // ... then the rest red
+  float fill_start_rpm = 4000.0f;
+  float green_until_rpm = 5000.0f;   // a pair that lights below this is green ...
+  float redline_rpm = 6500.0f;       // ... yellow below the redline; flash red from here
+  uint32_t flash_half_us = 62500;    // 8 Hz flash
   uint32_t boot_sweep_us = 1000000;
   // Brightness (0-255) and the strip current cap.
   uint8_t day_level = 255;

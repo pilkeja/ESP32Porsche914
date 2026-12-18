@@ -10,10 +10,14 @@ void fill(LedFrame& out, Rgb c) {
   for (Rgb& led : out.led) led = c;
 }
 
+// Colour of pair k: by the RPM at which it lights (green below green_until,
+// yellow below the redline), except the last pair, where the two halves meet,
+// which is always red.
 Rgb pairColour(const ShiftConfig& cfg, size_t pair) {
-  if (pair < cfg.green_pairs) return colour::kGreen;
-  if (pair < static_cast<size_t>(cfg.green_pairs) + cfg.yellow_pairs) return colour::kYellow;
-  return colour::kRed;
+  if (pair + 1 == kLedPairs) return colour::kRed;
+  const float step = (cfg.redline_rpm - cfg.fill_start_rpm) / static_cast<float>(kLedPairs);
+  const float lights_at = cfg.fill_start_rpm + step * static_cast<float>(pair);
+  return lights_at < cfg.green_until_rpm ? colour::kGreen : colour::kYellow;
 }
 
 // Light pair k: LED k from the left end and LED k from the right end.
@@ -32,19 +36,15 @@ void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, int64_t now_us,
   fill(out, colour::kOff);
   if (!valid || !(rpm >= cfg.fill_start_rpm)) return;
 
-  if (rpm > cfg.over_rev_rpm) {
-    fill(out, colour::kRed);
-    return;
-  }
-  if (rpm >= cfg.shift_rpm) {
-    const int64_t half = cfg.shift_flash_half_us > 0 ? cfg.shift_flash_half_us : 1;
-    if ((now_us / half) % 2 == 0) fill(out, colour::kBlue);
+  if (rpm >= cfg.redline_rpm) {
+    const int64_t half = cfg.flash_half_us > 0 ? cfg.flash_half_us : 1;
+    if ((now_us / half) % 2 == 0) fill(out, colour::kRed);
     return;
   }
   // The band is split into one step per pair: the first pair lights at the
-  // fill start, the strip is full for the last step before the shift point
-  // (150 rpm each with the defaults).
-  const float band = cfg.shift_rpm - cfg.fill_start_rpm;
+  // fill start, the strip is full for the last step before the redline
+  // (about 280 rpm each with the defaults).
+  const float band = cfg.redline_rpm - cfg.fill_start_rpm;
   size_t pairs = kLedPairs;
   if (band > 0.0f) {
     pairs = 1 + static_cast<size_t>((rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band);

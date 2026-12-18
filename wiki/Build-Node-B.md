@@ -60,7 +60,7 @@ Alone on the bench, every value shows grey dashes and an amber **ENGINE NODE LOS
 
 ## Step 3: the shift-light LEDs
 
-The 16-LED strip needs a small level-shifter chip, because the board's output is 3.3 V and the strip wants 5 V. Do this with everything **unpowered**, and finish bring-up (step 1) first.
+The 18-LED strip needs a small level-shifter chip, because the board's output is 3.3 V and the strip wants 5 V. Do this with everything **unpowered**, and finish bring-up (step 1) first.
 
 You need: the **SN74AHCT125N** chip, a **330 Ω** resistor, a **100 nF** capacitor (the tiny ceramic one), a **220 µF or bigger** electrolytic capacitor (the stripe on its side marks the minus leg), and a **5 V supply** (the buck converter).
 
@@ -68,7 +68,7 @@ You need: the **SN74AHCT125N** chip, a **330 Ω** resistor, a **100 nF** capacit
 2. Wires, one by one: board **IO0** to pin 2; pin 3 to the 330 Ω resistor, then the resistor to the strip's **DIN**; pins 1, 4, 5, 9, 10, 12, 13 and 7 all to **GND**; pin 14 to **+5 V**; the 100 nF capacitor across pin 14 and pin 7.
 3. The strip's **+5V** goes to the 5 V supply, its **GND** to GND, with the big electrolytic across them (long leg to +5 V).
 4. **Join the grounds**: 5 V supply GND, strip GND, chip GND and the board's GND pin all together. Forgetting this is the usual reason for flickering.
-5. Flash `env:node_b` as in step 2. The monitor should say `Shift light: started (16 LEDs on GPIO0)`, and the strip runs a one-second fill sweep at start-up.
+5. Flash `env:node_b` as in step 2. The monitor should say `Shift light: started (18 LEDs on GPIO0)`, and the strip runs a one-second fill sweep at start-up.
 
 The exact pin table is in `docs/node_b_ui.md` ("Shift light wiring").
 
