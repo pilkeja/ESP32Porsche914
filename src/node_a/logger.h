@@ -27,6 +27,7 @@ namespace logger {
 enum class Detail : uint8_t {
   kStarting,    // before the first mount attempt
   kNoCard,      // no card answered (state not fitted)
+  kBadFormat,   // a card answers and reads, but holds no FAT volume we can mount
   kLogging,     // writing
   kCardFull,    // below the free-space reserve with no old log left to delete
   kWriteError,  // a write failed (card pulled, worn out, bad contact)

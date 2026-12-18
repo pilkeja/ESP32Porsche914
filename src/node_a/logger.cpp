@@ -10,6 +10,8 @@
 #include <freertos/queue.h>
 #include <errno.h>
 #include <ff.h>
+#include <diskio.h>
+#include <sd_diskio.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -317,11 +319,26 @@ bool openNewFile(int64_t now_us) {
 
 void startRecording(int64_t now_us);  // below: needs the write helpers
 
+// After a failed mount: true if a card answers and its first block reads back,
+// so the card and wiring work and the format is the problem. SD.begin() only
+// says "failed" for both cases.
+bool cardAnswers(SpiBus::Lock& lock) {
+  esp_task_wdt_reset();  // a missing card takes a while to time out
+  const uint8_t drive = sdcard_init(pins::kSdCs, &lock.spi(), cfg::kSdSpiHz);
+  if (drive == 0xFF) return false;
+  uint8_t block[512];
+  const bool ok = (disk_initialize(drive) & STA_NOINIT) == 0 &&
+                  disk_read(drive, block, 0, 1) == RES_OK;
+  sdcard_uninit(drive);
+  esp_task_wdt_reset();
+  return ok;
+}
+
 void mount(int64_t now_us, SpiBus::Lock& lock) {
   ++g_mounts;
   if (!SD.begin(pins::kSdCs, lock.spi(), cfg::kSdSpiHz, kMountPoint, kMaxOpenFiles, false)) {
     SD.end();
-    fail(Detail::kNoCard, now_us);
+    fail(cardAnswers(lock) ? Detail::kBadFormat : Detail::kNoCard, now_us);
     return;
   }
   g_mounted = true;
@@ -674,7 +691,8 @@ const char* stateName(LoggerState s) {
 const char* detailName(Detail d) {
   switch (d) {
     case Detail::kStarting: return "starting";
-    case Detail::kNoCard: return "no card found";
+    case Detail::kNoCard: return "no card answering: check the card and its wiring";
+    case Detail::kBadFormat: return "card found but its format cannot be read: reformat it as FAT32";
     case Detail::kLogging: return "ok";
     case Detail::kCardFull: return "card full";
     case Detail::kWriteError: return "write failed";
