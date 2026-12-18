@@ -56,7 +56,28 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 
 # Pin map (Node C)
 
-> **Changing (16 Dec 2026):** Node C moves to the LILYGO T-SIM7080G, which wires its pins differently. The new pin plan is written after James checks the board's schematic; the table below is the first board (T-SIM7000G), where steps 1-3 were built. The GPS pins (19 / 32) go away: the BN-220 moves to the [[GPS Node|GPS-Node]], which uses pins 17 and 18 plus CAN on 4 and 5.
+> **New plan (agreed 18 Dec 2026):** Node C moves to the LILYGO T-SIM7080G (an ESP32-S3). The new pins are in the first table below. The code still uses the old board's pins until the board move is built, so the second table is what is in the code today. The GPS pins go away: the BN-220 moves to the [[GPS Node|GPS-Node]].
+
+## Node C on the T-SIM7080G (the plan)
+
+| GPIO | Connected to |
+|---|---|
+| 47 / 48 | CAN transmit / receive |
+| 17 | Kill relay driver (off at start-up, with a pull-down resistor) |
+| 18 | Relay feedback: is the ignition circuit really live? |
+| 2 | Ignition key on/off (can also wake the board from sleep) |
+| 1 | Car 12 V monitor |
+| 21 | Hidden release button |
+| 14 | Spare, for a status LED |
+| 4, 5, 41 | The modem (serial and power key). Checked on the bench |
+| 15, 7 | The power chip (I2C). Checked on the bench |
+| 38-40 | microSD card, unused |
+
+The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. Details and the open checks are in `docs/node_c.md`.
+
+For the self-test on a bare board, three jumper wires will connect 47 to 48, 17 to 18 and 2 to 1.
+
+## Node C today (the first board, T-SIM7000G)
 
 Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
 

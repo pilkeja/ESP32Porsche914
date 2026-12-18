@@ -76,24 +76,50 @@ The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used onl
 
 Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an automotive buck converter with the same load-dump and reverse-polarity protection as the other nodes. The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
 
-### Pin plan (to redo after the schematic check)
+### Pin plan (agreed by James, 2026-12-18)
 
-The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. The new plan follows the ESP32-S3 rules in CLAUDE.md, with a Node C exception for the pins the board itself wires (for example RI on strapping pin 3), the same way Node B has one. No pin is chosen until James's schematic check (above) is done.
+The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This plan is for the T-SIM7080G V1.0 and was agreed on 2026-12-18 from the header labels on James's own board (photos of both sides) and his bench probe (`AXP2101` answered on I2C 15 / 7, the modem answered `AT` on 4 / 5, PWRKEY 41 powered it; the cellular side is untested until the SIM arrives). It follows the ESP32-S3 rules in CLAUDE.md, with a Node C exception for the pins the board itself wires (RI on strapping pin 3, for example), the same way Node B has one.
 
-Already wired on the board (README, to confirm): 3 (modem RI), 4 / 5 (modem UART), 6 / 7 / 15 (power chip), 38 / 39 / 40 (SD card), 41 (modem power key), 42 (modem DTR). Reserved on any S3: 0, 3, 45, 46 strapping; 19 / 20 native USB (if used for the console); 26-32 flash; 33-37 Octal PSRAM; 43 / 44 UART0.
+**Header pins on this board** (labels as printed; left and right as seen from the component side with the antenna sockets at the bottom): left IO17, IO18, IO8, IO3, IO46, IO9-IO14, GND; right DC1, IO1, IO2, TXD, RXD, IO37, IO36, IO35, IO0, IO45, IO48, IO47, IO21, GND, VSYS; the back also marks IO16 and a 4-pin JST (GND, DC1, TXD, RXD) that is the console UART. A camera connector is fitted.
 
-Node C needs 7 pins of its own:
+**Wired on the board (avoid):**
 
-| Use | Needs |
-|---|---|
-| CAN RX / TX | 2 free pins (SN65HVD230) |
-| Kill relay drive | Output, quiet at reset, 10k external pull-down |
-| Relay feedback | Input, opto output |
-| Ignition sense | Input, opto output; also wakes Node C from sleep (an RTC-capable pin) |
-| Hidden release button | Input with pull-up |
-| Car 12 V monitor | ADC1 (GPIO 1-10), divider about 47k/10k with clamp |
+| GPIO | Used by | Status |
+|---|---|---|
+| 4 / 5 | Modem UART (ESP RX / ESP TX) | Bench probe: works |
+| 15 / 7 (6) | AXP2101 I2C SDA / SCL (and its interrupt) | Bench probe: works (6 from the README) |
+| 41 | Modem PWRKEY | Bench probe: works |
+| 3, 42 | Modem RI, DTR | README, unchecked. 3 is a strapping pin |
+| 38 / 39 / 40 | microSD | README, unchecked |
+| 0, 3, 45, 46 | Strapping | Avoid |
+| 35, 36, 37 | Octal PSRAM (on the header, not usable) | Avoid |
+| 43 / 44 | Console UART (labelled TXD / RXD, and the JST) | Avoid |
+| 19 / 20 | Native USB | Not on the header |
+| 8-14, 16, 17, 18, 21, 47, 48 | Probably shared with the camera connector. Free while no camera is fitted | Unchecked, see the pin check below |
 
-The GPS UART pins (19 / 32 on the old board) are no longer needed. Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
+**Node C's pins:**
+
+| Use | GPIO | Why this pin |
+|---|---|---|
+| CAN TX | 47 | Any pin works for CAN. 47 / 48 are adjacent and near GND |
+| CAN RX | 48 | As above |
+| Kill relay drive | 17 | Plain output. Needs the external 10k pull-down so the relay is off during reset |
+| Relay feedback | 18 | Next to 17, so the bring-up jumper is short |
+| Ignition sense | 2 | RTC pin, so it can wake Node C from sleep (the spec requires this) |
+| Car 12 V monitor | 1 | ADC1 (1-10), as the spec requires |
+| Hidden release button | 21 | Next to GND, so a button to ground is easy |
+| Status LED (optional) | 14 | Spare |
+
+**Bring-up jumpers** (a bare board): 47 to 48 (CAN loopback), 17 to 18 (relay drive to feedback), 2 to 1 (ignition pin driven as an output, so the 12 V monitor input can be checked). Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
+
+**Still to confirm, before the retarget code (step 6) is written:**
+
+1. **Pin check.** The bench probe's `c` key sets 1, 2, 14, 17, 18, 21, 47 and 48 as inputs with pull-ups and reads them, then drives each in turn as an output while the others are read, to catch a pin that is tied to something on the board (see the PR for the exact steps). Passing means each pin behaves as a plain GPIO with nothing fitted.
+2. **DC1 header pin.** Believed to be the 3.3 V rail (it would power the CAN module). Measure it with a multimeter against GND before using it.
+3. **Board supply from the car.** VSYS looks like the 5 V entry from the buck converter. Choice C14 stays open until the supply path is checked on the schematic.
+4. **Camera pins.** The exact camera pin map is not read from the schematic. Nothing here depends on it while no camera is fitted.
+
+The GPS UART pins from the old plan are not needed (the BN-220 is on Node F). The code in `src/node_c/pins.h` is still the T-SIM7000G plan until step 6 retargets it.
 
 ## How the immobilizer works
 
