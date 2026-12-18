@@ -118,8 +118,8 @@ struct AlertConfig {
   float fuel_press_high_clear_psi = 3.2f;
   uint32_t fuel_press_hold_ms = 1000;
   // Over-rev
-  float over_rev_rpm = 6200.0f;
-  float over_rev_clear_rpm = 6100.0f;
+  float over_rev_rpm = 7600.0f;  // the distributor limits at 7500, so only a failed limiter gets here
+  float over_rev_clear_rpm = 7500.0f;
   // Knock (Node E already debounces: no hold time here). A bank counts
   // towards the side shown when its event counter rose this recently.
   uint32_t knock_side_window_ms = 2000;

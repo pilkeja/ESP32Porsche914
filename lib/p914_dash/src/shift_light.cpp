@@ -10,9 +10,12 @@ void fill(LedFrame& out, Rgb c) {
   for (Rgb& led : out.led) led = c;
 }
 
+// Colour of pair k: by the RPM at which it starts to light.
 Rgb pairColour(const ShiftConfig& cfg, size_t pair) {
-  if (pair < cfg.green_pairs) return colour::kGreen;
-  if (pair < static_cast<size_t>(cfg.green_pairs) + cfg.yellow_pairs) return colour::kYellow;
+  const float step = (cfg.full_rpm - cfg.fill_start_rpm) / static_cast<float>(kLedPairs);
+  const float lights_at = cfg.fill_start_rpm + step * static_cast<float>(pair);
+  if (lights_at < cfg.green_until_rpm) return colour::kGreen;
+  if (lights_at < cfg.yellow_until_rpm) return colour::kYellow;
   return colour::kRed;
 }
 
@@ -28,29 +31,26 @@ uint8_t scale(uint8_t v, uint32_t num, uint32_t den) {
 
 }  // namespace
 
-void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, int64_t now_us, LedFrame& out) {
+void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out) {
   fill(out, colour::kOff);
-  if (!valid || !(rpm >= cfg.fill_start_rpm)) return;
+  if (!cfg.enabled || !valid || !(rpm >= cfg.fill_start_rpm)) return;
 
-  if (rpm > cfg.over_rev_rpm) {
-    fill(out, colour::kRed);
+  // One step per pair. Pairs below the current step are full; the pair at the
+  // current step glows in proportion to how far the rpm is through it.
+  const float band = cfg.full_rpm - cfg.fill_start_rpm;
+  if (!(band > 0.0f) || rpm >= cfg.full_rpm) {
+    for (size_t k = 0; k < kLedPairs; ++k) setPair(out, k, pairColour(cfg, k));
     return;
   }
-  if (rpm >= cfg.shift_rpm) {
-    const int64_t half = cfg.shift_flash_half_us > 0 ? cfg.shift_flash_half_us : 1;
-    if ((now_us / half) % 2 == 0) fill(out, colour::kBlue);
-    return;
+  const float position = (rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band;
+  const size_t whole = static_cast<size_t>(position);  // pairs completely lit
+  const float part = position - static_cast<float>(whole);
+  for (size_t k = 0; k < whole && k < kLedPairs; ++k) setPair(out, k, pairColour(cfg, k));
+  if (whole < kLedPairs) {
+    const Rgb c = pairColour(cfg, whole);
+    const uint32_t level = static_cast<uint32_t>(part * 255.0f);
+    setPair(out, whole, Rgb{scale(c.r, level, 255), scale(c.g, level, 255), scale(c.b, level, 255)});
   }
-  // The band is split into one step per pair: the first pair lights at the
-  // fill start, the strip is full for the last step before the shift point
-  // (150 rpm each with the defaults).
-  const float band = cfg.shift_rpm - cfg.fill_start_rpm;
-  size_t pairs = kLedPairs;
-  if (band > 0.0f) {
-    pairs = 1 + static_cast<size_t>((rpm - cfg.fill_start_rpm) * static_cast<float>(kLedPairs) / band);
-  }
-  if (pairs > kLedPairs) pairs = kLedPairs;
-  for (size_t k = 0; k < pairs; ++k) setPair(out, k, pairColour(cfg, k));
 }
 
 void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore& store,
@@ -60,7 +60,17 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
     return;
   }
   const Reading rpm = store.read(Sig::kRpm, now_us);
-  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), now_us, out);
+  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), out);
+}
+
+uint8_t clampBrightnessPct(int pct) {
+  if (pct < kMinBrightnessPct) return kMinBrightnessPct;
+  if (pct > kMaxBrightnessPct) return kMaxBrightnessPct;
+  return static_cast<uint8_t>(pct);
+}
+
+uint8_t brightnessLevel(uint8_t pct) {
+  return static_cast<uint8_t>((static_cast<uint32_t>(clampBrightnessPct(pct)) * 255u + 50u) / 100u);
 }
 
 bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {
@@ -75,6 +85,16 @@ bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out) {
   }
   for (size_t k = 0; k < pairs; ++k) setPair(out, k, pairColour(cfg, k));
   return true;
+}
+
+size_t packGrb(const LedFrame& frame, uint8_t* out, size_t capacity) {
+  if (out == nullptr || capacity < kLedBytes) return 0;
+  for (size_t i = 0; i < kLedCount; ++i) {
+    out[i * 3 + 0] = frame.led[i].g;
+    out[i * 3 + 1] = frame.led[i].r;
+    out[i * 3 + 2] = frame.led[i].b;
+  }
+  return kLedBytes;
 }
 
 uint32_t estimateCurrentMa(const LedFrame& frame) {

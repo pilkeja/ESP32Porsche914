@@ -1,9 +1,11 @@
-// shift_light.h - Node B 16-LED shift light pattern.
+// shift_light.h - Node B 28-LED shift light pattern.
 //
 // Implements "Shift light" in docs/node_b_ui.md: off below the fill start,
-// fills from both ends inwards (green, yellow, red) up to the shift point,
-// flashes blue at the shift point, solid red over-rev, and gives way to the
-// red critical-alert flash until the driver acknowledges it.
+// is a bar graph from both ends inwards towards the middle, one pair per
+// 464 rpm from 1000 to 7500 (green to 5000, yellow to 6500, red to 7500); the
+// next pair fades in as the rpm moves through its step. It gives way to the
+// red critical-alert flash until the driver acknowledges it, even when the
+// lights are switched off.
 //
 // Produces colours only. The RMT/WS2812B output lives in node_b/.
 // Pure C++17, no heap, no hardware.
@@ -17,7 +19,9 @@
 
 namespace dash {
 
-constexpr size_t kLedCount = 16;
+// 60 LEDs/m WS2812B strip cut to 28 LEDs (about 18.4 inches). Even, so the two
+// halves meet in the middle.
+constexpr size_t kLedCount = 28;
 constexpr size_t kLedPairs = kLedCount / 2;
 static_assert(kLedCount % 2 == 0, "The strip fills in pairs from both ends");
 
@@ -45,22 +49,38 @@ struct LedFrame {
 };
 
 struct ShiftConfig {
-  float fill_start_rpm = 4800.0f;
-  float shift_rpm = 6000.0f;     // flash from here
-  float over_rev_rpm = 6200.0f;  // solid red above this
-  uint32_t shift_flash_half_us = 62500;  // 8 Hz flash
-  uint8_t green_pairs = 3;  // outermost pairs; then yellow ...
-  uint8_t yellow_pairs = 3; // ... then the rest red
+  float fill_start_rpm = 1000.0f;    // first pair starts to glow here
+  float full_rpm = 7500.0f;          // last pair (the middle two LEDs) is full here
+  float green_until_rpm = 5000.0f;   // a pair that lights below this is green ...
+  float yellow_until_rpm = 6500.0f;  // ... yellow below this, red from here up
+  bool enabled = true;               // false: no rpm fill (alerts still flash)
   uint32_t boot_sweep_us = 1000000;
   // Brightness (0-255) and the strip current cap.
   uint8_t day_level = 255;
   uint8_t night_level = 40;
-  uint16_t max_current_ma = 300;
+  uint16_t max_current_ma = 2000;
 };
+
+// The driver's shift light settings (Settings screen, saved in Node B's NVS):
+// the RPM fill on or off, and the brightness from a dim minimum to the
+// maximum the strip supply is rated for (ShiftConfig::max_current_ma).
+// Critical alerts ignore both: they always flash at full brightness.
+constexpr uint8_t kMinBrightnessPct = 5;
+constexpr uint8_t kMaxBrightnessPct = 100;
+struct LightSettings {
+  bool enabled = true;
+  uint8_t brightness_pct = kMaxBrightnessPct;
+};
+
+// Clamp to the allowed range (a corrupt saved value cannot switch the strip
+// to black or past the maximum).
+uint8_t clampBrightnessPct(int pct);
+// Brightness percent to the 0-255 level used by applyBrightness().
+uint8_t brightnessLevel(uint8_t pct);
 
 // LED pattern for an RPM. `valid` = RPM OK and the engine running; otherwise
 // every LED is off.
-void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, int64_t now_us, LedFrame& out);
+void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out);
 
 // The full shift light: the red critical flash while a critical alert is
 // unacknowledged, otherwise the RPM pattern.
@@ -70,6 +90,12 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
 // Start-up sweep: fills the strip once over boot_sweep_us so every LED is
 // seen to work. Returns false (and all off) once the sweep is over.
 bool bootSweep(const ShiftConfig& cfg, int64_t elapsed_us, LedFrame& out);
+
+// WS2812B wants each LED as three bytes in green, red, blue order. Writes
+// kLedCount * 3 bytes to `out` (LED 0 first) and returns the count, or 0 when
+// `capacity` is too small.
+constexpr size_t kLedBytes = kLedCount * 3;
+size_t packGrb(const LedFrame& frame, uint8_t* out, size_t capacity);
 
 // Estimated strip current in mA (WS2812B: about 20 mA per colour channel at
 // full, plus about 1 mA per LED idle).

@@ -12,6 +12,8 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 The full plan is on the [[Roadmap]].
 
+New here, or thinking of helping? The repository's [README](https://github.com/pilkeja/ESP32Porsche914#readme) has the big picture with pictures, and [CONTRIBUTING](https://github.com/pilkeja/ESP32Porsche914/blob/main/CONTRIBUTING.md) says how to join in. The code is open source (MIT) and these pages are shared under CC BY 4.0.
+
 ## Find your way around
 
 | Page | What it covers |
@@ -27,6 +29,7 @@ The full plan is on the [[Roadmap]].
 | [[Knock Sensing\|Knock-Sensing]] | How Node E listens for knock and what you'll see |
 | [[Wi-Fi and Updates\|Wi-Fi-and-Updates]] | Downloading logs and updating firmware over Wi-Fi in the garage, and how it stays safe |
 | [[Testing in Wokwi\|Testing-in-Wokwi]] | Step by step: try a change in the simulator on Windows |
+| [[Building and Flashing\|Building-and-Flashing]] | Step by step: build the firmware and put it on a real board from VS Code, with a page for each node |
 | [[Roadmap]] | What is built, what is next, and the milestones |
 | [[How We Work\|How-We-Work]] | Pull requests, labels, milestones and keeping this wiki current |
 

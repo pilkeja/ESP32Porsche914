@@ -35,17 +35,20 @@ enum class Screen : uint8_t {
   kPeaks,
   kDiagnostics,
   kLoopCount,       // screens before this are in the swipe loop
-  kSensors = kLoopCount,  // Settings > Sensors (only when stopped)
+  kSettings = kLoopCount,  // Settings: shift light on/off and brightness (only when stopped)
+  kSensors,                // Settings > Sensors
   kCount
 };
 
 enum class UiEvent : uint8_t {
   kTap,            // acknowledge alerts; on Home also swap RPM / MPH
-  kLongPress,      // 2 s: reset peaks (Peaks) or open settings (Diagnostics)
+  kLongPress,      // 2 s: reset peaks (Peaks) or open Settings (Diagnostics)
   kScreenChanged,  // swipe moved to another screen (save it in NVS)
   kSensorToggled,  // a switch on the Sensors screen changed (see sensorToggled())
   kSensorsSave,    // Save on the Sensors screen
   kSensorsCancel,  // Cancel on the Sensors screen
+  kLightsChanged,  // shift light switch or brightness slider moved (see lights(); apply live)
+  kLightsCommit,   // the finger came off the slider or the switch was flipped (save in NVS)
 };
 
 using UiHandler = void (*)(UiEvent ev, void* ctx);
@@ -73,6 +76,11 @@ class DashUi {
   void setSensorSetup(const SensorSetup& setup);
   const SensorSetup& sensorSetup() const { return sensors_; }
 
+  // Settings screen: shift light on/off and brightness (kLightsChanged,
+  // kLightsCommit). Set the saved values at boot with setLights().
+  void setLights(const dash::LightSettings& lights);
+  const dash::LightSettings& lights() const { return lights_; }
+
   // Startup splash (about 1.5 s): "914" and the firmware version.
   void showSplash(const char* version);
   void hideSplash();
@@ -86,6 +94,7 @@ class DashUi {
   void step(int dir);  // swipe: +1 next, -1 previous
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
+  void lightsFromScreen(bool enabled, int brightness_pct, bool commit);
 
  private:
   Screen current_ = Screen::kHome;
@@ -94,6 +103,7 @@ class DashUi {
   dash::DashView last_;
   bool have_view_ = false;
   SensorSetup sensors_;
+  dash::LightSettings lights_;
 };
 
 }  // namespace dash_ui

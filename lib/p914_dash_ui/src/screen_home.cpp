@@ -69,7 +69,7 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
     const lv_color_t c = red ? hex(colour::kRed) : (major ? hex(colour::kText) : hex(colour::kTickMinor));
     drawLine(layer, polar(cx, cy, kArcRadius + 5, deg),
              polar(cx, cy, kArcRadius + (major ? 22 : 13), deg), major ? 4 : 2, c);
-    // Numbers 1 to 6 inside the arc; the ends are left bare so the fuel and
+    // Numbers 1 to 7 inside the arc; the ends are left bare so the fuel and
     // battery tiles have room.
     if (major && q != 0 && q != quarters) {
       char txt[12];

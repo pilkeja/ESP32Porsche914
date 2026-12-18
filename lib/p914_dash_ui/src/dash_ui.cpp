@@ -12,10 +12,11 @@ detail::TuningPage g_tuning;
 detail::PeaksPage g_peaks;
 detail::DiagPage g_diag;
 detail::SensorsPage g_sensors;
+detail::SettingsPage g_settings;
 detail::Overlay g_overlay;
 
 detail::Page* const g_pages[static_cast<size_t>(Screen::kCount)] = {
-    &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_sensors};
+    &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors};
 
 lv_obj_t* g_splash = nullptr;
 lv_obj_t* g_splash_version = nullptr;
@@ -77,6 +78,7 @@ void DashUi::create(lv_display_t* disp) {
     setVisible(p->root, false);
   }
   g_sensors.setSetup(sensors_);
+  g_settings.setLights(lights_);
 
   lv_obj_t* top = lv_display_get_layer_top(disp);
   g_overlay.create(top);
@@ -161,6 +163,19 @@ void DashUi::toggleSensor(uint8_t channel) {
 void DashUi::toggleNode(uint8_t node) {
   sensors_.fitted_nodes = static_cast<uint8_t>(sensors_.fitted_nodes ^ (1u << node));
   emit(UiEvent::kSensorToggled);
+}
+
+void DashUi::setLights(const dash::LightSettings& lights) {
+  lights_.enabled = lights.enabled;
+  lights_.brightness_pct = dash::clampBrightnessPct(lights.brightness_pct);
+  g_settings.setLights(lights_);
+}
+
+void DashUi::lightsFromScreen(bool enabled, int brightness_pct, bool commit) {
+  lights_.enabled = enabled;
+  lights_.brightness_pct = dash::clampBrightnessPct(brightness_pct);
+  emit(UiEvent::kLightsChanged);
+  if (commit) emit(UiEvent::kLightsCommit);
 }
 
 void DashUi::showSplash(const char* version) {

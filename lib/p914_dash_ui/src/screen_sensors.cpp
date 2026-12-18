@@ -40,19 +40,6 @@ lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   return cb;
 }
 
-lv_obj_t* button(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary) {
-  lv_obj_t* b = lv_button_create(parent);
-  lv_obj_set_size(b, 116, 40);
-  lv_obj_align(b, LV_ALIGN_CENTER, x, y);
-  lv_obj_set_style_radius(b, 12, 0);
-  lv_obj_set_style_shadow_width(b, 0, 0);
-  lv_obj_set_style_bg_color(b, hex(primary ? colour::kTab : colour::kBg), 0);
-  lv_obj_set_style_border_color(b, hex(primary ? colour::kGreen : colour::kPanelBorder), 0);
-  lv_obj_set_style_border_width(b, 2, 0);
-  label(b, &dash_text_18, primary ? colour::kGreen : colour::kLabel, text);
-  return b;
-}
-
 }  // namespace
 
 void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
@@ -80,8 +67,8 @@ void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
     lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, 82 + static_cast<int32_t>(i) * 112, 330);
     lv_obj_add_event_cb(node_box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  lv_obj_t* cancel = button(root, "CANCEL", -64, 150, false);
-  lv_obj_t* save = button(root, "SAVE", 64, 150, true);
+  lv_obj_t* cancel = actionButton(root, "CANCEL", -64, 150, false);
+  lv_obj_t* save = actionButton(root, "SAVE", 64, 150, true);
   lv_obj_add_event_cb(cancel, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(save, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_set_user_data(save, save);  // marks the save button

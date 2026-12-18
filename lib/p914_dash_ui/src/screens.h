@@ -66,8 +66,8 @@ class HomePage : public Page {
   lv_obj_t* dial_ = nullptr;
   float needle_ = 0.0f;
   bool needle_live_ = false;
-  float shift_ = 0.857f;
-  float max_rpm_ = 7000.0f;
+  float shift_ = 6500.0f / 7500.0f;
+  float max_rpm_ = 7500.0f;
   Value big_;
   lv_obj_t* big_unit_ = nullptr;
   Value small_;
@@ -162,6 +162,29 @@ class SensorsPage : public Page {
   lv_obj_t* box_[kChannels] = {};
   lv_obj_t* node_box_[kNodes] = {};
 };
+
+class SettingsPage : public Page {
+ public:
+  void create(lv_obj_t* parent, DashUi& ui) override;
+  void update(const dash::DashView&) override {}
+  const char* title() const override { return "SETTINGS"; }
+  void setLights(const dash::LightSettings& lights);
+
+ private:
+  static void onSwitch(lv_event_t* e);
+  static void onSlider(lv_event_t* e);
+  static void onButton(lv_event_t* e);
+  void showPercent(int pct);
+  DashUi* ui_ = nullptr;
+  lv_obj_t* switch_ = nullptr;
+  lv_obj_t* slider_ = nullptr;
+  lv_obj_t* percent_ = nullptr;
+  lv_obj_t* sensors_button_ = nullptr;
+  lv_obj_t* back_button_ = nullptr;
+};
+
+// A rounded 116x40 button centred at (x, y) from the parent's centre.
+lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary);
 
 // Overlays shared by every screen: title tab with the security shield,
 // warning banner, page dots, critical-alert ring and takeover.

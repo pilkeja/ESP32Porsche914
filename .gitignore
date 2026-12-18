@@ -20,3 +20,16 @@ p914_ota_public_key.h
 
 #Token
 ClaudeCodeToken.txt
+
+# Secrets and local settings: never commit these
+.env
+.env.*
+*.key
+*.p12
+*.pfx
+secrets.h
+*_secrets.h
+secrets.ini
+credentials*
+platformio_local.ini
+.p914/
