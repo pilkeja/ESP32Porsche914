@@ -56,9 +56,9 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 
 # Pin map (Node C)
 
-> **New plan (agreed 18 Dec 2026):** Node C moves to the LILYGO T-SIM7080G (an ESP32-S3). The new pins are in the first table below. The code still uses the old board's pins until the board move is built, so the second table is what is in the code today. The GPS pins go away: the BN-220 moves to the [[GPS Node|GPS-Node]].
+> **Node C is now built for the T-SIM7080G (an ESP32-S3)**, with the pins agreed on 18 Dec 2026. They are in the first table below. The second table is the first board's plan, kept only for reference: that board is retired. The GPS pins are gone: the BN-220 moved to the [[GPS Node|GPS-Node]].
 
-## Node C on the T-SIM7080G (the plan)
+## Node C on the T-SIM7080G
 
 | GPIO | Connected to |
 |---|---|
@@ -73,13 +73,13 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 | 15, 7 | The power chip (I2C). Checked on the bench |
 | 38-40 | microSD card, unused |
 
-The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. The DC1 header pin measured 3.3 V, so it powers the CAN module. Details and the open checks are in `docs/node_c.md`.
+The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. The DC1 header pin measured 3.3 V, so it powers the CAN module. Its pins live in `src/node_c/pins.h`. Details and the open checks are in `docs/node_c.md`.
 
-For the self-test on a bare board, three jumper wires will connect 47 to 48, 17 to 18 and 2 to 1.
+For the self-test on a bare board, three jumper wires connect 47 to 48, 17 to 18 and 2 to 1.
 
-## Node C today (the first board, T-SIM7000G)
+## Node C on the first board (T-SIM7000G, retired)
 
-Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Its pins live in `src/node_c/pins.h`. Several pins are already wired on the board, so ours fit around them. The reasons are in `docs/node_c.md`.
+Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Steps 1 to 3 were built on it, and it is no longer in the code. Several pins were already wired on that board, so ours fitted around them.
 
 | GPIO | Connected to | Status |
 |---|---|---|

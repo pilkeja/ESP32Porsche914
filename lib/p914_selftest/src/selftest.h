@@ -160,4 +160,10 @@ Outcome judgeJumper(bool reads_low, bool reads_high);
 // makes the car unsafe, it only stops remote commands.
 Outcome judgeModem(bool answered, bool required);
 
+// Did the AXP2101 power chip (T-SIM7080G) answer on I2C, and does it see
+// power on VBUS? Not found fails when `required` (bring-up on a real board),
+// otherwise warns. Found but no VBUS always warns: the board may be running
+// from a battery, which the bring-up set-up (USB only) does not do.
+Outcome judgePmu(bool found, bool vbus_present, bool required);
+
 }  // namespace selftest

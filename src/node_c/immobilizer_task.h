@@ -1,8 +1,8 @@
 // immobilizer_task.h - Node C immobilizer driver (step 3, docs/node_c.md).
 //
-// One task, every 10 ms: reads the ignition sense (GPIO 33), the relay
-// feedback (GPIO 34), the hidden button (GPIO 18) and the GPS speed, runs
-// lib/p914_immob, and drives the kill relay (GPIO 23) from its answer. It
+// One task, every 10 ms: reads the ignition sense, the relay feedback and
+// the hidden button (pins in pins.h), runs lib/p914_immob, and drives the
+// kill relay from its answer. There is no GPS input on Node C any more. It
 // keeps the mode in NVS and reports events on the console (they become SMS
 // alerts in step 4). Nothing received over CAN is an input.
 //
@@ -33,9 +33,9 @@ struct Snapshot {
 };
 
 // Load the mode and button code from NVS, set up the pins and start the
-// task. `use_gps`: the GPS receiver is running. `power_on_reset`: for the
-// "booted after a power loss" alert (choice C15).
-bool begin(bool use_gps, bool power_on_reset);
+// task. `power_on_reset`: for the "booted after a power loss" alert (choice
+// C15).
+bool begin(bool power_on_reset);
 
 Snapshot snapshot();
 

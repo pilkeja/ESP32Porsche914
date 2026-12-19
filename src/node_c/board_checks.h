@@ -1,6 +1,6 @@
 // board_checks.h - Node C hardware side of the board self-test (hardware
-// gate, CLAUDE.md). Same shape as Node A's src/node_a/board_checks.h, for a classic
-// ESP32 on the LILYGO T-SIM7000G. Every pass/fail rule is in lib/p914_selftest.
+// gate, CLAUDE.md). Same shape as Node A's src/node_a/board_checks.h, for the
+// ESP32-S3 on the LILYGO T-SIM7080G. Every pass/fail rule is in lib/p914_selftest.
 //
 // Each check prints one console line and records its outcome:
 //   [PASS] psram_rw        131072 bytes, 2 patterns, 0 bad words
@@ -36,9 +36,9 @@ void internalRam(selftest::Report& r);
 void nvsReadWrite(selftest::Report& r);
 void nvsFromBoot(selftest::Report& r, const BootInfo& boot);
 // Bare board: internal pulls and shorts on every pull-capable planned pin,
-// plus the relay drive -> relay feedback jumper (GPIO 23-34).
+// plus the relay drive -> relay feedback jumper (GPIO 17-18).
 void gpio(selftest::Report& r);
-// Bare board: GPIO 39 (12 V monitor, ADC1) follows GPIO 32 through its jumper.
+// Bare board: GPIO 1 (12 V monitor, ADC1) follows GPIO 2 through its jumper.
 void adc(selftest::Report& r);
 void canLoopback(selftest::Report& r);
 void canBus(selftest::Report& r);
@@ -46,8 +46,13 @@ void resetHistory(selftest::Report& r, const BootInfo& boot);
 void bringUpRecord(selftest::Report& r, const BootInfo& boot, bool required);
 void skip(selftest::Report& r, uint16_t check, const char* why);
 
-// The SIM7000G modem answers "AT". Not one of the 16 CAN board-check bits:
-// the result is returned and printed, and the bring-up counts a fail.
+// The AXP2101 power chip answers on I2C and sees VBUS. Not one of the 16 CAN
+// board-check bits: the result is returned and printed, and the bring-up
+// counts a fail. Starts the I2C bus on the first call.
+selftest::Outcome powerChip(bool required);
+
+// The SIM7080G modem answers "AT" after the power chip switches its rails on
+// and the power key is pulsed. Same reporting as powerChip().
 selftest::Outcome modem(bool required);
 
 // The short check run at every boot of the main firmware.

@@ -196,4 +196,9 @@ Outcome judgeModem(bool answered, bool required) {
   return required ? Outcome::kFail : Outcome::kWarn;
 }
 
+Outcome judgePmu(bool found, bool vbus_present, bool required) {
+  if (!found) return required ? Outcome::kFail : Outcome::kWarn;
+  return vbus_present ? Outcome::kPass : Outcome::kWarn;
+}
+
 }  // namespace selftest

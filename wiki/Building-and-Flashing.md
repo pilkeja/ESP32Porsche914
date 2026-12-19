@@ -6,7 +6,7 @@ How to build the firmware and put it on a real board yourself, from VS Code. Thi
 |---|---|---|
 | A, engine | ESP32-S3 DevKitC-1 N16R8 | [[Build Node A\|Build-Node-A]] |
 | B, dash | Waveshare ESP32-S3-Touch-LCD-2.8C | [[Build Node B\|Build-Node-B]] |
-| C, security | LILYGO T-SIM7000G (moving to the T-SIM7080G) | [[Build Node C\|Build-Node-C]] |
+| C, security | LILYGO T-SIM7080G | [[Build Node C\|Build-Node-C]] |
 | E, knock | ESP32-S3 DevKitC-1 N16R8 (same as Node A) | [[Build Node E\|Build-Node-E]] |
 | F, GPS | ESP32-S3 DevKitC-1 N16R8 | No firmware yet: it's still a plan ([[GPS Node\|GPS-Node]]) |
 

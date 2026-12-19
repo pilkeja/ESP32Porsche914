@@ -7,11 +7,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
-#include <gps.h>
 #include <p914_can.h>
 
 #include "config.h"
-#include "gps_receiver.h"
 #include "pins.h"
 
 // The saved mode is sent as-is in 0x301 (docs/can_map.md).
@@ -33,7 +31,6 @@ namespace {
 // open a new NVS handle.
 Preferences g_prefs;
 bool g_prefs_ok = false;
-bool g_use_gps = false;
 
 // Used only by the task after begin().
 immob::Immobilizer g_im{[] {
@@ -92,12 +89,12 @@ void reportEvents(uint16_t ev) {
 }
 
 void printStatus(const Snapshot& s) {
-  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s gps=%s button=%s%s blocked=%lu "
+  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s speed=%s button=%s%s blocked=%lu "
                 "fault=%s\r\n",
                 s.fault != immob::Fault::kNone ? "FAULT" : immob::modeName(s.mode),
                 s.relay_on ? "ON" : "OFF", s.key_on ? "ON" : "OFF",
                 s.feedback_live ? "live" : "dead",
-                !s.gps_trusted ? "untrusted" : s.stationary ? "stationary" : "moving/settling",
+                !s.gps_trusted ? "unknown (no GPS)" : s.stationary ? "stationary" : "moving/settling",
                 s.button_code_set ? "set" : "NOT SET",
                 s.button_locked ? " (locked out)" : "",
                 static_cast<unsigned long>(s.restarts_blocked), immob::faultName(s.fault));
@@ -178,13 +175,8 @@ void immobTask(void*) {
     in.now_ms = now;
     in.key_on = keyOn();
     in.feedback_live = feedbackLive();
-    if (g_use_gps) {
-      const gps_receiver::Snapshot g = gps_receiver::snapshot();
-      in.gps_trusted = g.has_pvt && g.link == gps::LinkState::kRunning &&
-                       gps::speedTrusted(g.pvt, g.pvt_age_ms, cfg::kGpsMaxAgeMs,
-                                         cfg::kGpsMaxSpeedAccMms);
-      in.gps_speed_mms = g.pvt.g_speed_mms > 0 ? static_cast<uint32_t>(g.pvt.g_speed_mms) : 0;
-    }
+    // No GPS on Node C (the BN-220 is on Node F): in.gps_trusted stays false
+    // until the key-off timer rule replaces the speed rule (docs/node_c.md).
     const immob::Output out = g_im.update(in);
     driveRelay(out.relay_on);  // first, before any printing or NVS write
     reportEvents(out.events);
@@ -218,12 +210,11 @@ void immobTask(void*) {
 
 }  // namespace
 
-bool begin(bool use_gps, bool power_on_reset) {
-  g_use_gps = use_gps;
+bool begin(bool power_on_reset) {
   pinMode(pins::kRelayDrive, OUTPUT);
   driveRelay(false);
   pinMode(pins::kIgnitionSense, INPUT_PULLUP);  // external pull-up too
-  pinMode(pins::kRelayFeedback, INPUT);         // input-only pin: external pull-up
+  pinMode(pins::kRelayFeedback, INPUT);         // external pull-up
   pinMode(pins::kReleaseButton, INPUT_PULLUP);
 
   g_prefs_ok = g_prefs.begin(cfg::kNvsNamespace, false);

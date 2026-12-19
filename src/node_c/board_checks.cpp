@@ -1,4 +1,4 @@
-// Node C board checks (classic ESP32, LILYGO T-SIM7000G). Derived from
+// Node C board checks (ESP32-S3, LILYGO T-SIM7080G). Derived from
 // src/node_a/board_checks.cpp (Node A); the CAN probe, memory, flash, NVS and reset
 // checks are the same code. Pins and limits come from Node C's pins.h and
 // config.h. Design: docs/node_c.md.
@@ -33,6 +33,7 @@
 
 #include "config.h"
 #include "pins.h"
+#include "pmu.h"
 
 namespace board_checks {
 
@@ -321,7 +322,7 @@ bool sameFrame(const p914::CanFrame& a, const p914::CanFrame& b) {
 void chip(Report& r) {
   esp_chip_info_t info = {};
   esp_chip_info(&info);
-  const bool ok = info.model == CHIP_ESP32 && info.cores == 2;
+  const bool ok = info.model == CHIP_ESP32S3 && info.cores == 2;
   emit(r, bc::kChip, ok ? Outcome::kPass : Outcome::kFail, "%s rev v%u.%u, %u cores, %lu MHz",
        ESP.getChipModel(), info.revision / 100u, info.revision % 100u, info.cores,
        static_cast<unsigned long>(getCpuFrequencyMhz()));
@@ -593,7 +594,7 @@ void adc(Report& r) {
          static_cast<double>(worst_high));
   } else {
     emit(r, bc::kAdc, simTolerant(Outcome::kFail),
-         "GPIO(mV low/high) [%s] - check the GPIO32-GPIO39 jumper",
+         "GPIO(mV low/high) [%s] - check the GPIO2-GPIO1 jumper",
          bad.str());
   }
 }
@@ -641,12 +642,12 @@ void canLoopback(Report& r) {
   } else if (errors > 0) {
     o = Outcome::kWarn;
   }
-  // Wokwi models the classic ESP32's TWAI only in part: there a failure is
+  // Wokwi models the TWAI controller only in part: there a failure is
   // shown as a warning so the rest of the firmware can still be tried.
   const char* hint = "";
   if (o == Outcome::kFail) {
-    hint = cfg::kSimulator ? " - simulator: classic ESP32 CAN not fully modelled"
-                           : " - check the GPIO22-GPIO21 jumper or the transceiver";
+    hint = cfg::kSimulator ? " - simulator: CAN not fully modelled"
+                           : " - check the GPIO47-GPIO48 jumper or the transceiver";
   }
   emit(r, bc::kCanLoopback, simTolerant(o),
        "%lu/%lu frames echoed (%lu sent), %lu corrupted, %lu bus errors%s%s",
@@ -764,25 +765,51 @@ bool modemAnswers(HardwareSerial& port, uint32_t timeout_ms) {
 
 }  // namespace
 
+selftest::Outcome powerChip(bool required) {
+  bool found = pmu::present();
+  if (!found) found = pmu::begin();
+  pmu::Status st;
+  const bool read = found && pmu::status(st);
+  const Outcome o = selftest::judgePmu(found, read && st.vbus_in, required);
+  if (!found) {
+    Serial.printf("  [%s] %-15s AXP2101 did not answer on I2C (SDA %u, SCL %u)\r\n",
+                  selftest::outcomeName(o), "pmu", pins::kPmuSda, pins::kPmuScl);
+  } else {
+    Serial.printf("  [%s] %-15s AXP2101 found: VBUS %s %u mV, battery %s\r\n",
+                  selftest::outcomeName(o), "pmu", st.vbus_in ? "in" : "NOT seen",
+                  static_cast<unsigned>(st.vbus_mv), st.battery ? "fitted" : "not fitted");
+  }
+  return o;
+}
+
 selftest::Outcome modem(bool required) {
   HardwareSerial& port = Serial1;
   port.begin(cfg::kModemBaud, SERIAL_8N1, pins::kModemRx, pins::kModemTx);
-  // The power key toggles the modem, so first see whether it is already on.
+  // The power key toggles the modem, so first see whether it is already on
+  // (the power chip keeps its rails on through a reset of the ESP32).
   bool answered = modemAnswers(port, 2000);
   bool pulsed = false;
+  bool rails = true;
   if (!answered) {
-    // Board level shifter inverts: high here holds PWRKEY low for the pulse.
-    pinMode(pins::kModemPwrKey, OUTPUT);
-    digitalWrite(pins::kModemPwrKey, HIGH);
-    vTaskDelay(pdMS_TO_TICKS(cfg::kModemPwrKeyPulseMs));
-    digitalWrite(pins::kModemPwrKey, LOW);
-    pulsed = true;
-    answered = modemAnswers(port, cfg::kModemAtTimeoutMs);
+    rails = pmu::present() && pmu::modemPowerOn();
+    if (rails) {
+      vTaskDelay(pdMS_TO_TICKS(cfg::kModemRailSettleMs));
+      pinMode(pins::kModemPwrKey, OUTPUT);
+      digitalWrite(pins::kModemPwrKey, LOW);
+      vTaskDelay(pdMS_TO_TICKS(cfg::kModemPwrKeyLowMs));
+      digitalWrite(pins::kModemPwrKey, HIGH);
+      vTaskDelay(pdMS_TO_TICKS(cfg::kModemPwrKeyPulseMs));
+      digitalWrite(pins::kModemPwrKey, LOW);
+      pulsed = true;
+      answered = modemAnswers(port, cfg::kModemAtTimeoutMs);
+    }
   }
   port.end();
   const Outcome o = selftest::judgeModem(answered, required);
   Serial.printf("  [%s] %-15s %s%s\r\n", selftest::outcomeName(o), "modem",
-                answered ? "SIM7000G answered AT" : "no answer to AT on GPIO 26/27",
+                answered ? "SIM7080G answered AT"
+                : !rails ? "modem supply could not be switched on (power chip)"
+                         : "no answer to AT on GPIO 4/5",
                 pulsed ? " (after a power-key pulse)" : "");
   return o;
 }
