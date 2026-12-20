@@ -1,8 +1,8 @@
-// screen_home.cpp - Screen 1, Home: a gradient dial with the needle, a red
-// ring in the middle with the other reading inside it, fuel and battery on the
-// right, and a TAP TO SWAP tab. Design: docs/graphics/home-gauges.jpeg.
-// State 1 = RPM outside / MPH inside, state 2 (after a tap) = MPH outside /
-// RPM inside.
+// screen_home.cpp - Screen 1, Home: a gradient RPM dial with the needle, a red
+// ring in the middle with MPH inside it, and fuel, oil temp, CHT and charging
+// on the right. Design: docs/graphics/home-gauges.jpeg (state 1 only, James
+// 2026-12-20). The dial is turned so the shift point (6500 RPM) is at 12
+// o'clock.
 #include <cmath>
 #include <cstdio>
 
@@ -12,7 +12,6 @@ namespace dash_ui {
 namespace detail {
 namespace {
 
-constexpr float kFaceStart = 45.0f;    // 0 at the lower right (4:30)
 constexpr float kFaceSweep = 270.0f;   // round the left and over the top to 1:30
 constexpr int32_t kBezelR = 236;
 constexpr int32_t kTickOuter = 222;
@@ -22,8 +21,6 @@ constexpr int32_t kBandOuter = 197;
 constexpr int32_t kBandInner = 121;
 constexpr int32_t kNumberR = 172;
 constexpr int32_t kRingR = 68;
-constexpr float kMphMax = 140.0f;
-constexpr float kMphRedFrom = 0.74f;   // colour only: the gradient turns red near 100
 
 // Gradient along the face, as in the design: pale mint, light green, yellow,
 // orange, red at `red_from`.
@@ -55,7 +52,7 @@ lv_color_t gradient(float t, float red_from) {
 // tap swaps the face, never per frame.
 void HomePage::paintBand() {
   if (band_ == nullptr) return;
-  const float red = rpm_outside_ ? red_from_ : kMphRedFrom;
+  const float red = red_from_;
   const float c0 = kScreenSize / 2.0f;
   auto* px = reinterpret_cast<uint16_t*>(band_->data);
   const uint32_t stride = band_->header.stride / 2;
@@ -69,7 +66,7 @@ void HomePage::paintBand() {
       if (r > kBandInner - 1 && r < kBandOuter + 1) {
         float deg = std::atan2(dy, dx) * 57.29578f;
         if (deg < 0.0f) deg += 360.0f;
-        float rel = deg - kFaceStart;
+        float rel = deg - start_deg_;
         if (rel < 0.0f) rel += 360.0f;
         if (rel <= kFaceSweep) {
           const float edge = std::fmin(std::fmin(r - (kBandInner - 1), (kBandOuter + 1) - r), 1.0f);
@@ -94,68 +91,14 @@ void HomePage::create(lv_obj_t* parent, DashUi&) {
   centre_unit_ = label(root, &dash_text_18, colour::kRed, "MPH", 0, 30);
   caption_ = label(root, &dash_text_18, colour::kDim, "RPM x1000", 0, 100);
 
-  // Fuel, right side.
-  fuel_num_ = label(root, &dash_text_24, colour::kText, "--", 168, 10);
-  SegBarConfig fb;
-  fb.width = 70;
-  fb.height = 7;
-  fb.segments = 10;
-  fb.gap = 2;
-  fb.palette = Palette::kCool;
-  fuel_bar_.create(root, 126, 36, fb);
-  fuel_caption_ = label(root, &dash_text_18, colour::kLabel, "FUEL", 190, 36);
-
-  // Battery.
-  batt_icon_ = painter(root, kCentre + 88, kCentre + 58, 30, 34, &HomePage::drawBattery, this);
-  batt_num_ = label(root, &dash_text_24, colour::kText, "--", 168, 72);
-  batt_caption_ = label(root, &dash_text_18, colour::kLabel, "BATTERY", 172, 98);
-
-  // TAP TO SWAP tab, bottom centre.
-  painter(root, kCentre - 74, 436, 148, 30, &HomePage::drawTab, this);
-  label(root, &dash_text_18, colour::kLabel, "TAP TO SWAP", 12, 211);
-}
-
-void HomePage::drawBattery(lv_layer_t* layer, const lv_area_t& area, void*) {
-  const int32_t x = area.x1;
-  const int32_t y = area.y1;
-  const lv_color_t line = hex(colour::kLabel);
-  // Body and nub.
-  drawArc(layer, x + 15, y + 19, 9, 18, 0, 360,
-          hex(0x14171A));
-  drawLine(layer, {x + 6, y + 8}, {x + 24, y + 8}, 2, line);
-  drawLine(layer, {x + 6, y + 31}, {x + 24, y + 31}, 2, line);
-  drawLine(layer, {x + 6, y + 8}, {x + 6, y + 31}, 2, line);
-  drawLine(layer, {x + 24, y + 8}, {x + 24, y + 31}, 2, line);
-  drawLine(layer, {x + 11, y + 4}, {x + 19, y + 4}, 4, line);
-  // Charging bolt.
-  const lv_color_t g = hex(colour::kGreen);
-  drawLine(layer, {x + 17, y + 11}, {x + 11, y + 21}, 3, g, LV_OPA_COVER, true);
-  drawLine(layer, {x + 11, y + 21}, {x + 19, y + 21}, 3, g, LV_OPA_COVER, true);
-  drawLine(layer, {x + 19, y + 21}, {x + 13, y + 30}, 3, g, LV_OPA_COVER, true);
-}
-
-void HomePage::drawTab(lv_layer_t* layer, const lv_area_t& area, void*) {
-  const float cx = (area.x1 + area.x2 + 1) / 2;
-  const float cy = (area.y1 + area.y2 + 1) / 2;
-  lv_draw_rect_dsc_t r;
-  lv_draw_rect_dsc_init(&r);
-  r.radius = 13;
-  r.bg_color = hex(colour::kTab);
-  r.bg_opa = LV_OPA_COVER;
-  r.border_color = hex(colour::kPanelBorder);
-  r.border_width = 2;
-  lv_area_t a = area;
-  lv_draw_rect(layer, &r, &a);
-  // Swap icon: two arcs with arrow heads, left of the text.
-  const lv_color_t c = hex(colour::kLabel);
-  const int32_t ix = static_cast<int32_t>(cx) - 54;
-  const int32_t iy = static_cast<int32_t>(cy);
-  drawArc(layer, ix, iy, 7, 2, 200, 340, c);
-  drawArc(layer, ix, iy, 7, 2, 20, 160, c);
-  drawLine(layer, {ix + 7, iy - 5}, {ix + 7, iy + 0}, 2, c);
-  drawLine(layer, {ix + 7, iy + 0}, {ix + 2, iy - 1}, 2, c);
-  drawLine(layer, {ix - 7, iy + 5}, {ix - 7, iy + 0}, 2, c);
-  drawLine(layer, {ix - 7, iy + 0}, {ix - 2, iy + 1}, 2, c);
+  // Right-hand column in the gap of the dial: caption over value.
+  constexpr int32_t kColX = 172;
+  constexpr int32_t kRowY[kRows] = {-84, -38, 8, 54};
+  static const char* const kCaps[kRows] = {"FUEL", "OIL TEMP", "CHT", "BATTERY"};
+  for (int i = 0; i < kRows; ++i) {
+    row_caption_[i] = label(root, &dash_text_18, colour::kLabel, kCaps[i], kColX, kRowY[i]);
+    row_value_[i] = label(root, &dash_text_24, colour::kStale, "--", kColX, kRowY[i] + 23);
+  }
 }
 
 void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
@@ -164,9 +107,9 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
   const int32_t icy = (area.y1 + area.y2 + 1) / 2;
   const float cx = static_cast<float>(icx);
   const float cy = static_cast<float>(icy);
-  const bool rpm = p.rpm_outside_;
-  const float red = rpm ? p.red_from_ : kMphRedFrom;
-  const float end = kFaceStart + kFaceSweep;
+  const float red = p.red_from_;
+  const float start = p.start_deg_;
+  const float end = start + kFaceSweep;
 
   // Bezel.
   drawArc(layer, icx, icy, kBezelR, 3, 0, 360, hex(0x2C3036));
@@ -174,7 +117,7 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
 
   // The gradient fan is a picture made once per face (see paintBand); the
   // part past the needle is covered with the dark track.
-  const float needle_deg = kFaceStart + kFaceSweep * (p.live_ ? p.fill_ : 0.0f);
+  const float needle_deg = start + kFaceSweep * (p.live_ ? p.fill_ : 0.0f);
   if (p.band_ != nullptr) {
     lv_draw_image_dsc_t id;
     lv_draw_image_dsc_init(&id);
@@ -183,10 +126,10 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
     lv_draw_image(layer, &id, &ia);
   }
   const int32_t track_w = kBandOuter - kBandInner + 2;
-  drawArc(layer, icx, icy, kBandOuter + 1, track_w, p.live_ ? needle_deg : kFaceStart, end,
+  drawArc(layer, icx, icy, kBandOuter + 1, track_w, p.live_ ? needle_deg : start, end,
           hex(0x0B0D0F));
-  drawArc(layer, icx, icy, kBandOuter, 2, kFaceStart, end, hex(0x1D2125));
-  drawArc(layer, icx, icy, kBandInner + 2, 2, kFaceStart, end, hex(0x1D2125));
+  drawArc(layer, icx, icy, kBandOuter, 2, start, end, hex(0x1D2125));
+  drawArc(layer, icx, icy, kBandInner + 2, 2, start, end, hex(0x1D2125));
 
   // Dark disc and red ring in the middle.
   drawArc(layer, icx, icy, kRingR - 1, kRingR - 1, 0, 360, hex(0x050506));
@@ -194,16 +137,16 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
   drawArc(layer, icx, icy, kRingR + 1, 3, 0, 360, hex(colour::kRed));
 
   // Ticks and numbers.
-  const float max_value = rpm ? p.max_rpm_ / 1000.0f : kMphMax;
-  const float major = rpm ? 1.0f : 20.0f;
+  const float max_value = p.max_rpm_ / 1000.0f;
+  const float major = 1.0f;
   const int minors = 5;
   const int count = static_cast<int>(std::floor(max_value / major * minors + 0.001f));
   for (int i = 0; i <= count; ++i) {
     const float value = static_cast<float>(i) * major / minors;
     const float t = value / max_value;
-    const float deg = kFaceStart + kFaceSweep * t;
+    const float deg = start + kFaceSweep * t;
     const bool is_major = i % minors == 0;
-    const bool in_red = rpm && t >= red - 0.001f;
+    const bool in_red = t >= red - 0.001f;
     const lv_color_t c = in_red ? hex(colour::kRed) : (is_major ? hex(colour::kText) : hex(0x70767E));
     drawLine(layer, polar(cx, cy, kTickOuter, deg),
              polar(cx, cy, is_major ? kMajorInner : kMinorInner, deg), is_major ? 5 : 2, c);
@@ -226,64 +169,55 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
 }
 
 void HomePage::update(const dash::DashView& v) {
-  const bool rpm_out = v.home_big == dash::HomeBig::kRpm;
-  const dash::ValueView& outer = rpm_out ? v.rpm : v.speed;
-  const dash::ValueView& inner = rpm_out ? v.speed : v.rpm;
-
-  const float fill = outer.has_value ? outer.fraction : 0.0f;
-  if (rpm_out != rpm_outside_ || std::fabs(fill - fill_) > 0.0005f || outer.has_value != live_ ||
+  const float fill = v.rpm.has_value ? v.rpm.fraction : 0.0f;
+  if (std::fabs(fill - fill_) > 0.0005f || v.rpm.has_value != live_ ||
       std::fabs(v.shift_fraction - red_from_) > 0.001f || v.gauge_max_rpm != max_rpm_) {
-    const bool repaint = rpm_out != rpm_outside_ || std::fabs(v.shift_fraction - red_from_) > 0.001f;
-    rpm_outside_ = rpm_out;
+    const bool repaint = std::fabs(v.shift_fraction - red_from_) > 0.001f;
     fill_ = fill;
-    live_ = outer.has_value;
+    live_ = v.rpm.has_value;
     red_from_ = v.shift_fraction;
     max_rpm_ = v.gauge_max_rpm;
+    start_deg_ = 270.0f - kFaceSweep * red_from_;
     if (repaint) paintBand();
     lv_obj_invalidate(dial_);
   }
 
-  // Inside the ring: the other reading. Dashes until it has a value.
-  dash::ValueView shown = inner;
-  shown.visible = true;
-  setText(centre_num_, shown.text);
-  setColour(centre_num_, toneColour(shown.tone));
-  setText(centre_unit_, rpm_out ? v.speed_unit : "RPM");
+  // Inside the ring: speed, dashes until Node C is fitted and has a fix.
+  setText(centre_num_, v.speed.text);
+  setColour(centre_num_, toneColour(v.speed.tone));
+  setText(centre_unit_, v.speed_unit);
+  const bool no_fix = v.gps_fitted && !v.gps_fix;
+  setText(caption_, no_fix ? "NO GPS FIX" : "RPM x1000");
 
-  const bool no_fix = rpm_out && v.gps_fitted && !v.gps_fix;
-  setText(caption_, no_fix ? "NO GPS FIX" : (rpm_out ? "RPM x1000" : v.speed_unit));
-
-  setVisible(fuel_num_, v.fuel_level.visible);
-  setVisible(fuel_caption_, v.fuel_level.visible);
-  setVisible(fuel_bar_.obj(), v.fuel_level.visible);
-  char txt[16];
-  std::snprintf(txt, sizeof(txt), "%s%%", v.fuel_level.text);
-  setText(fuel_num_, txt);
-  setColour(fuel_num_, toneColour(v.fuel_level.tone));
-  fuel_bar_.set(v.fuel_level.fraction, -1.0f, v.fuel_level.has_value);
-
-  setVisible(batt_icon_, v.battery.visible);
-  setVisible(batt_num_, v.battery.visible);
-  setVisible(batt_caption_, v.battery.visible);
-  std::snprintf(txt, sizeof(txt), "%sV", v.battery.text);
-  setText(batt_num_, txt);
-  setColour(batt_num_, toneColour(v.battery.tone));
+  const dash::ValueView* rows[kRows] = {&v.fuel_level, &v.oil_temp, &v.cht, &v.battery};
+  const char* units[kRows] = {"%", v.temp_unit, v.temp_unit, "V"};
+  char txt[24];
+  for (int i = 0; i < kRows; ++i) {
+    const bool show = rows[i]->visible;
+    setVisible(row_caption_[i], show);
+    setVisible(row_value_[i], show);
+    if (!show) continue;
+    std::snprintf(txt, sizeof(txt), "%s%s", rows[i]->text, rows[i]->has_value ? units[i] : "");
+    setText(row_value_[i], txt);
+    setColour(row_value_[i], toneColour(rows[i]->tone));
+  }
+  // Battery caption doubles as the charging state.
   switch (v.charge) {
     case dash::Charge::kCharging:
-      setText(batt_caption_, "CHARGING");
-      setColour(batt_caption_, hex(colour::kGreen));
+      setText(row_caption_[3], "CHARGING");
+      setColour(row_caption_[3], hex(colour::kGreen));
       break;
     case dash::Charge::kNotCharging:
-      setText(batt_caption_, "NOT CHARGING");
-      setColour(batt_caption_, hex(colour::kAmber));
+      setText(row_caption_[3], "NOT CHARGING");
+      setColour(row_caption_[3], hex(colour::kAmber));
       break;
     case dash::Charge::kEngineOff:
-      setText(batt_caption_, "BATTERY");
-      setColour(batt_caption_, hex(colour::kLabel));
+      setText(row_caption_[3], "BATTERY");
+      setColour(row_caption_[3], hex(colour::kLabel));
       break;
     case dash::Charge::kUnknown:
-      setText(batt_caption_, "BATTERY");
-      setColour(batt_caption_, hex(colour::kStale));
+      setText(row_caption_[3], "BATTERY");
+      setColour(row_caption_[3], hex(colour::kStale));
       break;
   }
 }

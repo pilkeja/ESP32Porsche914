@@ -61,27 +61,21 @@ class HomePage : public Page {
   const char* title() const override { return ""; }
 
  private:
+  static constexpr int kRows = 4;  // fuel, oil temp, CHT, battery
   static void drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx);
   void paintBand();
   lv_draw_buf_t* band_ = nullptr;  // gradient fan picture, 480x480 RGB565
-  static void drawBattery(lv_layer_t* layer, const lv_area_t& area, void* ctx);
-  static void drawTab(lv_layer_t* layer, const lv_area_t& area, void* ctx);
   lv_obj_t* dial_ = nullptr;
-  // Outer face: RPM (state 1) or MPH (state 2, after a tap).
-  bool rpm_outside_ = true;
   float fill_ = 0.0f;       // needle position, 0..1 of the face
   bool live_ = false;
   float red_from_ = 6500.0f / 7500.0f;
   float max_rpm_ = 7500.0f;
+  float start_deg_ = 270.0f - 270.0f * (6500.0f / 7500.0f);  // 0 RPM; the shift point is at 12 o'clock
   lv_obj_t* centre_num_ = nullptr;
   lv_obj_t* centre_unit_ = nullptr;
   lv_obj_t* caption_ = nullptr;
-  lv_obj_t* fuel_num_ = nullptr;
-  lv_obj_t* fuel_caption_ = nullptr;
-  SegBar fuel_bar_;
-  lv_obj_t* batt_icon_ = nullptr;
-  lv_obj_t* batt_num_ = nullptr;
-  lv_obj_t* batt_caption_ = nullptr;
+  lv_obj_t* row_caption_[kRows] = {};
+  lv_obj_t* row_value_[kRows] = {};
 };
 
 class CriticalPage : public Page {

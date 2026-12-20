@@ -82,7 +82,7 @@ void Overlay::create(lv_obj_t* parent) {
   lv_obj_set_size(dots_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(dots_, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(dots_, 10, 0);
-  lv_obj_align(dots_, LV_ALIGN_CENTER, 0, 194);
+  lv_obj_align(dots_, LV_ALIGN_CENTER, 0, 210);
   for (auto& d : dot_) {
     d = plain(dots_);
     lv_obj_set_size(d, 8, 8);
@@ -129,11 +129,11 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
   setVisible(tab_title_, !home);
   lv_obj_set_style_bg_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
   lv_obj_set_style_border_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-  lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 112 : 16);
+  lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 124 : 16);
   shield_.set(v.security.icon);
 
   // Banner: newest warning, else "waiting for engine node".
-  lv_obj_align(banner_, LV_ALIGN_TOP_MID, 0, home ? 116 : 66);
+  lv_obj_align(banner_, LV_ALIGN_TOP_MID, 0, home ? 84 : 66);
   lv_obj_set_width(banner_, home ? 250 : 300);
   if (v.alert.has_warning) {
     const unsigned more = v.alert.has_critical ? 0u : v.alert.others;
@@ -161,7 +161,7 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
 
   // Page dots: hidden off the loop and while the ring is up.
   const bool in_loop = screen < Screen::kLoopCount;
-  setVisible(dots_, in_loop && !ring && !home);  // Home has its TAP TO SWAP tab
+  setVisible(dots_, in_loop && !ring);
   for (size_t i = 0; i < static_cast<size_t>(Screen::kLoopCount); ++i) {
     lv_obj_set_style_bg_color(dot_[i],
                               hex(i == static_cast<size_t>(screen) ? colour::kText : colour::kDim), 0);

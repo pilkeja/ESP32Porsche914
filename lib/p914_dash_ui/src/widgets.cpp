@@ -165,29 +165,37 @@ void Shield::draw(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
     default: return;
   }
 
-  // Shield outline: a rounded-top body and a point at the bottom.
+  // Shield: raised centre on the top edge, straight shoulders and sides, curving
+  // in to a point at the bottom. Filled as a fan of triangles round the middle.
   const int32_t x = area.x1;
   const int32_t y = area.y1;
-  auto shape = [&](int32_t inset, lv_color_t c) {
-    lv_draw_rect_dsc_t r;
-    lv_draw_rect_dsc_init(&r);
-    r.bg_color = c;
-    r.radius = 4;
-    lv_area_t top = {x + 1 + inset, y + 1 + inset, x + 26 - inset, y + 17};
-    lv_draw_rect(layer, &r, &top);
-    lv_draw_triangle_dsc_t t;
-    lv_draw_triangle_dsc_init(&t);
-    t.color = c;
-    t.p[0].x = static_cast<lv_value_precise_t>(x + 1 + inset);
-    t.p[0].y = static_cast<lv_value_precise_t>(y + 15);
-    t.p[1].x = static_cast<lv_value_precise_t>(x + 27 - inset);
-    t.p[1].y = static_cast<lv_value_precise_t>(y + 15);
-    t.p[2].x = static_cast<lv_value_precise_t>(x + 14);
-    t.p[2].y = static_cast<lv_value_precise_t>(y + 31 - inset * 1.6f);
-    lv_draw_triangle(layer, &t);
+  static constexpr float kShield[][2] = {
+      {14.0f, 0.5f}, {20.0f, 2.8f}, {26.5f, 4.0f}, {26.5f, 14.0f}, {25.0f, 19.0f},
+      {21.5f, 24.5f}, {14.0f, 31.5f}, {6.5f, 24.5f}, {3.0f, 19.0f}, {1.5f, 14.0f},
+      {1.5f, 4.0f}, {8.0f, 2.8f},
   };
-  shape(0, body);
-  if (outline) shape(3, hex(colour::kTab));
+  constexpr size_t kN = sizeof(kShield) / sizeof(kShield[0]);
+  auto shape = [&](float scale, lv_color_t c) {
+    const float mx = 14.0f, my = 15.0f;
+    auto at = [&](size_t i) {
+      lv_point_precise_t p;
+      p.x = static_cast<lv_value_precise_t>(x + mx + (kShield[i][0] - mx) * scale + 0.5f);
+      p.y = static_cast<lv_value_precise_t>(y + my + (kShield[i][1] - my) * scale + 0.5f);
+      return p;
+    };
+    for (size_t i = 0; i < kN; ++i) {
+      lv_draw_triangle_dsc_t t;
+      lv_draw_triangle_dsc_init(&t);
+      t.color = c;
+      t.p[0].x = static_cast<lv_value_precise_t>(x + mx);
+      t.p[0].y = static_cast<lv_value_precise_t>(y + my);
+      t.p[1] = at(i);
+      t.p[2] = at((i + 1) % kN);
+      lv_draw_triangle(layer, &t);
+    }
+  };
+  shape(1.0f, body);
+  if (outline) shape(0.74f, hex(colour::kTab));
 
   const lv_color_t mark = hex(0x000000);
   auto pt = [&](float px, float py) {
