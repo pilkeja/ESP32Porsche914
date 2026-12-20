@@ -257,7 +257,7 @@ void printHelp() {
   say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
   say("  air                          air pressure / temperature sensor (BME280) status");
   say("  fuel                         fuel blend written into the logs");
-  say("  fuel <pct1> <oct1> <oct2>    set it: pct1 % of fuel 1 (octane oct1), rest fuel 2 (oct2)");
+  say("  fuel <pct1> <oct1> <oct2>    set it: pct1 percent of fuel 1 (octane oct1), rest fuel 2 (oct2)");
   say("  log                          SD card logger status");
   say("  wifi status                  garage Wi-Fi session (log download)");
   say("  wifi on | off                start or end a garage session (key off, engine stopped)");
