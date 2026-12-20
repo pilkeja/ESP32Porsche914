@@ -180,6 +180,12 @@ void DashUi::toggleSensor(uint8_t channel) {
   emit(UiEvent::kSensorToggled);
 }
 
+void DashUi::resetSensors() {
+  sensors_ = SensorSetup{};
+  g_sensors.setSetup(sensors_);
+  emit(UiEvent::kSensorToggled);
+}
+
 void DashUi::toggleNode(uint8_t node) {
   sensors_.fitted_nodes = static_cast<uint8_t>(sensors_.fitted_nodes ^ (1u << node));
   emit(UiEvent::kSensorToggled);

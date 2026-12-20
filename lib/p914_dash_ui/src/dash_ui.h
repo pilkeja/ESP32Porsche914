@@ -108,6 +108,7 @@ class DashUi {
   void startupTap(int32_t x);     // a short tap on the startup check
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
+  void resetSensors();  // RESET TO DEFAULT on the Sensors screen
   void lightsFromScreen(bool enabled, int brightness_pct, bool commit);
 
  private:

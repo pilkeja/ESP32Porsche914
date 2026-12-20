@@ -40,38 +40,47 @@ lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   return cb;
 }
 
+// Plain grey text that takes a tap (RESET, CANCEL).
+lv_obj_t* textButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y) {
+  lv_obj_t* b = lv_button_create(parent);
+  lv_obj_set_size(b, LV_SIZE_CONTENT, 34);
+  lv_obj_align(b, LV_ALIGN_CENTER, x, y);
+  lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_border_width(b, 0, 0);
+  label(b, &dash_text_18, colour::kLabel, text);
+  return b;
+}
+
 }  // namespace
 
 void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
   ui_ = &ui;
   makeRoot(parent);
-  lv_obj_t* ring = plain(root);
-  lv_obj_set_size(ring, 452, 452);
-  lv_obj_center(ring);
-  lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_color(ring, hex(colour::kRed), 0);
-  lv_obj_set_style_border_width(ring, 2, 0);
-  lv_obj_set_style_border_opa(ring, LV_OPA_70, 0);
+  tickRing(root);
 
-  label(root, &dash_text_18, colour::kAccent, "INSTALLED SENSORS (TAP TO TOGGLE)", 0, -158);
+  label(root, &dash_text_18, colour::kAccent, "SENSORS (TAP TO TOGGLE)", 0, -154);
   for (size_t i = 0; i < kChannels; ++i) {
     box_[i] = checkbox(root, kChannelName[i]);
     const int32_t col = static_cast<int32_t>(i % 2);
     const int32_t row = static_cast<int32_t>(i / 2);
-    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 96 : 254, 104 + row * 34);
+    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 92 : 256, 104 + row * 28);
     lv_obj_add_event_cb(box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  label(root, &dash_text_18, colour::kAccent, "FITTED NODES", 0, 74);
+  label(root, &dash_text_18, colour::kAccent, "NODES", 0, 42);
   for (size_t i = 0; i < kNodes; ++i) {
     node_box_[i] = checkbox(root, kNodeName[i]);
-    lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, 82 + static_cast<int32_t>(i) * 112, 330);
+    lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, i % 2 == 0 ? 92 : 256,
+                 300 + static_cast<int32_t>(i / 2) * 28);
     lv_obj_add_event_cb(node_box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  lv_obj_t* cancel = actionButton(root, "CANCEL", -64, 150, false);
-  lv_obj_t* save = actionButton(root, "SAVE", 64, 150, true);
-  lv_obj_add_event_cb(cancel, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
-  lv_obj_add_event_cb(save, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
-  lv_obj_set_user_data(save, save);  // marks the save button
+  reset_ = textButton(root, "RESET TO DEFAULT", -64, 148);
+  cancel_ = textButton(root, "CANCEL", 84, 148);
+  save_ = actionButton(root, "SAVE & APPLY", 0, 186, true);
+  lv_obj_set_size(save_, 176, 34);
+  lv_obj_add_event_cb(reset_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(cancel_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(save_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
 }
 
 void SensorsPage::onToggle(lv_event_t* e) {
@@ -88,8 +97,11 @@ void SensorsPage::onToggle(lv_event_t* e) {
 void SensorsPage::onButton(lv_event_t* e) {
   auto* self = static_cast<SensorsPage*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
-  self->ui_->emit(lv_obj_get_user_data(target) == target ? UiEvent::kSensorsSave
-                                                          : UiEvent::kSensorsCancel);
+  if (target == self->reset_) {
+    self->ui_->resetSensors();
+  } else {
+    self->ui_->emit(target == self->save_ ? UiEvent::kSensorsSave : UiEvent::kSensorsCancel);
+  }
 }
 
 void SensorsPage::setSetup(const SensorSetup& s) {

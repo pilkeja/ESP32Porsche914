@@ -209,6 +209,9 @@ class SensorsPage : public Page {
   DashUi* ui_ = nullptr;
   lv_obj_t* box_[kChannels] = {};
   lv_obj_t* node_box_[kNodes] = {};
+  lv_obj_t* reset_ = nullptr;
+  lv_obj_t* cancel_ = nullptr;
+  lv_obj_t* save_ = nullptr;
 };
 
 class SettingsPage : public Page {
