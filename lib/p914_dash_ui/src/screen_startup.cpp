@@ -10,8 +10,8 @@ namespace dash_ui {
 namespace detail {
 namespace {
 
-constexpr int32_t kRowW = 280;
-constexpr int32_t kRowH = 32;
+constexpr int32_t kRowW = 256;
+constexpr int32_t kRowH = 30;
 constexpr int32_t kRowGap = 4;
 constexpr int32_t kViewH = StartupPage::kRowsPerPage * kRowH + (StartupPage::kRowsPerPage - 1) * kRowGap;
 
@@ -24,6 +24,34 @@ void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   setColour(text, hex(c));
   setText(text, s);
 }
+
+// Sensors in the order of the Critical screen, then the rest. sig < 0: a
+// reading with no CAN signal yet (1 = trans temp, 2 = EGT cylinders 3&4).
+struct SensorRow {
+  const char* name;
+  int sig;
+  int extra;
+};
+const SensorRow kSensorOrder[] = {
+    {"RPM", static_cast<int>(dash::Sig::kRpm), 0},
+    {"THROTTLE", static_cast<int>(dash::Sig::kTps), 0},
+    {"MAP", static_cast<int>(dash::Sig::kMap), 0},
+    {"AFR", static_cast<int>(dash::Sig::kAfr), 0},
+    {"OIL PRESSURE", static_cast<int>(dash::Sig::kOil), 0},
+    {"OIL TEMP", static_cast<int>(dash::Sig::kOilTemp), 0},
+    {"FUEL PRESSURE", static_cast<int>(dash::Sig::kFuelPress), 0},
+    {"TRANS TEMP", -1, 1},
+    {"CHT CYL 1&2", static_cast<int>(dash::Sig::kCht1), 0},
+    {"CHT CYL 3&4", static_cast<int>(dash::Sig::kCht2), 0},
+    {"EGT CYL 1&2", static_cast<int>(dash::Sig::kEgt1), 0},
+    {"EGT CYL 3&4", -1, 2},
+    {"BATTERY", static_cast<int>(dash::Sig::kBatt), 0},
+    {"FUEL LEVEL", static_cast<int>(dash::Sig::kFuelLevel), 0},
+    {"KNOCK CYL 1&2", static_cast<int>(dash::Sig::kKnock1), 0},
+    {"KNOCK CYL 3&4", static_cast<int>(dash::Sig::kKnock2), 0},
+};
+static_assert(sizeof(kSensorOrder) / sizeof(kSensorOrder[0]) == dash::kSigCount + 2,
+              "every signal is listed once, plus the two planned readings");
 
 }  // namespace
 
@@ -38,7 +66,7 @@ lv_obj_t* StartupPage::addRow(lv_obj_t* list, const char* name, size_t slot) {
   lv_obj_t* n = label(r, &dash_text_18, colour::kText, name);
   lv_obj_align(n, LV_ALIGN_LEFT_MID, 10, 0);
   info_[slot] = label(r, &dash_text_18, colour::kLabel, "");
-  lv_obj_align(info_[slot], LV_ALIGN_LEFT_MID, 112, 0);
+  lv_obj_align(info_[slot], LV_ALIGN_LEFT_MID, 94, 0);
   pill_[slot] = plain(r);
   lv_obj_set_size(pill_[slot], 58, 22);
   lv_obj_align(pill_[slot], LV_ALIGN_RIGHT_MID, -6, 0);
@@ -76,14 +104,12 @@ void StartupPage::create(lv_obj_t* parent, DashUi&) {
     lv_obj_set_size(gap, kRowW, kRowH);
   }
   heading("SENSORS");
-  for (size_t i = 0; i < dash::kSigCount; ++i) {
-    addRow(list_, dash::sigName(static_cast<dash::Sig>(i)), slot++);
-  }
+  for (const SensorRow& r : kSensorOrder) addRow(list_, r.name, slot++);
   page_label_ = label(root, &dash_text_18, colour::kDim, "CHECK 1 / 3", 0, 162);
 }
 
 int StartupPage::pageCount() const {
-  const int sensor_rows = 1 + static_cast<int>(dash::kSigCount);  // heading + sensors
+  const int sensor_rows = 1 + static_cast<int>(kSensors);  // heading + sensors
   return 1 + (sensor_rows + kRowsPerPage - 1) / kRowsPerPage;     // nodes page + sensor pages
 }
 
@@ -126,10 +152,22 @@ void StartupPage::update(const dash::DashView& v) {
       }
     }
   }
-  for (size_t i = 0; i < dash::kSigCount; ++i) {
+  for (size_t i = 0; i < kSensors; ++i) {
     const size_t s = kNodes + i;
+    const SensorRow& r = kSensorOrder[i];
     setText(info_[s], "");
-    switch (v.sig_state[i]) {
+    p914::SignalState st = p914::SignalState::kNotFitted;
+    if (r.sig >= 0) {
+      st = v.sig_state[r.sig];
+    } else {
+      const dash::ValueView& rv = r.extra == 1 ? v.trans_temp : v.egt2;
+      if (rv.visible) {
+        st = rv.tone == dash::Tone::kFault
+                 ? p914::SignalState::kFault
+                 : (rv.has_value ? p914::SignalState::kOk : p914::SignalState::kStale);
+      }
+    }
+    switch (st) {
       case p914::SignalState::kOk: pillStyle(pill_[s], pill_text_[s], colour::kGreen, "OK"); break;
       case p914::SignalState::kStale: pillStyle(pill_[s], pill_text_[s], colour::kStale, "WAIT"); break;
       case p914::SignalState::kFault: pillStyle(pill_[s], pill_text_[s], colour::kRed, "FAULT"); break;
@@ -137,6 +175,29 @@ void StartupPage::update(const dash::DashView& v) {
       default: pillStyle(pill_[s], pill_text_[s], colour::kStale, "N/A"); break;
     }
   }
+}
+
+// The page of the first problem: a fitted node LOST, or a sensor in FAULT.
+bool StartupPage::firstIssue(const dash::DashView& v, int* page) const {
+  for (size_t i = 0; i < kNodes; ++i) {
+    const dash::NodeView& n = v.node[kNodeOrder[i]];
+    if (n.fitted && n.lost) {
+      *page = 0;
+      return true;
+    }
+  }
+  for (size_t i = 0; i < kSensors; ++i) {
+    const SensorRow& r = kSensorOrder[i];
+    const bool fault = r.sig >= 0
+                           ? v.sig_state[r.sig] == p914::SignalState::kFault
+                           : (r.extra == 1 ? v.trans_temp : v.egt2).tone == dash::Tone::kFault &&
+                                 (r.extra == 1 ? v.trans_temp : v.egt2).visible;
+    if (fault) {
+      *page = 1 + static_cast<int>((1 + i) / kRowsPerPage);
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace detail

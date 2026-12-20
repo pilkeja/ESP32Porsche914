@@ -223,26 +223,8 @@ void DashUi::beginStartup() {
   show(Screen::kStartup);
 }
 
-// A node lost or a sensor in fault (not "not fitted", not "waiting"): the
-// page of the first one.
 bool DashUi::startupIssue(int* page) const {
-  if (!have_view_) return false;
-  constexpr uint8_t kNodes[] = {p914::kNodeEngine, p914::kNodeDash, p914::kNodeGps,
-                                p914::kNodeChassis, p914::kNodeKnock};
-  for (uint8_t n : kNodes) {
-    if (last_.node[n].fitted && last_.node[n].lost) {
-      *page = 0;
-      return true;
-    }
-  }
-  for (size_t i = 0; i < dash::kSigCount; ++i) {
-    if (last_.sig_state[i] == p914::SignalState::kFault) {
-      // Page 0 holds the nodes; the sensors start on page 1 with their heading.
-      *page = 1 + static_cast<int>((1 + i) / detail::StartupPage::kRowsPerPage);
-      return true;
-    }
-  }
-  return false;
+  return have_view_ && g_startup.firstIssue(last_, page);
 }
 
 void DashUi::startupTick() {

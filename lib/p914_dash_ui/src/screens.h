@@ -56,13 +56,14 @@ class Page {
 
 class StartupPage : public Page {
  public:
-  static constexpr int kRowsPerPage = 8;
+  static constexpr int kRowsPerPage = 9;
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
   const char* title() const override { return "STARTUP CHECK"; }
   int pageCount() const;
   int page() const { return page_; }
   void showPage(int page);
+  bool firstIssue(const dash::DashView& v, int* page) const;  // LOST node or FAULT sensor
   void setHold(bool hold);  // "TAP TO CONTINUE" in place of the page counter
 
  private:
@@ -72,9 +73,10 @@ class StartupPage : public Page {
   lv_obj_t* page_label_ = nullptr;
   int page_ = 0;
   bool hold_ = false;
-  lv_obj_t* info_[kNodes + dash::kSigCount] = {};
-  lv_obj_t* pill_[kNodes + dash::kSigCount] = {};
-  lv_obj_t* pill_text_[kNodes + dash::kSigCount] = {};
+  static constexpr size_t kSensors = dash::kSigCount + 2;  // + trans temp, EGT cyl 3&4
+  lv_obj_t* info_[kNodes + kSensors] = {};
+  lv_obj_t* pill_[kNodes + kSensors] = {};
+  lv_obj_t* pill_text_[kNodes + kSensors] = {};
 };
 
 class HomePage : public Page {
