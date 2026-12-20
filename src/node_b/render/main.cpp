@@ -235,7 +235,19 @@ void renderAll() {
   capture("02_home_rpm", "Home: big RPM, MPH under it (tap swaps)");
   show(Screen::kHome, cruising.view(dash::HomeBig::kSpeed));
   capture("03_home_mph", "Home after a tap: big MPH, RPM under it");
-  show(Screen::kCritical, cruising.view());
+  {  // Trans temp and the second EGT have no CAN signal yet: made up here.
+    dash::DashView v = cruising.view();
+    auto fill = [](dash::ValueView& vv, const char* text, float fraction) {
+      vv.visible = true;
+      vv.has_value = true;
+      vv.tone = dash::Tone::kNormal;
+      std::snprintf(vv.text, sizeof(vv.text), "%s", text);
+      vv.fraction = fraction;
+    };
+    fill(v.trans_temp, "188", 0.42f);
+    fill(v.egt2, "1360", 0.62f);
+    show(Screen::kCritical, v);
+  }
   capture("04_critical", "Critical: all normal");
 
   {  // Oil temperature high (warning): amber tile and banner.

@@ -109,7 +109,24 @@ class CriticalPage : public Page {
   const char* title() const override { return "CRITICAL"; }
 
  private:
-  Tile oil_, oil_temp_, fuel_press_, cht_, egt_;
+  enum class Icon2 : uint8_t { kOilCan, kThermometer, kFuelPump, kEngine, kGear, kNone };
+  // Caption, value, optional bar and icon of one reading.
+  struct Tile2 {
+    lv_obj_t* caption = nullptr;
+    Value value;
+    SegBar bar;
+    bool has_bar = false;
+    lv_obj_t* icon = nullptr;
+  };
+  void createTile(lv_obj_t* root, Tile2& t, const char* cap, int32_t x, int32_t y, int32_t bar_w,
+                  Icon2 ic, int32_t ix, int32_t iy);
+  static void setTile(Tile2& t, const dash::ValueView& v, const char* unit);
+  Tile2 oil_, oil_temp_, fuel_press_, cht_, trans_;
+  Value egt1_, egt2_;
+  lv_obj_t* egt_caption_ = nullptr;
+  lv_obj_t* egt_b1_label_ = nullptr;
+  lv_obj_t* egt_b2_label_ = nullptr;
+  lv_obj_t* egt_divider_ = nullptr;
   SegArc oil_arc_, oil_temp_arc_;
 };
 
