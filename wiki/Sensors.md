@@ -14,6 +14,7 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | 5 V sensor supply | A | Analog | (used to correct the others) | M3 | Built (PR for M3), test in Wokwi |
 | Fuel level | A | Float sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
 | Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
+| Air pressure, air temperature, humidity | A | BME280 chip on I2C, found by itself (no switch). Logged for tuning, not shown on the dash | 0x106 | Tuning data | Built (air and fuel PR), test in Wokwi; where to mount it is still to decide |
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
@@ -134,3 +135,10 @@ The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](h
 | Stale | No new reading recently |
 | Fault | Out of range, open circuit, short circuit or similar |
 | Not fitted | No sensor installed for this signal yet |
+
+## Air pressure and temperature, and the fuel blend (for tuning)
+
+Two things a carburettor tune depends on are now written into every log: **the air** and **the fuel**.
+
+- **Air.** A small BME280 chip measures air pressure, temperature and humidity. Node A finds it on its own, so there is no switch to flip, and a board that isn't fitted yet is just "not fitted", not a fault. The value goes into the log every 10 seconds, and the log note records it at the start. It is not shown on the dash. The chip can't take engine-bay heat (85 C at most), so it needs a shady, breezy spot away from the heads and exhaust, and an open air path (not a sealed box). Where exactly is still to be decided.
+- **Fuel.** On the dash, Settings > Fuel lets you pick two fuels (say 110 and 93 octane) and how much of each, for example 75 % 93 and 25 % 110. Node A remembers it, so you only change it when the tank changes. The log note records it (with a rough estimated octane for the mix), and the log itself carries it too, so whoever reads the log later, you or an AI, knows which fuel the engine was running. Until you set it, the log says "not set".

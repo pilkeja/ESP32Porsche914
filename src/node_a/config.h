@@ -73,6 +73,8 @@ constexpr uint32_t kFrameFluidsPeriodMs = 50;      // 0x102, 20 Hz
 constexpr uint32_t kFrameTempsPeriodMs = 200;      // 0x103, 5 Hz
 constexpr uint32_t kFrameSlowPeriodMs = 500;       // 0x104, 2 Hz
 constexpr uint32_t kFrameNodeDiagPeriodMs = 1000;  // 0x1F0, 1 Hz
+constexpr uint32_t kFrameAirPeriodMs = 10000;      // 0x106, every 10 s (logged, not shown)
+constexpr uint32_t kFrameFuelPeriodMs = 30000;     // 0x107, on change and every 30 s
 constexpr uint32_t kHeartbeatIntervalMs = 1000;    // 0x700 + node, 1 Hz
 
 // ---------------------------------------------------------------------------
@@ -84,6 +86,7 @@ constexpr uint32_t kSignalMaxAgeMediumMs = 250;     // pressures, afr
 constexpr uint32_t kSignalMaxAgeSlowMs = 1000;      // thermocouples
 constexpr uint32_t kSignalMaxAgeVerySlowMs = 2500;  // battery, fuel level, oil temp
 constexpr uint32_t kSignalMaxAgeHealthMs = 3000;    // node health (1 Hz)
+constexpr uint32_t kSignalMaxAgeAirMs = 8000;       // air sensor (polled every kAirPollMs)
 constexpr uint32_t kSignalMaxAgeSupplyMs = 250;     // 5 V sensor supply (internal)
 
 // ---------------------------------------------------------------------------
@@ -114,6 +117,8 @@ constexpr const char* kNvsKeyBrownouts = "brownouts";       // u32, brownout res
 constexpr const char* kNvsKeyBringUpVer = "bringup_ver";    // u8, 0 = never passed
 constexpr const char* kNvsKeyProbe = "st_probe";            // bring-up NVS write test
 constexpr const char* kNvsKeySettings = "settings";         // blob: installed flags + calibration
+constexpr const char* kNvsKeyFuel = "fuel";                 // blob: fuel blend (own key, not in settings)
+constexpr uint8_t kFuelSettingsVersion = 1;
 
 // ---------------------------------------------------------------------------
 // RPM sensor (src/node_a/sensors/rpm_sensor.*, math in lib/p914_rpm)
@@ -330,6 +335,25 @@ static_assert(kThermoIntervalMs * 3 < kSignalMaxAgeSlowMs,
 // 2-wire NTC returns its second wire to Node A's ground, not the engine, so
 // no ground offset adds to its reading.
 constexpr uint8_t kAds1115Address = 0x48;  // ADDR pin to GND
+
+// BME280 air sensor (pressure, temperature, humidity) on the same I2C bus,
+// src/node_a/sensors/air_sensor.*. SDO to GND gives 0x76, SDO to 3.3 V 0x77;
+// the driver tries 0x76 first. Found at boot or later (a board fitted after
+// the boot is picked up within kAirDetectRetryMs); a board that is never
+// found is "not fitted", not a fault.
+constexpr uint8_t kBme280Address = 0x76;
+constexpr uint8_t kBme280AltAddress = 0x77;
+constexpr uint32_t kAirPollMs = 2000;          // the chip measures once a second (IIR filtered)
+constexpr uint32_t kAirDetectRetryMs = 10000;  // look for the chip again this often
+constexpr uint8_t kAirBadReadsToFault = 3;     // failed reads in a row before a comm error
+// Plausible readings: outside these the value is flagged out of range (station
+// pressure at 4000 m is still about 600 hPa; the chip is rated -40 to 85 C).
+constexpr float kAirPressMinHpa = 300.0f;
+constexpr float kAirPressMaxHpa = 1100.0f;
+constexpr float kAirTempMinC = -40.0f;
+constexpr float kAirTempMaxC = 85.0f;
+static_assert(kAirPollMs * 3u < kSignalMaxAgeAirMs, "Air readings would go stale between polls");
+static_assert(kAirPollMs >= kSensorTaskPeriodMs, "Air polls faster than the sensor task");
 constexpr uint8_t kAdsInputOilTemp = 0;
 constexpr uint8_t kAdsInputFuelLevel = 1;
 constexpr uint8_t kAdsInputReference = 2;
@@ -645,6 +669,9 @@ static_assert(kOtaGiveUpMs < kPowerOtaHoldMs, "The hold must outlast the update'
 static_assert(kOtaConfirmMs < kPowerOtaHoldMs, "The hold must outlast the update confirmation");
 static_assert(kPowerGarageMaxMs > kGarageMaxMs, "The garage hold must outlast the session cap");
 static_assert(kPowerExpanderAddress != kAds1115Address, "I2C address clash");
+static_assert(kBme280Address != kAds1115Address && kBme280Address != kPowerExpanderAddress &&
+                  kBme280AltAddress != kAds1115Address && kBme280AltAddress != kPowerExpanderAddress,
+              "I2C address clash");
 static_assert(kPowerTaskPrio > kLogTaskPrio, "The power task must not wait behind the logger");
 
 // ---------------------------------------------------------------------------

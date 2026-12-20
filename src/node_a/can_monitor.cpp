@@ -103,6 +103,10 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::Fluids fl;
   p914::Temps tp;
   p914::Slow sl;
+  p914::Air air;
+  p914::Fuel fuel;
+  p914::SetFuel sf;
+  p914::SetFuelReply sfr;
   p914::ThermoDiag td;
   p914::SensorSetup ss;
   p914::NodeHealth nh;
@@ -158,6 +162,21 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.addU16("fuel_lvl%", sl.fuel_lvl_x10, 10, sl.fuel_state);
     line.addI16("oil_temp_c", sl.oil_temp_c_x10, 10, sl.oil_temp_state);
     line.add(" seq=%u", sl.seq);
+  } else if (p914::decodeAir(f, air)) {
+    line.add(" AIR");
+    line.addU16("baro_hpa", air.baro_hpa_x10, 10, air.baro_state);
+    line.addI16("air_c", air.air_temp_c_x10, 10, air.temp_state);
+    line.addU16("humidity%", air.humidity_pct_x10, 10, air.humidity_state);
+    line.add(" seq=%u", air.seq);
+  } else if (p914::decodeFuel(f, fuel)) {
+    if (fuel.state == p914::SignalState::kOk) {
+      line.add(" FUEL %u%% of octane %u + %u%% of octane %u, est %u.%u octane seq=%u",
+               fuel.fuel1_pct, fuel.fuel1_octane, 100u - fuel.fuel1_pct, fuel.fuel2_octane,
+               static_cast<unsigned>(fuel.est_octane_x10 / 10u),
+               static_cast<unsigned>(fuel.est_octane_x10 % 10u), fuel.seq);
+    } else {
+      line.add(" FUEL not set seq=%u", fuel.seq);
+    }
   } else if (p914::decodeSensorSetup(f, ss)) {
     line.add(" SENSOR_SETUP installed=0x%04X fault=0x%04X stale=0x%04X",
              static_cast<unsigned>(ss.installed_mask), static_cast<unsigned>(ss.fault_mask),
@@ -183,12 +202,19 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.add(" CMD from=%u to=%u SET_INSTALLED change=0x%04X on=0x%04X token=%u", cmd.sender,
              cmd.target, static_cast<unsigned>(si.change_mask),
              static_cast<unsigned>(si.installed_bits), si.token);
+  } else if (p914::decodeCommand(f, cmd) && p914::decodeSetFuel(cmd, sf)) {
+    line.add(" CMD from=%u to=%u SET_FUEL fuel1=%u%% octane1=%u octane2=%u token=%u", cmd.sender,
+             cmd.target, sf.fuel1_pct, sf.fuel1_octane, sf.fuel2_octane, sf.token);
   } else if (p914::decodeCommand(f, cmd)) {
     line.add(" CMD from=%u to=%u cmd=%u", cmd.sender, cmd.target, cmd.cmd_id);
   } else if (p914::decodeReply(f, rp) && p914::decodeSetInstalledReply(rp, sir)) {
     line.add(" REPLY from=%u to=%u SET_INSTALLED result=%s installed=0x%04X token=%u", rp.sender,
              rp.to_node, p914::cmdResultName(sir.result),
              static_cast<unsigned>(sir.installed_mask), sir.token);
+  } else if (p914::decodeReply(f, rp) && p914::decodeSetFuelReply(rp, sfr)) {
+    line.add(" REPLY from=%u to=%u SET_FUEL result=%s fuel1=%u%% octane1=%u octane2=%u token=%u",
+             rp.sender, rp.to_node, p914::cmdResultName(sfr.result), sfr.fuel1_pct,
+             sfr.fuel1_octane, sfr.fuel2_octane, sfr.token);
   } else if (p914::decodeReply(f, rp)) {
     line.add(" REPLY from=%u to=%u cmd=%u result=%s", rp.sender, rp.to_node, rp.cmd_id,
              p914::cmdResultName(rp.result));

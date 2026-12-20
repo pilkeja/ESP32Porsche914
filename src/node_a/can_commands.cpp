@@ -9,6 +9,8 @@
 #include "config.h"
 #include "settings.h"
 
+#include <fuel_blend.h>
+
 namespace can_commands {
 namespace {
 
@@ -71,7 +73,67 @@ void report(int64_t now_us, const p914::Command& c, const p914::SetInstalled* re
   g_unprinted = 0;
 }
 
+// Reply to a set-fuel command: the result and the blend saved now (not
+// available while none was ever set), so a refused command still tells the
+// dash what is set.
+void replyFuel(const p914::Command& c, p914::CmdResult result, uint8_t token) {
+  p914::SetFuelReply sr;
+  sr.result = result;
+  sr.token = token;
+  if (settings::fuelSet()) {
+    const fuel::Blend b = settings::fuelBlend();
+    sr.fuel1_pct = b.fuel1_pct;
+    sr.fuel1_octane = b.fuel1_octane;
+    sr.fuel2_octane = b.fuel2_octane;
+  }
+  p914::CanFrame f;
+  p914::packReply(p914::makeSetFuelReply(c.sender, sr), f);
+  if (g_sink != nullptr) g_sink(f);
+}
+
+void handleSetFuel(const p914::Command& c, const p914::SetFuel& req, int64_t now_us) {
+  const bool turning = g_engine_turning != nullptr && g_engine_turning();
+  p914::CmdResult result = p914::checkSetFuel(c.sender, req, turning);
+  if (result == p914::CmdResult::kOk && g_changed_before &&
+      now_us - g_last_change_us < static_cast<int64_t>(cfg::kCanCmdMinIntervalMs) * 1000) {
+    result = p914::CmdResult::kBusy;
+  }
+  if (result == p914::CmdResult::kOk) {
+    g_changed_before = true;
+    g_last_change_us = now_us;
+    fuel::Blend b;
+    b.fuel1_pct = req.fuel1_pct;
+    b.fuel1_octane = req.fuel1_octane;
+    b.fuel2_octane = req.fuel2_octane;
+    if (!settings::setFuel(b)) result = p914::CmdResult::kSaveFailed;
+  }
+  if (result == p914::CmdResult::kOk) {
+    ++g_accepted;
+  } else {
+    ++g_refused;
+  }
+  replyFuel(c, result, req.token);
+  if (now_us < g_next_print_us) {
+    ++g_unprinted;
+    return;
+  }
+  g_next_print_us = now_us + static_cast<int64_t>(cfg::kCanCmdPrintIntervalMs) * 1000;
+  char text[40];
+  fuel::formatBlend(settings::fuelBlend(), text, sizeof(text));
+  Serial.printf("[CMD] from node %u: set fuel %u%% of %u / %u -> %s, fuel now %s (+%lu more since "
+                "the last line)\r\n",
+                c.sender, req.fuel1_pct, req.fuel1_octane, req.fuel2_octane,
+                p914::cmdResultName(result), settings::fuelSet() ? text : "not set",
+                static_cast<unsigned long>(g_unprinted));
+  g_unprinted = 0;
+}
+
 void handle(const p914::Command& c, int64_t now_us) {
+  p914::SetFuel fuel_req;
+  if (p914::decodeSetFuel(c, fuel_req)) {
+    handleSetFuel(c, fuel_req, now_us);
+    return;
+  }
   p914::SetInstalled req;
   if (!p914::decodeSetInstalled(c, req)) {
     ++g_refused;
@@ -133,6 +195,18 @@ bool sendBenchSetInstalled(uint16_t change_mask, uint16_t installed_bits) {
   req.token = ++g_bench_token;
   p914::CanFrame f;
   p914::packCommand(p914::makeSetInstalled(p914::kNodeDash, req), f);
+  return g_sink(f);
+}
+
+bool sendBenchSetFuel(uint8_t fuel1_pct, uint8_t fuel1_octane, uint8_t fuel2_octane) {
+  if (!cfg::kCanSelfTestLoopback || g_sink == nullptr) return false;
+  p914::SetFuel req;
+  req.fuel1_pct = fuel1_pct;
+  req.fuel1_octane = fuel1_octane;
+  req.fuel2_octane = fuel2_octane;
+  req.token = ++g_bench_token;
+  p914::CanFrame f;
+  p914::packCommand(p914::makeSetFuel(p914::kNodeDash, req), f);
   return g_sink(f);
 }
 

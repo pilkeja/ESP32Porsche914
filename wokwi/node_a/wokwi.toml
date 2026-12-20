@@ -15,6 +15,13 @@ binary = '../chips/max31855.chip.wasm'
 name = 'ads1115'  # used in diagram.json as "chip-ads1115"
 binary = '../chips/ads1115.chip.wasm'
 
+# BME280 air sensor (pressure, temperature, humidity) at I2C address 0x76:
+# logged only. Sliders for each value and a fault switch (1 = no answer,
+# 2 = acts as a BMP280 without humidity). Source: wokwi/chips/README.md
+[[chip]]
+name = 'bme280'  # used in diagram.json as "chip-bme280"
+binary = '../chips/bme280.chip.wasm'
+
 # MCP23008 GPIO expander that holds the latched telemetry supply after
 # key-off (GP0 lights the "Supply held" LED). Source: wokwi/chips/README.md
 [[chip]]

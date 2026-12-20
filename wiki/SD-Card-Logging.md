@@ -17,7 +17,7 @@ Everything goes into a folder called `P914` on the card:
 | File | What it is |
 |---|---|
 | `LOG00042.LOG` | The log itself, one line per CAN message. A new file every time the board starts, numbered one higher than the last. Very long drives roll over to the next number every 64 MB. |
-| `LOG00042.TXT` | A short note about that log: which boot it came from, why the board last restarted, the CAN protocol version, and whether it was on the bench or in the car. |
+| `LOG00042.TXT` | A short note about that log: which boot it came from, why the board last restarted, the CAN protocol version, and whether it was on the bench or in the car. It also says which fuel blend was set (for example "75% 93 + 25% 110") and the air pressure and temperature at the start. Under the readable lines is a block of `key=value` lines that a script, or an AI, can read directly. |
 
 A log line looks like this:
 
@@ -59,3 +59,7 @@ Then start Node A with the card in and check the serial console:
 Wokwi has a pretend 8 MB microSD card. When you stop the simulation, Wokwi copies the card's contents into the project folder `wokwi/sdcard/`, so you can open the log files right in VS Code. On such a small card the logs start a new file every 2 MB and old ones are cleared sooner, which is normal. (A bigger pretend card turned out to break as soon as a file passed 4 KB, so we stay at 8 MB.) Step by step: [[Testing in Wokwi|Testing-in-Wokwi]], section 10.
 
 The technical detail (queue sizes, timings, file rules) is in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#sd-card-logger).
+
+## Fuel and air in the log
+
+For tuning, the log needs to know what the engine was breathing and burning. The note file says it in plain words and in simple `key=value` lines (`fuel1_pct`, `fuel1_octane`, `fuel2_octane`, `fuel_est_octane`, `baro_hpa`, `air_temp_c` and a few more). The log itself also carries the numbers: the fuel blend whenever it changes and every 30 seconds, and the air every 10 seconds. If you change the fuel setting while a log is running, the note is rewritten and says the blend changed during the log. You set the fuel on the dash (Settings > Fuel), see [[Sensors]].

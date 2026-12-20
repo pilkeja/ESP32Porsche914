@@ -55,13 +55,18 @@ class FrameScheduler {
   // Board check failed: send only the diagnostic frames (heartbeat, 0x1F0).
   void setDiagnosticsOnly(bool on) { diagnostics_only_ = on; }
 
+  // Send the frame with this ID at the next run() (used when the fuel blend
+  // changes). Ignored if the ID is not in the table.
+  void requestNow(uint16_t id);
+
   const Stats& stats() const { return stats_; }
 
-  static constexpr size_t kMaxFrames = 8;
+  static constexpr size_t kMaxFrames = 12;
 
  private:
   int64_t next_due_us_[kMaxFrames] = {};
   uint8_t seq_[kMaxFrames] = {};
   Stats stats_;
   bool diagnostics_only_ = false;
+  uint32_t fuel_revision_seen_ = 0;
 };

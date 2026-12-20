@@ -247,6 +247,20 @@
       "attrs": { "text": "Supply hold (MCP23008)" }
     },
     {
+      "type": "chip-bme280",
+      "id": "air_bme",
+      "top": 740,
+      "left": -190,
+      "attrs": { "airC": "22.5", "baroHpa": "1013.2", "humidity": "45", "fault": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_air",
+      "top": 720,
+      "left": -190,
+      "attrs": { "text": "BME280 - air pressure / temperature (logged)" }
+    },
+    {
       "type": "wokwi-text",
       "id": "label_sd",
       "top": 480,
@@ -314,7 +328,11 @@
     ["pwr_hold:VCC", "esp:3V3.1", "red", []],
     ["pwr_hold:GND", "esp:GND.1", "black", []],
     ["pwr_hold:GP0", "led_hold:A", "green", []],
-    ["led_hold:C", "esp:GND.1", "black", []]
+    ["led_hold:C", "esp:GND.1", "black", []],
+    ["air_bme:SDA", "esp:17", "blue", []],
+    ["air_bme:SCL", "esp:18", "yellow", []],
+    ["air_bme:VCC", "esp:3V3.1", "red", []],
+    ["air_bme:GND", "esp:GND.1", "black", []]
   ],
   "dependencies": {},
   "serialMonitor": {
