@@ -18,8 +18,8 @@ detail::FuelPage g_fuel;
 detail::Overlay g_overlay;
 
 detail::Page* const g_pages[static_cast<size_t>(Screen::kCount)] = {
-    &g_startup, &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors,
-    &g_fuel};
+    &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors, &g_fuel,
+    &g_startup};
 
 lv_obj_t* g_splash = nullptr;
 lv_obj_t* g_splash_version = nullptr;
@@ -38,27 +38,32 @@ void screenEvent(lv_event_t* e) {
       break;
     case LV_EVENT_GESTURE: {
       const lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-      if (dir == LV_DIR_LEFT) {
+      const int d = dir == LV_DIR_LEFT ? +1 : (dir == LV_DIR_RIGHT ? -1 : 0);
+      if (d != 0) {
         g_swiped = true;
-        ui->step(+1);
-      } else if (dir == LV_DIR_RIGHT) {
-        g_swiped = true;
-        ui->step(-1);
+        if (ui->current() == Screen::kStartup) {
+          ui->startupStep(d);  // the startup check pages with the swipe, then ends
+        } else {
+          ui->step(d);
+        }
       }
       break;
     }
     case LV_EVENT_SHORT_CLICKED:
       if (g_swiped) break;
       if (ui->current() == Screen::kStartup) {
-        lv_point_t pt;
-        lv_indev_get_point(lv_indev_active(), &pt);
-        ui->startupTap(pt.x);
+        ui->startupStep(+1);
       } else {
         ui->emit(UiEvent::kTap);
       }
       break;
     case LV_EVENT_LONG_PRESSED:
-      if (!g_swiped) ui->emit(UiEvent::kLongPress);
+      if (g_swiped) break;
+      if (ui->current() == Screen::kStartup) {
+        ui->startupSkip();
+      } else {
+        ui->emit(UiEvent::kLongPress);
+      }
       break;
     default:
       break;
@@ -294,26 +299,32 @@ void DashUi::startupPress() {
   if (startup_run_ && current_ == Screen::kStartup) startup_run_ = false;
 }
 
-// Tap on the startup check: after a problem any tap goes on to Home; else the
-// left half pages back, the right half pages forward, and past the last page
-// goes to Home.
-void DashUi::startupTap(int32_t x) {
-  if (startup_hold_) {
-    startup_hold_ = false;
-    g_startup.setHold(false);
-    show(Screen::kHome);
-    emit(UiEvent::kScreenChanged);
+// Tap or swipe left on the startup check: next page; past the last page, or
+// after a problem was shown, on to Home. Swipe right: previous page.
+void DashUi::startupStep(int dir) {
+  startup_run_ = false;
+  const int page = g_startup.page();
+  if (dir < 0) {
+    if (startup_hold_) {
+      startup_hold_ = false;
+      g_startup.setHold(false);
+    }
+    g_startup.showPage(page - 1);
     return;
   }
-  const int page = g_startup.page();
-  if (x < kScreenSize / 2) {
-    g_startup.showPage(page - 1);
-  } else if (page + 1 < g_startup.pageCount()) {
+  if (!startup_hold_ && page + 1 < g_startup.pageCount()) {
     g_startup.showPage(page + 1);
-  } else {
-    show(Screen::kHome);
-    emit(UiEvent::kScreenChanged);
+    return;
   }
+  startupSkip();
+}
+
+void DashUi::startupSkip() {
+  startup_run_ = false;
+  startup_hold_ = false;
+  g_startup.setHold(false);
+  show(Screen::kHome);
+  emit(UiEvent::kScreenChanged);
 }
 
 void DashUi::showBootFailure(const char* reason) {

@@ -4,7 +4,7 @@ Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-
 
 ## Screens
 
-Five main screens, so everything you need while driving is close at hand. Swipe left or right to move between them. Dots along the bottom show where you are. A start-up check comes first and you can swipe back to it any time.
+Five main screens, so everything you need while driving is close at hand. Swipe left or right to move between them. Dots along the bottom show where you are. The start-up check is not part of that loop: it only shows when the dash powers up.
 
 **Start-up check:** after the splash, the dash lists every node and sensor with a status (green OK, grey waiting, red lost or fault, grey N/A for anything you haven't fitted). It takes 5 seconds by default (change it in Settings, 3 to 20 s) and then opens Home. If something is lost or faulty it stays on that page until you tap.
 
@@ -116,7 +116,7 @@ Once the board has passed its self-test, the dash firmware `node_b` puts the rea
 
 Every time it starts, it first runs a short version of the self-test (memory, CAN, screen, touch, and a check that the full self-test passed on this board). If anything fails, the screen shows **BOOT CHECK FAILED** with the reason and the dash doesn't run, so a faulty board never shows numbers you might trust.
 
-Then your start-up picture (or a plain "914") shows for 3 seconds, the start-up check runs, and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert, hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings. There you can switch the shift light off, slide its brightness up or down and set how long the start-up check takes; the dash remembers all three. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
+Then your start-up picture (or a plain "914") shows for 3 seconds, the start-up check runs by itself and the Home screen opens. To go through the check by hand, touch the screen, then tap (or swipe left) for the next page, swipe right to go back, or hold your finger down to skip to Home. Swipe left or right to change screen, tap to acknowledge an alert, hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings. There you can switch the shift light off, slide its brightness up or down and set how long the start-up check takes; the dash remembers all three. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
 
 **On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical, Engine tuning and Peaks screens have nothing to show yet, so swiping may skip them. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
 
