@@ -184,7 +184,6 @@ class DiagPage : public Page {
   static constexpr size_t kNodeRows = 5;  // engine, dash, GPS, chassis, knock
   lv_obj_t* node_row_[kNodeRows] = {};
   lv_obj_t* node_name_[kNodeRows] = {};
-  lv_obj_t* node_info_[kNodeRows] = {};
   lv_obj_t* node_pill_[kNodeRows] = {};
   lv_obj_t* node_pill_text_[kNodeRows] = {};
   lv_obj_t* sec_value_ = nullptr;
@@ -192,7 +191,7 @@ class DiagPage : public Page {
   lv_obj_t* fault_value_ = nullptr;
   lv_obj_t* gps_value_ = nullptr;
   SegBar gps_bar_;
-  lv_obj_t* can_value_ = nullptr;
+  lv_obj_t* can_val_[3] = {};  // TX, RX, errors
 };
 
 class SensorsPage : public Page {
