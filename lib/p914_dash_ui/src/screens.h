@@ -140,16 +140,22 @@ class TuningPage : public Page {
   const char* title() const override { return "ENGINE TUNING"; }
 
  private:
+  // MAP or throttle: bar, names, value and range.
+  struct Reading {
+    SegBar bar;
+    lv_obj_t* name = nullptr;
+    lv_obj_t* abbr = nullptr;
+    Value value;
+    lv_obj_t* range = nullptr;
+  };
+  static void createReading(lv_obj_t* root, Reading& r, const char* name, const char* abbr,
+                            int32_t x, Palette p);
+  static void setReading(Reading& r, const dash::ValueView& v, const char* unit, const char* range);
   SegArc afr_arc_;
   lv_obj_t* afr_caption_ = nullptr;
+  lv_obj_t* afr_unit_ = nullptr;
   Value afr_;
-  Tile map_, tps_;
-  lv_obj_t* knock_box_[dash::kKnockBanks] = {};
-  lv_obj_t* knock_caption_[dash::kKnockBanks] = {};
-  SegBar knock_bar_[dash::kKnockBanks];
-  lv_obj_t* knock_val_[dash::kKnockBanks] = {};
-  Value rpm_;
-  lv_obj_t* rpm_unit_ = nullptr;
+  Reading map_, tps_;
 };
 
 class PeaksPage : public Page {
