@@ -187,8 +187,29 @@ void renderAll() {
   using dash_ui::Screen;
 
   g_ui.showSplash("FIRMWARE 0.1.0");
-  capture("00_splash", "Startup splash (placeholder)");
+  capture("00_splash", "Startup picture, 3 s (placeholder here; the local Porsche picture on James's build)");
   g_ui.hideSplash();
+
+  {  // Startup check: a few sensors not fitted yet, knock banks waiting, one node missing.
+    Rig r;
+    cruise(r.b.car);
+    r.run(3000);
+    dash::DashView v = r.view();
+    v.node[p914::kNodeChassis].fitted = false;
+    v.sig_state[static_cast<size_t>(dash::Sig::kEgt1)] = p914::SignalState::kNotFitted;
+    v.sig_state[static_cast<size_t>(dash::Sig::kCht2)] = p914::SignalState::kNotFitted;
+    v.sig_state[static_cast<size_t>(dash::Sig::kFuelPress)] = p914::SignalState::kFault;
+    v.sig_state[static_cast<size_t>(dash::Sig::kKnock1)] = p914::SignalState::kStale;
+    v.sig_state[static_cast<size_t>(dash::Sig::kKnock2)] = p914::SignalState::kStale;
+    show(Screen::kStartup, v);
+    g_ui.startupPress();  // stop the automatic run so each page stays put
+    for (int pg = 0; pg < g_ui.startupPages(); ++pg) {
+      g_ui.showStartupPage(pg);
+      char name[32];
+      std::snprintf(name, sizeof(name), "00_startup_check_%d", pg + 1);
+      capture(name, "Startup check (list pages)");
+    }
+  }
 
   {  // Just switched on: nothing from the engine node yet.
     Rig r;
@@ -212,11 +233,21 @@ void renderAll() {
   cruising.run(3000);
 
   show(Screen::kHome, cruising.view());
-  capture("02_home_rpm", "Home: big RPM, MPH under it (tap swaps)");
-  show(Screen::kHome, cruising.view(dash::HomeBig::kSpeed));
-  capture("03_home_mph", "Home after a tap: big MPH, RPM under it");
-  show(Screen::kCritical, cruising.view());
-  capture("04_critical", "Critical: all normal");
+  capture("02_home_rpm", "Home: RPM fan, MPH in the red ring, fuel, oil, CHT, battery");
+  {  // Trans temp and the second EGT have no CAN signal yet: made up here.
+    dash::DashView v = cruising.view();
+    auto fill = [](dash::ValueView& vv, const char* text, float fraction) {
+      vv.visible = true;
+      vv.has_value = true;
+      vv.tone = dash::Tone::kNormal;
+      std::snprintf(vv.text, sizeof(vv.text), "%s", text);
+      vv.fraction = fraction;
+    };
+    fill(v.trans_temp, "188", 0.42f);
+    fill(v.egt2, "1360", 0.62f);
+    show(Screen::kCritical, v);
+  }
+  capture("04_critical", "Critical: all normal (trans temp and EGT 3&4 use sample values; they stay hidden until those sensors exist)");
 
   {  // Oil temperature high (warning): amber tile and banner.
     Rig r;
@@ -248,11 +279,11 @@ void renderAll() {
     r.b.car.ratio2_x10 = 10;
     r.run(3000);
     show(Screen::kTuning, r.view());
-    capture("07_tuning", "Engine tuning: AFR, MAP, throttle, knock bars, RPM");
+    capture("07_tuning", "Engine tuning: air/fuel, manifold pressure, throttle");
   }
 
   show(Screen::kPeaks, cruising.view());
-  capture("08_peaks", "Peaks since the last reset (hold 2 s to reset)");
+  capture("08_peaks", "Peaks: knock by cylinder pair and engine peaks (hold 2 s to reset)");
   show(Screen::kDiagnostics, cruising.view());
   capture("09_diagnostics", "Diagnostics: nodes, security, faults, GPS, CAN");
 

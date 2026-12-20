@@ -11,12 +11,18 @@ namespace detail {
 namespace {
 
 // Channel order is p914::sensor_channel, which matches dash::Sig for the
-// first 12 channels.
+// first 12 channels. The last two (trans temp, EGT cylinders 3&4) are planned
+// channels: no CAN signal behind them yet (see docs/node_b_ui.md).
 const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL PRESS",
-                                    "FUEL PRESS", "AFR",       "CHT 1",    "CHT 2",
-                                    "EGT",        "BATTERY",   "FUEL LEVEL", "OIL TEMP"};
+                                    "FUEL PRESS", "AFR",       "CHT CYL 1&2", "CHT CYL 3&4",
+                                    "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
+                                    "TRANS TEMP", "EGT CYL 3&4"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
 const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
+
+// Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
+// (not shown), so the two planned channels use bits 13 and 14.
+uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }  // bit 12 = 5 V monitor
 
 lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   lv_obj_t* cb = lv_checkbox_create(parent);
@@ -40,45 +46,54 @@ lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   return cb;
 }
 
+// Plain grey text that takes a tap (RESET, CANCEL).
+lv_obj_t* textButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y) {
+  lv_obj_t* b = lv_button_create(parent);
+  lv_obj_set_size(b, LV_SIZE_CONTENT, 34);
+  lv_obj_align(b, LV_ALIGN_CENTER, x, y);
+  lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_shadow_width(b, 0, 0);
+  lv_obj_set_style_border_width(b, 0, 0);
+  label(b, &dash_text_18, colour::kLabel, text);
+  return b;
+}
+
 }  // namespace
 
 void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
   ui_ = &ui;
   makeRoot(parent);
-  lv_obj_t* ring = plain(root);
-  lv_obj_set_size(ring, 452, 452);
-  lv_obj_center(ring);
-  lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_border_color(ring, hex(colour::kRed), 0);
-  lv_obj_set_style_border_width(ring, 2, 0);
-  lv_obj_set_style_border_opa(ring, LV_OPA_70, 0);
+  tickRing(root);
 
-  label(root, &dash_text_18, colour::kAccent, "INSTALLED SENSORS (TAP TO TOGGLE)", 0, -158);
+  label(root, &dash_text_18, colour::kAccent, "SENSORS (TAP TO TOGGLE)", 0, -154);
   for (size_t i = 0; i < kChannels; ++i) {
     box_[i] = checkbox(root, kChannelName[i]);
     const int32_t col = static_cast<int32_t>(i % 2);
     const int32_t row = static_cast<int32_t>(i / 2);
-    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 96 : 254, 104 + row * 34);
+    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 92 : 256, 98 + row * 26);
     lv_obj_add_event_cb(box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  label(root, &dash_text_18, colour::kAccent, "FITTED NODES", 0, 74);
+  label(root, &dash_text_18, colour::kAccent, "NODES", 0, 52);
   for (size_t i = 0; i < kNodes; ++i) {
     node_box_[i] = checkbox(root, kNodeName[i]);
-    lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, 82 + static_cast<int32_t>(i) * 112, 330);
+    lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, i % 2 == 0 ? 92 : 256,
+                 308 + static_cast<int32_t>(i / 2) * 28);
     lv_obj_add_event_cb(node_box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  lv_obj_t* cancel = actionButton(root, "CANCEL", -64, 150, false);
-  lv_obj_t* save = actionButton(root, "SAVE", 64, 150, true);
-  lv_obj_add_event_cb(cancel, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
-  lv_obj_add_event_cb(save, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
-  lv_obj_set_user_data(save, save);  // marks the save button
+  reset_ = textButton(root, "RESET TO DEFAULT", -64, 148);
+  cancel_ = textButton(root, "CANCEL", 84, 148);
+  save_ = actionButton(root, "SAVE & APPLY", 0, 186, true);
+  lv_obj_set_size(save_, 176, 34);
+  lv_obj_add_event_cb(reset_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(cancel_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(save_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
 }
 
 void SensorsPage::onToggle(lv_event_t* e) {
   auto* self = static_cast<SensorsPage*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
   for (size_t i = 0; i < kChannels; ++i) {
-    if (self->box_[i] == target) self->ui_->toggleSensor(static_cast<uint8_t>(i));
+    if (self->box_[i] == target) self->ui_->toggleSensor(channelBit(i));
   }
   for (size_t i = 0; i < kNodes; ++i) {
     if (self->node_box_[i] == target) self->ui_->toggleNode(kNodeIds[i]);
@@ -88,13 +103,16 @@ void SensorsPage::onToggle(lv_event_t* e) {
 void SensorsPage::onButton(lv_event_t* e) {
   auto* self = static_cast<SensorsPage*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
-  self->ui_->emit(lv_obj_get_user_data(target) == target ? UiEvent::kSensorsSave
-                                                          : UiEvent::kSensorsCancel);
+  if (target == self->reset_) {
+    self->ui_->resetSensors();
+  } else {
+    self->ui_->emit(target == self->save_ ? UiEvent::kSensorsSave : UiEvent::kSensorsCancel);
+  }
 }
 
 void SensorsPage::setSetup(const SensorSetup& s) {
   for (size_t i = 0; i < kChannels; ++i) {
-    lv_obj_set_checked(box_[i], ((s.installed >> i) & 1u) != 0);
+    lv_obj_set_checked(box_[i], ((s.installed >> channelBit(i)) & 1u) != 0);
   }
   for (size_t i = 0; i < kNodes; ++i) {
     lv_obj_set_checked(node_box_[i], ((s.fitted_nodes >> kNodeIds[i]) & 1u) != 0);
@@ -104,13 +122,19 @@ void SensorsPage::setSetup(const SensorSetup& s) {
 void SensorsPage::update(const dash::DashView& v) {
   // Live state as the text colour: white OK, amber fault or silent, grey
   // when not installed (helps when wiring in a new sensor).
-  for (size_t i = 0; i < kChannels && i < dash::kSigCount; ++i) {
+  for (size_t i = 0; i < kChannels; ++i) {
     uint32_t c = colour::kText;
-    switch (v.sig_state[i]) {
-      case p914::SignalState::kOk: c = colour::kText; break;
-      case p914::SignalState::kStale:
-      case p914::SignalState::kFault: c = colour::kAmber; break;
-      case p914::SignalState::kNotFitted: c = colour::kStale; break;
+    if (i < kSignalChannels) {
+      switch (v.sig_state[i]) {
+        case p914::SignalState::kOk: c = colour::kText; break;
+        case p914::SignalState::kStale:
+        case p914::SignalState::kFault: c = colour::kAmber; break;
+        case p914::SignalState::kNotFitted: c = colour::kStale; break;
+      }
+    } else {
+      const dash::ValueView& pv = i == kSignalChannels ? v.trans_temp : v.egt2;
+      if (!pv.visible) c = colour::kStale;
+      else if (!pv.has_value || pv.tone == dash::Tone::kFault) c = colour::kAmber;
     }
     if (!lv_obj_is_checked(box_[i])) c = colour::kStale;
     setColour(box_[i], hex(c));

@@ -17,7 +17,7 @@ struct Scale {
   float lo;
   float hi;
 };
-constexpr Scale kScaleSpeedKph = {0.0f, 193.0f};  // 0-120 MPH
+constexpr Scale kScaleSpeedKph = {0.0f, 225.3f};  // 0-140 MPH (Home face, home-gauges.jpeg)
 constexpr Scale kScaleFuelLevel = {0.0f, 100.0f};
 constexpr Scale kScaleBattery = {10.0f, 16.0f};
 constexpr Scale kScaleOil = {0.0f, 80.0f};          // psi
@@ -263,6 +263,12 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   if (head == 0) out.cht.visible = false;
   out.cht_head = (f1 && f2) ? static_cast<uint8_t>(head) : 0;
   applyAlert(al, out.cht, AlertId::kChtHigh, AlertId::kChtCritical);
+  // Both heads, for the Critical screen: each shows its own reading; the head
+  // behind the CHT alert takes its tone.
+  if (fromReading(c1, kScaleCht, out.cht1)) fmtInt(out.cht1, tempOut(c1.value, u));
+  if (fromReading(c2, kScaleCht, out.cht2)) fmtInt(out.cht2, tempOut(c2.value, u));
+  if (head == 1 && out.cht1.visible) out.cht1.tone = out.cht.tone;
+  if (head == 2 && out.cht2.visible) out.cht2.tone = out.cht.tone;
 
   const Reading egt = st.read(Sig::kEgt1, now_us);
   if (fromReading(egt, kScaleEgt, out.egt)) fmtInt(out.egt, tempOut(egt.value, u));
@@ -298,9 +304,10 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   const struct {
     Peak p;
     Sig sig;
-  } kPeakSig[kPeakCount] = {
+  } kPeakSig[] = {
       {Peak::kMaxRpm, Sig::kRpm},   {Peak::kMaxCht1, Sig::kCht1},   {Peak::kMaxCht2, Sig::kCht2},
       {Peak::kMaxEgt, Sig::kEgt1},  {Peak::kMinOil, Sig::kOil},     {Peak::kMaxOilTemp, Sig::kOilTemp},
+      {Peak::kMaxOil, Sig::kOil},
   };
   for (const auto& e : kPeakSig) {
     ValueView& v = out.peak[static_cast<size_t>(e.p)];
@@ -311,8 +318,19 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
     const float x = pk.value(e.p);
     switch (e.p) {
       case Peak::kMaxRpm: fmtInt(v, x); break;
-      case Peak::kMinOil: fmtInt(v, pressOut(x, u)); break;
+      case Peak::kMinOil:
+      case Peak::kMaxOil: fmtInt(v, pressOut(x, u)); break;
       default: fmtInt(v, tempOut(x, u)); break;
+    }
+  }
+  {  // Top speed, from Node C's GPS (not a store signal).
+    ValueView& v = out.peak[static_cast<size_t>(Peak::kMaxSpeed)];
+    v.visible = out.gps_fitted;
+    if (pk.has(Peak::kMaxSpeed)) {
+      v.has_value = true;
+      v.tone = Tone::kNormal;
+      const float kph = pk.value(Peak::kMaxSpeed);
+      fmtInt(v, metric ? kph : units::kphToMph(kph));
     }
   }
   for (size_t b = 0; b < kKnockBanks; ++b) {

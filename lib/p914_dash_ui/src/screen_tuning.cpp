@@ -1,8 +1,8 @@
-// screen_tuning.cpp - Screen 3, Engine tuning: big AFR with its lean/rich
-// arc, MAP and TPS bars, the two knock bars and RPM.
-// docs/node_b_ui.md "Screens and navigation" and "Knock display"; design
-// engine-tuning.jpeg.
+// screen_tuning.cpp - Screen 3, Engine tuning: AFR on a rich-to-lean arc with
+// the big number under it, and MAP and throttle with bars. Knock moved to the
+// Peaks screen (James 2026-12-20). Design: engine-tuning.jpeg.
 #include <cstdio>
+#include <cstring>
 
 #include "screens.h"
 
@@ -15,33 +15,71 @@ constexpr float kAfrMax = 18.0f;
 constexpr float kStoich = 14.7f;
 constexpr float kAfrStart = 205.0f;
 constexpr float kAfrSweep = 130.0f;
-constexpr int32_t kAfrRadius = 168;
+constexpr int32_t kAfrRadius = 146;
+constexpr int32_t kAfrWidth = 18;
 
 void drawAfrScale(lv_layer_t* layer, const lv_area_t& area, void*) {
   const float cx = (area.x1 + area.x2 + 1) / 2.0f;
   const float cy = (area.y1 + area.y2 + 1) / 2.0f;
   const float stoich = (kStoich - kAfrMin) / (kAfrMax - kAfrMin);
   const float sdeg = kAfrStart + kAfrSweep * stoich;
-  drawLine(layer, polar(cx, cy, kAfrRadius - 22, sdeg), polar(cx, cy, kAfrRadius + 4, sdeg), 3,
-           hex(colour::kText));
-  const lv_point_precise_t sp = polar(cx, cy, kAfrRadius - 36, sdeg);
-  drawText(layer, "14.7", &dash_text_18, hex(colour::kText), static_cast<int32_t>(sp.x),
-           static_cast<int32_t>(sp.y));
-  const lv_point_precise_t lo = polar(cx, cy, kAfrRadius - 40, kAfrStart + 4);
-  drawText(layer, "RICH", &dash_text_18, hex(colour::kDim), static_cast<int32_t>(lo.x) + 6,
+  // Stoichiometric tick across the arc, with its number above and name below.
+  drawLine(layer, polar(cx, cy, kAfrRadius - kAfrWidth - 4, sdeg),
+           polar(cx, cy, kAfrRadius + 5, sdeg), 3, hex(colour::kText));
+  const lv_point_precise_t top = polar(cx, cy, kAfrRadius + 20, sdeg);
+  drawText(layer, "14.7", &dash_text_18, hex(colour::kText), static_cast<int32_t>(top.x),
+           static_cast<int32_t>(top.y));
+  const lv_point_precise_t st = polar(cx, cy, kAfrRadius - kAfrWidth - 16, sdeg);
+  drawText(layer, "STOICH", &dash_text_18, hex(colour::kDim), static_cast<int32_t>(st.x),
+           static_cast<int32_t>(st.y));
+  // RICH and LEAN under the two ends, 10.0 and 18.0 outside them.
+  const lv_point_precise_t lo = polar(cx, cy, kAfrRadius - kAfrWidth - 18, kAfrStart + 8);
+  drawText(layer, "RICH", &dash_text_18, hex(colour::kDim), static_cast<int32_t>(lo.x) + 8,
            static_cast<int32_t>(lo.y));
-  const lv_point_precise_t hi = polar(cx, cy, kAfrRadius - 40, kAfrStart + kAfrSweep - 4);
-  drawText(layer, "LEAN", &dash_text_18, hex(colour::kDim), static_cast<int32_t>(hi.x) - 6,
+  const lv_point_precise_t hi = polar(cx, cy, kAfrRadius - kAfrWidth - 18, kAfrStart + kAfrSweep - 8);
+  drawText(layer, "LEAN", &dash_text_18, hex(colour::kDim), static_cast<int32_t>(hi.x) - 8,
            static_cast<int32_t>(hi.y));
-  const lv_point_precise_t a = polar(cx, cy, kAfrRadius + 2, kAfrStart - 8);
-  drawText(layer, "10", &dash_text_18, hex(colour::kLabel), static_cast<int32_t>(a.x),
-           static_cast<int32_t>(a.y));
-  const lv_point_precise_t b = polar(cx, cy, kAfrRadius + 2, kAfrStart + kAfrSweep + 8);
-  drawText(layer, "18", &dash_text_18, hex(colour::kLabel), static_cast<int32_t>(b.x),
-           static_cast<int32_t>(b.y));
+  const lv_point_precise_t a = polar(cx, cy, kAfrRadius + 8, kAfrStart - 6);
+  drawText(layer, "10.0", &dash_text_18, hex(colour::kText), static_cast<int32_t>(a.x) - 16,
+           static_cast<int32_t>(a.y) + 6);
+  const lv_point_precise_t b = polar(cx, cy, kAfrRadius + 8, kAfrStart + kAfrSweep + 6);
+  drawText(layer, "18.0", &dash_text_18, hex(colour::kText), static_cast<int32_t>(b.x) + 16,
+           static_cast<int32_t>(b.y) + 6);
+}
+
+SegBarConfig wideBar(Palette p) {
+  SegBarConfig c;
+  c.width = 146;
+  c.height = 12;
+  c.segments = 18;
+  c.gap = 2;
+  c.palette = p;
+  return c;
 }
 
 }  // namespace
+
+void TuningPage::createReading(lv_obj_t* root, Reading& r, const char* name, const char* abbr,
+                               int32_t x, Palette p) {
+  r.bar.create(root, x, 46, wideBar(p));
+  r.name = label(root, &dash_text_18, colour::kLabel, name, x, 74);
+  r.abbr = label(root, &dash_text_18, colour::kDim, abbr, x, 92);
+  r.value.create(root, &dash_digits_44, &dash_text_18, x, 124);
+  r.range = label(root, &dash_text_18, colour::kDim, "", x, 156);
+}
+
+void TuningPage::setReading(Reading& r, const dash::ValueView& v, const char* unit,
+                            const char* range) {
+  setVisible(r.bar.obj(), v.visible);
+  setVisible(r.name, v.visible);
+  setVisible(r.abbr, v.visible);
+  setVisible(r.value.row, v.visible);
+  setVisible(r.range, v.visible);
+  if (!v.visible) return;
+  r.bar.set(v.fraction, v.has_value ? v.fraction : -1.0f, v.has_value);
+  r.value.set(v, unit);
+  setText(r.range, range);
+}
 
 void TuningPage::create(lv_obj_t* parent, DashUi&) {
   makeRoot(parent);
@@ -49,7 +87,7 @@ void TuningPage::create(lv_obj_t* parent, DashUi&) {
 
   SegArcConfig ac;
   ac.radius = kAfrRadius;
-  ac.width = 16;
+  ac.width = kAfrWidth;
   ac.start_deg = kAfrStart;
   ac.sweep_deg = kAfrSweep;
   ac.segments = 26;
@@ -58,77 +96,29 @@ void TuningPage::create(lv_obj_t* parent, DashUi&) {
   afr_arc_.create(root, kCentre, kCentre, ac);
   painter(root, 0, 0, kScreenSize, kScreenSize, &drawAfrScale, nullptr);
 
-  afr_caption_ = label(root, &dash_text_18, colour::kAccent, "AIR / FUEL", 0, -106);
-  afr_.create(root, &dash_digits_64, &dash_text_18, 0, -64);
+  afr_caption_ = label(root, &dash_text_18, colour::kLabel, "AIR / FUEL", 0, -72);
+  afr_.create(root, &dash_digits_64, &dash_text_18, 0, -28);
+  afr_unit_ = label(root, &dash_text_18, colour::kAccent, "AFR", 0, 14);
 
-  SegBarConfig bar;
-  bar.width = 130;
-  bar.height = 12;
-  bar.segments = 16;
-  bar.gap = 2;
-  bar.palette = Palette::kHeat;
-  map_.create(root, 150, 96, "MAP", &dash_digits_44, &dash_text_18, -2, &bar, 34);
-  lv_obj_align(map_.box, LV_ALIGN_CENTER, -78, 8);
-  SegBarConfig tbar = bar;
-  tbar.palette = Palette::kCool;
-  tps_.create(root, 150, 96, "THROTTLE", &dash_digits_44, &dash_text_18, -2, &tbar, 34);
-  lv_obj_align(tps_.box, LV_ALIGN_CENTER, 78, 8);
-
-  // Knock: one bar per bank, 0 to 2x the threshold, threshold in the middle.
-  static const char* const kCaption[dash::kKnockBanks] = {"KNOCK 1-2", "KNOCK 3-4"};
-  for (size_t b = 0; b < dash::kKnockBanks; ++b) {
-    const int32_t x = b == 0 ? -78 : 78;
-    knock_box_[b] = plain(root);
-    lv_obj_set_size(knock_box_[b], 150, 50);
-    lv_obj_align(knock_box_[b], LV_ALIGN_CENTER, x, 88);
-    knock_caption_[b] = label(knock_box_[b], &dash_text_18, colour::kLabel, kCaption[b], -22, -12);
-    knock_val_[b] = label(knock_box_[b], &dash_text_18, colour::kStale, "---", 52, -12);
-    SegBarConfig kb;
-    kb.width = 130;
-    kb.height = 10;
-    kb.segments = 16;
-    kb.gap = 2;
-    kb.colours = BarColours::kKnock;
-    knock_bar_[b].create(knock_box_[b], 0, 12, kb);
-  }
-
-  rpm_.create(root, &dash_digits_44, &dash_text_18, 0, 146);
+  createReading(root, map_, "MANIFOLD PRESS", "MAP", -91, Palette::kHeat);
+  createReading(root, tps_, "THROTTLE POS", "TPS", 91, Palette::kCool);
 }
 
 bool TuningPage::hasContent(const dash::DashView& v) const {
-  return v.afr.visible || v.map.visible || v.tps.visible || v.knock[0].visible ||
-         v.knock[1].visible || v.rpm.visible;
+  return v.afr.visible || v.map.visible || v.tps.visible;
 }
 
 void TuningPage::update(const dash::DashView& v) {
   setVisible(afr_arc_.obj(), v.afr.visible);
   setVisible(afr_caption_, v.afr.visible);
   setVisible(afr_.row, v.afr.visible);
+  setVisible(afr_unit_, v.afr.visible);
   afr_arc_.set(v.afr.fraction, v.afr.fraction, v.afr.has_value);
-  afr_.set(v.afr, "AFR");
+  afr_.set(v.afr, "");
 
-  map_.set(v.map, v.map_unit);
-  tps_.set(v.tps, "%");
-
-  for (size_t b = 0; b < dash::kKnockBanks; ++b) {
-    const dash::KnockBar& k = v.knock[b];
-    setVisible(knock_box_[b], k.visible);
-    if (!k.visible) continue;
-    knock_bar_[b].set(k.fill, k.peak, !k.dashes);
-    setText(knock_val_[b], v.knock_text[b]);
-    lv_color_t c = hex(colour::kStale);
-    if (!k.dashes) {
-      switch (k.colour) {
-        case dash::KnockBarColour::kGreen: c = hex(colour::kText); break;
-        case dash::KnockBarColour::kAmber: c = hex(colour::kAmber); break;
-        case dash::KnockBarColour::kRed: c = hex(colour::kRed); break;
-      }
-    }
-    setColour(knock_val_[b], c);
-  }
-
-  setVisible(rpm_.row, v.rpm.visible);
-  rpm_.set(v.rpm, "RPM");
+  const bool psi = std::strcmp(v.map_unit, "PSI") == 0;
+  setReading(map_, v.map, v.map_unit, psi ? "0 - 15 PSI" : "0 - 105 KPA");
+  setReading(tps_, v.tps, "%", "0 - 100 %");
 }
 
 }  // namespace detail

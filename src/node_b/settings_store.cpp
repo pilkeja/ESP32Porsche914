@@ -13,6 +13,8 @@ dash::LightSettings loadLights() {
   lights.enabled = prefs.getBool(cfg::kNvsKeyLedOn, lights.enabled);
   lights.brightness_pct = dash::clampBrightnessPct(
       prefs.getUChar(cfg::kNvsKeyLedPct, lights.brightness_pct));
+  lights.startup_check_s = dash::clampStartupCheckS(
+      prefs.getUChar(cfg::kNvsKeyStartupS, lights.startup_check_s));
   prefs.end();
   return lights;
 }
@@ -26,6 +28,9 @@ bool saveLights(const dash::LightSettings& lights) {
   }
   if (prefs.getUChar(cfg::kNvsKeyLedPct, 0) != lights.brightness_pct) {
     ok = prefs.putUChar(cfg::kNvsKeyLedPct, lights.brightness_pct) == sizeof(uint8_t) && ok;
+  }
+  if (prefs.getUChar(cfg::kNvsKeyStartupS, 0) != lights.startup_check_s) {
+    ok = prefs.putUChar(cfg::kNvsKeyStartupS, lights.startup_check_s) == sizeof(uint8_t) && ok;
   }
   prefs.end();
   return ok;

@@ -96,6 +96,35 @@ void test_reset_clears() {
   TEST_ASSERT_EQUAL_FLOAT(2000.0f, p.value(Peak::kMaxRpm));
 }
 
+void test_max_oil_pressure_and_top_speed() {
+  Bench b;
+  dash::Peaks p;
+  b.car.rpm = 3000;
+  b.car.oil_psi = 45.0f;
+  b.car.gps_node_on = true;
+  b.car.fix_type = 3;
+  b.car.speed_kph_x10 = 800;
+  drive(b, p, 500);
+  b.car.oil_psi = 62.0f;
+  b.car.speed_kph_x10 = 1200;
+  drive(b, p, 500);
+  b.car.oil_psi = 50.0f;
+  b.car.speed_kph_x10 = 600;
+  drive(b, p, 500);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 62.0f, p.value(Peak::kMaxOil));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, p.value(Peak::kMaxSpeed));
+}
+
+void test_no_speed_peak_without_a_fix() {
+  Bench b;
+  dash::Peaks p;
+  b.car.gps_node_on = true;
+  b.car.fix_type = 1;  // no fix
+  b.car.speed_kph_x10 = 900;
+  drive(b, p, 500);
+  TEST_ASSERT_FALSE(p.has(Peak::kMaxSpeed));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_nothing_before_a_reading);
@@ -103,5 +132,7 @@ int main() {
   RUN_TEST(test_min_oil_only_above_2000_rpm);
   RUN_TEST(test_stale_or_fault_never_sets_a_peak);
   RUN_TEST(test_reset_clears);
+  RUN_TEST(test_max_oil_pressure_and_top_speed);
+  RUN_TEST(test_no_speed_peak_without_a_fix);
   return UNITY_END();
 }

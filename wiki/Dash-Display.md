@@ -4,17 +4,17 @@ Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-
 
 ## Screens
 
-Five screens, so everything you need while driving is close at hand. Swipe left or right to move between them. Dots along the bottom show where you are.
+Five main screens, so everything you need while driving is close at hand. Swipe left or right to move between them. Dots along the bottom show where you are. A start-up check comes first and you can swipe back to it any time.
+
+**Start-up check:** after the splash, the dash lists every node and sensor with a status (green OK, grey waiting, red lost or fault, grey N/A for anything you haven't fitted). It takes 5 seconds by default (change it in Settings, 3 to 20 s) and then opens Home. If something is lost or faulty it stays on that page until you tap.
 
 | # | Screen | Shows |
 |---|---|---|
-| 1 | Home | Big RPM gauge, MPH, fuel level and battery (with whether it's charging). Tap to swap RPM and MPH. |
-| 2 | Critical | Oil pressure, oil temperature, fuel pressure, cylinder head temperature (the hotter head) and exhaust temperature |
-| 3 | Engine tuning | Air/fuel ratio, manifold pressure, throttle position, and a knock bar for each side of the engine |
-| 4 | Peaks | Highest RPM and temperatures, lowest oil pressure, and the loudest knock and knock count for each side. Hold 2 s to reset. |
+| 1 | Home | RPM gauge with the gradient sweep, MPH in the centre ring, fuel, oil temperature, cylinder head temperature and battery |
+| 2 | Critical | Oil pressure and temperature, fuel pressure, both cylinder head temperatures (cylinders 1&2 and 3&4) and exhaust temperature. Trans temp and the second exhaust temperature appear once those sensors are fitted. |
+| 3 | Engine tuning | Air/fuel ratio, manifold pressure and throttle position |
+| 4 | Peaks | Knock for each side of the engine at the top (a knock matters), then highest RPM, speed and temperatures and lowest and highest oil pressure. Hold 2 s to reset. |
 | 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
-
-The Critical screen is the busiest: five values on a small round screen. Oil pressure and oil temperature get the bigger numbers, the other three are smaller. If those turn out too small to read at a glance on the real screen, fuel pressure can move to the Engine tuning screen. Its alert still pops up on any screen either way.
 
 Settings (shift point, brightness, units, alert limits, and the fuel blend that goes into the logs) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
 
@@ -28,17 +28,17 @@ James drew the look he wants: a dark round face with a red ring of tick marks, a
 | **Critical** | **Diagnostics** |
 | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/critical-screen.jpeg) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/diagnostics.jpeg) |
 
-The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. A few details in the pictures (a transmission temperature, two exhaust temperatures, "Node 01/02/03" names, "tap to swap" on every screen) differ from the agreed design; the screens follow the agreed design until James decides. The list is in `docs/node_b_ui.md` under "Design references".
+The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. The screens now follow these pictures; the few places where James chose something different are listed in `docs/node_b_ui.md` under "Design references".
 
 ## The screens as built
 
-**The look of these screens is a placeholder.** They are not close enough to James's designs yet; James will give visual feedback and the screens get redesigned in a later change. What each screen shows and how it behaves stays as agreed.
+These screens were redesigned to match James's pictures and approved by him in chat (20 Dec 2026).
 
 These are the real dash screens, drawn by the actual dash code with made-up car data. The simulator can't run this display, so GitHub draws them on every change instead (see [[How Checks Work|How-Checks-Work]]). Colours and brightness will be fine-tuned on the real screen.
 
-| Home | Home after a tap | Critical |
+| Home | Start-up check | Critical |
 |---|---|---|
-| ![Home](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/02_home_rpm.png) | ![Home, MPH big](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/03_home_mph.png) | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/04_critical.png) |
+| ![Home](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/02_home_rpm.png) | ![Start-up check](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/00_startup_check_2.png) | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/04_critical.png) |
 | **Engine tuning** | **Peaks** | **Diagnostics** |
 | ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/07_tuning.png) | ![Peaks](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/08_peaks.png) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/09_diagnostics.png) |
 | **Settings > Sensors** | **Critical alert** | **After a tap** |
@@ -48,7 +48,7 @@ These are the real dash screens, drawn by the actual dash code with made-up car 
 | **Settings** | **Settings > Fuel** | |
 | ![Settings](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/15_settings.png) | ![Fuel](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/16_settings_fuel.png) | |
 
-All of them, including the start-up splash and the boot-check failure screen, are in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens). The splash is a plain "914" placeholder; your own start-up picture stays on your PC.
+All of them, including the start-up splash and the boot-check failure screen, are in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens). The repository only holds a plain "914" splash. Your own Porsche start-up picture stays on your PC: save it as `Graphics/porsche_splash.png` and your own builds show it for 3 seconds. It is never uploaded.
 
 ## Sensors you haven't fitted yet
 
@@ -112,11 +112,11 @@ You need the board on its own, the USB-C cable in the socket marked **UART**, an
 
 ## Running the screens on the board
 
-Once the board has passed its self-test, the dash firmware `node_b` puts the real screens on it, with today's placeholder look (the redesign comes later). It listens on CAN and shows whatever the other nodes send.
+Once the board has passed its self-test, the dash firmware `node_b` puts the real screens on it, with the redesigned look. It listens on CAN and shows whatever the other nodes send.
 
 Every time it starts, it first runs a short version of the self-test (memory, CAN, screen, touch, and a check that the full self-test passed on this board). If anything fails, the screen shows **BOOT CHECK FAILED** with the reason and the dash doesn't run, so a faulty board never shows numbers you might trust.
 
-Then a "914" splash shows for about 1.5 seconds and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert (on Home, a tap also swaps the big RPM and MPH), hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings. There you can switch the shift light off and slide its brightness up or down; the dash remembers both. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
+Then your start-up picture (or a plain "914") shows for 3 seconds, the start-up check runs, and the Home screen opens. Swipe left or right to change screen, tap to acknowledge an alert, hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings. There you can switch the shift light off, slide its brightness up or down and set how long the start-up check takes; the dash remembers all three. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
 
 **On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical, Engine tuning and Peaks screens have nothing to show yet, so swiping may skip them. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
 

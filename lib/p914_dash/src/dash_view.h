@@ -96,6 +96,11 @@ struct DashView {
 
   // Critical
   ValueView oil, oil_temp, fuel_press, cht, egt;
+  ValueView cht1, cht2;  // both heads: cht1 = cylinders 1&2, cht2 = cylinders 3&4
+  // Planned sensors (James 2026-12-20): transmission temp, and the second EGT
+  // (egt = bank 1, cylinders 1-2; egt2 = bank 2, cylinders 3-4). Not fed from
+  // CAN yet, so hidden until their signals exist.
+  ValueView trans_temp, egt2;
   uint8_t cht_head = 0;  // 1 or 2: which head the CHT tile shows; 0 when only one is fitted
 
   // Engine tuning

@@ -21,6 +21,8 @@ enum class Peak : uint8_t {
   kMaxEgt,
   kMinOil,      // psi, only while RPM is above PeaksConfig::min_oil_rpm
   kMaxOilTemp,
+  kMaxSpeed,    // km/h from Node C (GPS), only with a fix
+  kMaxOil,      // psi, highest oil pressure
   kCount
 };
 

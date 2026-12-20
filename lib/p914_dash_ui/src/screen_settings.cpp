@@ -11,14 +11,31 @@
 namespace dash_ui {
 namespace detail {
 
+namespace {
+
+lv_obj_t* styledSlider(lv_obj_t* root, int32_t y, int32_t lo, int32_t hi) {
+  lv_obj_t* sl = lv_slider_create(root);
+  lv_obj_set_size(sl, 280, 18);
+  lv_obj_align(sl, LV_ALIGN_CENTER, 0, y);
+  lv_slider_set_range(sl, lo, hi);
+  lv_obj_set_style_bg_color(sl, hex(colour::kPanelBorder), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sl, hex(colour::kGreen), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(sl, hex(colour::kText), LV_PART_KNOB);
+  lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);  // bigger knob for a finger
+  return sl;
+}
+
+}  // namespace
+
 void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   ui_ = &ui;
   makeRoot(parent);
+  tickRing(root);
 
-  label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", 0, -118);
+  label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", 0, -134);
   switch_ = lv_switch_create(root);
-  lv_obj_set_size(switch_, 84, 42);
-  lv_obj_align(switch_, LV_ALIGN_CENTER, 0, -72);
+  lv_obj_set_size(switch_, 76, 38);
+  lv_obj_align(switch_, LV_ALIGN_CENTER, 0, -100);
   lv_obj_set_style_bg_color(switch_, hex(colour::kUnlit), LV_PART_MAIN);
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(switch_, hex(colour::kText), LV_PART_KNOB);
@@ -28,18 +45,15 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), checked);
   lv_obj_add_event_cb(switch_, &SettingsPage::onSwitch, LV_EVENT_VALUE_CHANGED, this);
 
-  label(root, &dash_text_18, colour::kAccent, "BRIGHTNESS", 0, -8);
-  percent_ = label(root, &dash_text_24, colour::kText, "100%", 0, 24);
-  slider_ = lv_slider_create(root);
-  lv_obj_set_size(slider_, 280, 18);
-  lv_obj_align(slider_, LV_ALIGN_CENTER, 0, 66);
-  lv_slider_set_range(slider_, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
-  lv_obj_set_style_bg_color(slider_, hex(colour::kUnlit), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(slider_, hex(colour::kGreen), LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(slider_, hex(colour::kText), LV_PART_KNOB);
-  lv_obj_set_style_pad_all(slider_, 8, LV_PART_KNOB);  // bigger knob for a finger
+  percent_ = label(root, &dash_text_18, colour::kAccent, "BRIGHTNESS", 0, -56);
+  slider_ = styledSlider(root, -28, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
+
+  startup_label_ = label(root, &dash_text_18, colour::kAccent, "STARTUP CHECK TIME", 0, 18);
+  startup_slider_ = styledSlider(root, 46, dash::kMinStartupCheckS, dash::kMaxStartupCheckS);
+  lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
+  lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
   sensors_button_ = actionButton(root, "SENSORS", -64, 112, false);
   fuel_button_ = actionButton(root, "FUEL", 64, 112, false);
@@ -51,10 +65,12 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   setLights(dash::LightSettings{});
 }
 
-void SettingsPage::showPercent(int pct) {
-  char text[8];
-  snprintf(text, sizeof(text), "%d%%", pct);
+void SettingsPage::showValues(int pct, int startup_s) {
+  char text[32];
+  snprintf(text, sizeof(text), "BRIGHTNESS  %d%%", pct);
   setText(percent_, text);
+  snprintf(text, sizeof(text), "STARTUP CHECK TIME  %d s", startup_s);
+  setText(startup_label_, text);
 }
 
 void SettingsPage::setLights(const dash::LightSettings& lights) {
@@ -64,21 +80,24 @@ void SettingsPage::setLights(const dash::LightSettings& lights) {
     lv_obj_remove_state(switch_, LV_STATE_CHECKED);
   }
   lv_slider_set_value(slider_, lights.brightness_pct, LV_ANIM_OFF);
-  showPercent(lights.brightness_pct);
+  lv_slider_set_value(startup_slider_, lights.startup_check_s, LV_ANIM_OFF);
+  showValues(lights.brightness_pct, lights.startup_check_s);
+}
+
+void SettingsPage::fromScreen(bool commit) {
+  const int pct = lv_slider_get_value(slider_);
+  const int secs = lv_slider_get_value(startup_slider_);
+  showValues(pct, secs);
+  ui_->lightsFromScreen(lv_obj_has_state(switch_, LV_STATE_CHECKED), pct, secs, commit);
 }
 
 void SettingsPage::onSwitch(lv_event_t* e) {
-  auto* self = static_cast<SettingsPage*>(lv_event_get_user_data(e));
-  self->ui_->lightsFromScreen(lv_obj_has_state(self->switch_, LV_STATE_CHECKED),
-                              lv_slider_get_value(self->slider_), true);
+  static_cast<SettingsPage*>(lv_event_get_user_data(e))->fromScreen(true);
 }
 
 void SettingsPage::onSlider(lv_event_t* e) {
-  auto* self = static_cast<SettingsPage*>(lv_event_get_user_data(e));
-  const int pct = lv_slider_get_value(self->slider_);
-  self->showPercent(pct);
-  self->ui_->lightsFromScreen(lv_obj_has_state(self->switch_, LV_STATE_CHECKED), pct,
-                              lv_event_get_code(e) == LV_EVENT_RELEASED);
+  static_cast<SettingsPage*>(lv_event_get_user_data(e))
+      ->fromScreen(lv_event_get_code(e) == LV_EVENT_RELEASED);
 }
 
 void SettingsPage::onButton(lv_event_t* e) {

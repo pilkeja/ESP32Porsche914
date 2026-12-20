@@ -28,8 +28,15 @@ namespace dash_ui {
 
 constexpr int32_t kScreenSize = 480;  // round 480x480 panel
 
+// Trans temp and EGT cylinders 3&4 are planned sensors with no CAN signal yet
+// (the sensors thread adds them). Keep false until they exist: the Sensors list,
+// the startup check and the Peaks screen then leave them out. Critical already
+// hides them on its own while their values are not visible.
+constexpr bool kShowPlannedSensors = false;
+
 // The five swipeable screens, in order, then the screens off the loop.
 enum class Screen : uint8_t {
+  kStartup,         // startup check: nodes and sensors, shown after the splash
   kHome,
   kCritical,
   kTuning,
@@ -85,6 +92,9 @@ class DashUi {
 
   void show(Screen s);
   Screen current() const { return current_; }
+  // Startup check list: number of pages, and which page is in view.
+  int startupPages() const;
+  void showStartupPage(int page);
 
   // Settings > Sensors switches (from Node A's diagnostics, M5).
   void setSensorSetup(const SensorSetup& setup);
@@ -104,9 +114,20 @@ class DashUi {
   // Node A has no blend saved yet: the screen says so.
   void setFuelKnown(bool known);
 
-  // Startup splash (about 1.5 s): "914" and the firmware version.
+  // Startup splash (3 s, cfg::kSplashMs): "914" and the firmware version, or
+  // the owner's own picture. The picture is a 480x480 RGB565 image kept in
+  // flash; it is made at build time from a local file that is never committed
+  // (tools/make_splash.py). Call before showSplash().
+  void setSplashImage(const lv_image_dsc_t* image);
   void showSplash(const char* version);
+  // hideSplash() also starts the startup check: it pages through the node and
+  // sensor list over kStartupMs, then goes to Home. A node LOST or a sensor
+  // FAULT keeps it on the page with the problem until the screen is tapped.
   void hideSplash();
+  // Length of the whole startup check in seconds (Settings screen, saved in
+  // NVS by the application). Allowed 3..20; default 5.
+  void setStartupSeconds(int seconds);
+  int startupSeconds() const { return static_cast<int>(startup_ms_ / 1000); }
   // Boot check failed: red failure screen with the reason; the dash stays
   // out of normal operation.
   void showBootFailure(const char* reason);
@@ -115,13 +136,23 @@ class DashUi {
   void emit(UiEvent ev);
   const dash::DashView& lastView() const { return last_; }
   void step(int dir);  // swipe: +1 next, -1 previous
+  void startupTick();             // 100 ms timer
+  void startupPress();            // a touch on the screen
+  void startupTap(int32_t x);     // a short tap on the startup check
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
-  void lightsFromScreen(bool enabled, int brightness_pct, bool commit);
+  void resetSensors();  // RESET TO DEFAULT on the Sensors screen
+  void lightsFromScreen(bool enabled, int brightness_pct, int startup_s, bool commit);
   void fuelFromScreen(const fuel::Blend& blend);
 
  private:
+  uint32_t startup_ms_ = 5000;  // whole startup check, all pages (setting, default 5 s)
+  void beginStartup();
+  bool startupIssue(int* page) const;
   Screen current_ = Screen::kHome;
+  bool startup_run_ = false;   // the automatic run is going
+  bool startup_hold_ = false;  // run finished on a problem: waiting for a tap
+  uint32_t startup_t0_ = 0;
   UiHandler handler_ = nullptr;
   void* handler_ctx_ = nullptr;
   dash::DashView last_;

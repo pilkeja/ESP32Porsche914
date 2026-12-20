@@ -54,6 +54,7 @@ constexpr const char* kNvsKeyBringUpVer = "bringup_ver";
 constexpr const char* kNvsKeyProbe = "st_probe";
 constexpr const char* kNvsKeyLedOn = "led_on";    // shift light switch (Settings screen)
 constexpr const char* kNvsKeyLedPct = "led_pct";  // shift light brightness, percent
+constexpr const char* kNvsKeyStartupS = "chk_s";  // startup check time, seconds (Settings screen)
 
 // Version of the Node B bring-up firmware; written to NVS on a pass.
 constexpr uint8_t kBringUpVersion = 1;
@@ -135,7 +136,7 @@ constexpr uint32_t kBringUpTaskPrio = 1;
 // ---------------------------------------------------------------------------
 constexpr const char* kFirmwareVersion = "0.1.0";
 constexpr uint8_t kBacklightPercent = 80;
-constexpr uint32_t kSplashMs = 1500;
+constexpr uint32_t kSplashMs = 3000;  // fixed 3 s (James 2026-12-20)
 // LVGL draws into a partial buffer in internal RAM, copied into the PSRAM
 // frame buffer. Allocated once at boot. LVGL's own memory pool (LV_MEM_SIZE
 // in lib/p914_dash_ui/conf/lv_conf.h) is allocated once in PSRAM.

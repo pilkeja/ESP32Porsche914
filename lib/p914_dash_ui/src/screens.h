@@ -54,6 +54,31 @@ class Page {
   lv_obj_t* makeRoot(lv_obj_t* parent);
 };
 
+class StartupPage : public Page {
+ public:
+  static constexpr int kRowsPerPage = 9;
+  void create(lv_obj_t* parent, DashUi& ui) override;
+  void update(const dash::DashView& v) override;
+  const char* title() const override { return "STARTUP CHECK"; }
+  int pageCount() const;
+  int page() const { return page_; }
+  void showPage(int page);
+  bool firstIssue(const dash::DashView& v, int* page) const;  // LOST node or FAULT sensor
+  void setHold(bool hold);  // "TAP TO CONTINUE" in place of the page counter
+
+ private:
+  static constexpr size_t kNodes = 5;  // engine, dash, GPS, chassis, knock
+  lv_obj_t* addRow(lv_obj_t* list, const char* name, size_t slot);
+  lv_obj_t* list_ = nullptr;
+  lv_obj_t* page_label_ = nullptr;
+  int page_ = 0;
+  bool hold_ = false;
+  static constexpr size_t kSensors = dash::kSigCount + (kShowPlannedSensors ? 2 : 0);
+  lv_obj_t* info_[kNodes + kSensors] = {};
+  lv_obj_t* pill_[kNodes + kSensors] = {};
+  lv_obj_t* pill_text_[kNodes + kSensors] = {};
+};
+
 class HomePage : public Page {
  public:
   void create(lv_obj_t* parent, DashUi& ui) override;
@@ -61,22 +86,21 @@ class HomePage : public Page {
   const char* title() const override { return ""; }
 
  private:
+  static constexpr int kRows = 4;  // fuel, oil temp, CHT, battery
   static void drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx);
-  SegArc arc_;
+  void paintBand();
+  lv_draw_buf_t* band_ = nullptr;  // gradient fan picture, 480x480 RGB565
   lv_obj_t* dial_ = nullptr;
-  float needle_ = 0.0f;
-  bool needle_live_ = false;
-  float shift_ = 6500.0f / 7500.0f;
+  float fill_ = 0.0f;       // needle position, 0..1 of the face
+  bool live_ = false;
+  float red_from_ = 6500.0f / 7500.0f;
   float max_rpm_ = 7500.0f;
-  Value big_;
-  lv_obj_t* big_unit_ = nullptr;
-  Value small_;
-  lv_obj_t* no_fix_ = nullptr;
-  Value fuel_;
-  SegBar fuel_bar_;
-  lv_obj_t* fuel_caption_ = nullptr;
-  Value batt_;
-  lv_obj_t* batt_caption_ = nullptr;
+  float start_deg_ = 270.0f - 270.0f * (6500.0f / 7500.0f);  // 0 RPM; the shift point is at 12 o'clock
+  lv_obj_t* centre_num_ = nullptr;
+  lv_obj_t* centre_unit_ = nullptr;
+  lv_obj_t* caption_ = nullptr;
+  lv_obj_t* row_caption_[kRows] = {};
+  lv_obj_t* row_value_[kRows] = {};
 };
 
 class CriticalPage : public Page {
@@ -87,7 +111,24 @@ class CriticalPage : public Page {
   const char* title() const override { return "CRITICAL"; }
 
  private:
-  Tile oil_, oil_temp_, fuel_press_, cht_, egt_;
+  enum class Icon2 : uint8_t { kOilCan, kThermometer, kFuelPump, kEngine, kGear, kNone };
+  // Caption, value, optional bar and icon of one reading.
+  struct Tile2 {
+    lv_obj_t* caption = nullptr;
+    Value value;
+    SegBar bar;
+    bool has_bar = false;
+    lv_obj_t* icon = nullptr;
+  };
+  void createTile(lv_obj_t* root, Tile2& t, const char* cap, int32_t x, int32_t y, int32_t bar_w,
+                  Icon2 ic, int32_t ix, int32_t iy);
+  static void setTile(Tile2& t, const dash::ValueView& v, const char* unit);
+  Tile2 oil_, oil_temp_, fuel_press_, cht1_, cht2_, trans_;
+  Value egt1_, egt2_;
+  lv_obj_t* egt_caption_ = nullptr;
+  lv_obj_t* egt_b1_label_ = nullptr;
+  lv_obj_t* egt_b2_label_ = nullptr;
+  lv_obj_t* egt_divider_ = nullptr;
   SegArc oil_arc_, oil_temp_arc_;
 };
 
@@ -99,30 +140,38 @@ class TuningPage : public Page {
   const char* title() const override { return "ENGINE TUNING"; }
 
  private:
+  // MAP or throttle: bar, names, value and range.
+  struct Reading {
+    SegBar bar;
+    lv_obj_t* name = nullptr;
+    lv_obj_t* abbr = nullptr;
+    Value value;
+    lv_obj_t* range = nullptr;
+  };
+  static void createReading(lv_obj_t* root, Reading& r, const char* name, const char* abbr,
+                            int32_t x, Palette p);
+  static void setReading(Reading& r, const dash::ValueView& v, const char* unit, const char* range);
   SegArc afr_arc_;
   lv_obj_t* afr_caption_ = nullptr;
+  lv_obj_t* afr_unit_ = nullptr;
   Value afr_;
-  Tile map_, tps_;
-  lv_obj_t* knock_box_[dash::kKnockBanks] = {};
-  lv_obj_t* knock_caption_[dash::kKnockBanks] = {};
-  SegBar knock_bar_[dash::kKnockBanks];
-  lv_obj_t* knock_val_[dash::kKnockBanks] = {};
-  Value rpm_;
-  lv_obj_t* rpm_unit_ = nullptr;
+  Reading map_, tps_;
 };
 
 class PeaksPage : public Page {
  public:
+  static constexpr size_t kCells = 8;  // 4 rows of 2: RPM|speed, CHT|EGT (x2), oil pressure min|max
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
   const char* title() const override { return "PEAKS"; }
 
  private:
-  static constexpr size_t kRows = dash::kPeakCount + dash::kKnockBanks;
-  lv_obj_t* list_ = nullptr;
-  lv_obj_t* row_[kRows] = {};
-  lv_obj_t* name_[kRows] = {};
-  lv_obj_t* val_[kRows] = {};
+  lv_obj_t* knock_box_[dash::kKnockBanks] = {};
+  SegBar knock_bar_[dash::kKnockBanks];
+  lv_obj_t* knock_val_[dash::kKnockBanks] = {};
+  lv_obj_t* knock_ev_[dash::kKnockBanks] = {};
+  lv_obj_t* cap_[kCells] = {};
+  lv_obj_t* val_[kCells] = {};
 };
 
 class DiagPage : public Page {
@@ -135,7 +184,6 @@ class DiagPage : public Page {
   static constexpr size_t kNodeRows = 5;  // engine, dash, GPS, chassis, knock
   lv_obj_t* node_row_[kNodeRows] = {};
   lv_obj_t* node_name_[kNodeRows] = {};
-  lv_obj_t* node_info_[kNodeRows] = {};
   lv_obj_t* node_pill_[kNodeRows] = {};
   lv_obj_t* node_pill_text_[kNodeRows] = {};
   lv_obj_t* sec_value_ = nullptr;
@@ -143,7 +191,7 @@ class DiagPage : public Page {
   lv_obj_t* fault_value_ = nullptr;
   lv_obj_t* gps_value_ = nullptr;
   SegBar gps_bar_;
-  lv_obj_t* can_value_ = nullptr;
+  lv_obj_t* can_val_[3] = {};  // TX, RX, errors
 };
 
 class SensorsPage : public Page {
@@ -154,13 +202,17 @@ class SensorsPage : public Page {
   void setSetup(const SensorSetup& s);
 
  private:
-  static constexpr size_t kChannels = 12;  // sensor channels shown (not the 5 V monitor)
+  static constexpr size_t kSignalChannels = 12;  // channels with a CAN signal today
+  static constexpr size_t kChannels = kShowPlannedSensors ? 14 : 12;  // + trans temp, EGT cyl 3&4
   static constexpr size_t kNodes = 3;      // GPS, knock, chassis
   static void onToggle(lv_event_t* e);
   static void onButton(lv_event_t* e);
   DashUi* ui_ = nullptr;
   lv_obj_t* box_[kChannels] = {};
   lv_obj_t* node_box_[kNodes] = {};
+  lv_obj_t* reset_ = nullptr;
+  lv_obj_t* cancel_ = nullptr;
+  lv_obj_t* save_ = nullptr;
 };
 
 class SettingsPage : public Page {
@@ -174,11 +226,14 @@ class SettingsPage : public Page {
   static void onSwitch(lv_event_t* e);
   static void onSlider(lv_event_t* e);
   static void onButton(lv_event_t* e);
-  void showPercent(int pct);
+  void showValues(int pct, int startup_s);
+  void fromScreen(bool commit);
   DashUi* ui_ = nullptr;
   lv_obj_t* switch_ = nullptr;
   lv_obj_t* slider_ = nullptr;
   lv_obj_t* percent_ = nullptr;
+  lv_obj_t* startup_slider_ = nullptr;
+  lv_obj_t* startup_label_ = nullptr;
   lv_obj_t* sensors_button_ = nullptr;
   lv_obj_t* fuel_button_ = nullptr;
   lv_obj_t* back_button_ = nullptr;

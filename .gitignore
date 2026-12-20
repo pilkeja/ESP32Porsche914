@@ -33,3 +33,7 @@ secrets.ini
 credentials*
 platformio_local.ini
 .p914/
+
+# Porsche startup picture: local only (it has the crest). Never commit.
+Graphics/porsche_splash.*
+src/node_b/splash_image.c
