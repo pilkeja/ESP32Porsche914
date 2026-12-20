@@ -93,9 +93,20 @@ void StartupPage::showPage(int page) {
   if (page >= n) page = n - 1;
   page_ = page;
   lv_obj_set_y(list_, -page * kRowsPerPage * (kRowH + kRowGap));
+  setHold(hold_);
+}
+
+void StartupPage::setHold(bool hold) {
+  hold_ = hold;
+  if (hold) {
+    setText(page_label_, "TAP TO CONTINUE");
+    setColour(page_label_, hex(colour::kAmber));
+    return;
+  }
   char txt[24];
-  std::snprintf(txt, sizeof(txt), "CHECK %d / %d", page + 1, n);
+  std::snprintf(txt, sizeof(txt), "CHECK %d / %d", page_ + 1, pageCount());
   setText(page_label_, txt);
+  setColour(page_label_, hex(colour::kDim));
 }
 
 void StartupPage::update(const dash::DashView& v) {

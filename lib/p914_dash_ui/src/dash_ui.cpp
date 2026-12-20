@@ -32,6 +32,7 @@ void screenEvent(lv_event_t* e) {
   switch (lv_event_get_code(e)) {
     case LV_EVENT_PRESSED:
       g_swiped = false;
+      ui->startupPress();
       break;
     case LV_EVENT_GESTURE: {
       const lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
@@ -45,7 +46,14 @@ void screenEvent(lv_event_t* e) {
       break;
     }
     case LV_EVENT_SHORT_CLICKED:
-      if (!g_swiped) ui->emit(UiEvent::kTap);
+      if (g_swiped) break;
+      if (ui->current() == Screen::kStartup) {
+        lv_point_t pt;
+        lv_indev_get_point(lv_indev_active(), &pt);
+        ui->startupTap(pt.x);
+      } else {
+        ui->emit(UiEvent::kTap);
+      }
       break;
     case LV_EVENT_LONG_PRESSED:
       if (!g_swiped) ui->emit(UiEvent::kLongPress);
@@ -64,6 +72,12 @@ lv_obj_t* fullScreen(lv_obj_t* parent, uint32_t bg) {
   return o;
 }
 
+}  // namespace
+
+namespace {
+void startupTimerCb(lv_timer_t* t) {
+  static_cast<DashUi*>(lv_timer_get_user_data(t))->startupTick();
+}
 }  // namespace
 
 void DashUi::create(lv_display_t* disp) {
@@ -107,6 +121,7 @@ void DashUi::create(lv_display_t* disp) {
   lv_label_set_long_mode(g_failure_reason, LV_LABEL_LONG_MODE_WRAP);
   label(g_failure, &dash_text_18, colour::kLabel, "DASH NOT RUNNING", 0, 70);
 
+  lv_timer_create(startupTimerCb, 100, this);
   show(current_);
 }
 
@@ -188,7 +203,99 @@ void DashUi::showSplash(const char* version) {
   setVisible(g_splash, true);
 }
 
-void DashUi::hideSplash() { setVisible(g_splash, false); }
+void DashUi::hideSplash() {
+  setVisible(g_splash, false);
+  beginStartup();
+}
+
+void DashUi::setStartupSeconds(int seconds) {
+  if (seconds < 3) seconds = 3;
+  if (seconds > 20) seconds = 20;
+  startup_ms_ = static_cast<uint32_t>(seconds) * 1000u;
+}
+
+void DashUi::beginStartup() {
+  startup_run_ = true;
+  startup_hold_ = false;
+  startup_t0_ = lv_tick_get();
+  g_startup.setHold(false);
+  g_startup.showPage(0);
+  show(Screen::kStartup);
+}
+
+// A node lost or a sensor in fault (not "not fitted", not "waiting"): the
+// page of the first one.
+bool DashUi::startupIssue(int* page) const {
+  if (!have_view_) return false;
+  constexpr uint8_t kNodes[] = {p914::kNodeEngine, p914::kNodeDash, p914::kNodeGps,
+                                p914::kNodeChassis, p914::kNodeKnock};
+  for (uint8_t n : kNodes) {
+    if (last_.node[n].fitted && last_.node[n].lost) {
+      *page = 0;
+      return true;
+    }
+  }
+  for (size_t i = 0; i < dash::kSigCount; ++i) {
+    if (last_.sig_state[i] == p914::SignalState::kFault) {
+      // Page 0 holds the nodes; the sensors start on page 1 with their heading.
+      *page = 1 + static_cast<int>((1 + i) / detail::StartupPage::kRowsPerPage);
+      return true;
+    }
+  }
+  return false;
+}
+
+void DashUi::startupTick() {
+  if (!startup_run_) return;
+  if (current_ != Screen::kStartup) {
+    startup_run_ = false;  // swiped away
+    return;
+  }
+  const uint32_t elapsed = lv_tick_elaps(startup_t0_);
+  const int n = g_startup.pageCount();
+  if (elapsed < startup_ms_) {
+    g_startup.showPage(static_cast<int>(elapsed * static_cast<uint32_t>(n) / startup_ms_));
+    return;
+  }
+  startup_run_ = false;
+  int page = 0;
+  if (startupIssue(&page)) {
+    startup_hold_ = true;
+    g_startup.showPage(page);
+    g_startup.setHold(true);
+  } else {
+    show(Screen::kHome);
+    emit(UiEvent::kScreenChanged);
+  }
+}
+
+// Touching the screen during the automatic run stops it, so the list can be
+// read and paged by hand.
+void DashUi::startupPress() {
+  if (startup_run_ && current_ == Screen::kStartup) startup_run_ = false;
+}
+
+// Tap on the startup check: after a problem any tap goes on to Home; else the
+// left half pages back, the right half pages forward, and past the last page
+// goes to Home.
+void DashUi::startupTap(int32_t x) {
+  if (startup_hold_) {
+    startup_hold_ = false;
+    g_startup.setHold(false);
+    show(Screen::kHome);
+    emit(UiEvent::kScreenChanged);
+    return;
+  }
+  const int page = g_startup.page();
+  if (x < kScreenSize / 2) {
+    g_startup.showPage(page - 1);
+  } else if (page + 1 < g_startup.pageCount()) {
+    g_startup.showPage(page + 1);
+  } else {
+    show(Screen::kHome);
+    emit(UiEvent::kScreenChanged);
+  }
+}
 
 void DashUi::showBootFailure(const char* reason) {
   setText(g_failure_reason, reason);

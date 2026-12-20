@@ -63,6 +63,7 @@ class StartupPage : public Page {
   int pageCount() const;
   int page() const { return page_; }
   void showPage(int page);
+  void setHold(bool hold);  // "TAP TO CONTINUE" in place of the page counter
 
  private:
   static constexpr size_t kNodes = 5;  // engine, dash, GPS, chassis, knock
@@ -70,6 +71,7 @@ class StartupPage : public Page {
   lv_obj_t* list_ = nullptr;
   lv_obj_t* page_label_ = nullptr;
   int page_ = 0;
+  bool hold_ = false;
   lv_obj_t* info_[kNodes + dash::kSigCount] = {};
   lv_obj_t* pill_[kNodes + dash::kSigCount] = {};
   lv_obj_t* pill_text_[kNodes + dash::kSigCount] = {};
