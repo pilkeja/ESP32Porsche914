@@ -180,7 +180,41 @@ class SettingsPage : public Page {
   lv_obj_t* slider_ = nullptr;
   lv_obj_t* percent_ = nullptr;
   lv_obj_t* sensors_button_ = nullptr;
+  lv_obj_t* fuel_button_ = nullptr;
   lv_obj_t* back_button_ = nullptr;
+};
+
+// Settings > Fuel: the fuel blend that is written into every log (so the log
+// says which fuel the engine ran on). Slider = share of fuel 1, two octane
+// steppers, Save and Cancel. docs/node_b_ui.md "Fuel blend".
+class FuelPage : public Page {
+ public:
+  void create(lv_obj_t* parent, DashUi& ui) override;
+  void update(const dash::DashView&) override {}
+  const char* title() const override { return "FUEL"; }
+  void setBlend(const fuel::Blend& blend);
+  void setStatus(FuelStatus status);
+  void setKnown(bool known);
+
+ private:
+  static void onSlider(lv_event_t* e);
+  static void onStep(lv_event_t* e);
+  static void onButton(lv_event_t* e);
+  void show(const fuel::Blend& blend);
+  lv_obj_t* stepButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y);
+  DashUi* ui_ = nullptr;
+  lv_obj_t* blend_text_ = nullptr;
+  lv_obj_t* estimate_ = nullptr;
+  lv_obj_t* share_ = nullptr;
+  lv_obj_t* slider_ = nullptr;
+  lv_obj_t* octane_[2] = {};
+  lv_obj_t* minus_[2] = {};
+  lv_obj_t* plus_[2] = {};
+  lv_obj_t* status_ = nullptr;
+  lv_obj_t* save_ = nullptr;
+  lv_obj_t* cancel_ = nullptr;
+  bool known_ = false;
+  FuelStatus status_state_ = FuelStatus::kEditing;
 };
 
 // A rounded 116x40 button centred at (x, y) from the parent's centre.

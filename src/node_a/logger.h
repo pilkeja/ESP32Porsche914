@@ -61,6 +61,20 @@ void task(void*);
 // not logging right now or its queue is full (counted in frames_dropped).
 bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us);
 
+// What the log's info note says about the air at the start of the log. The
+// logger task asks for it (the first time it is valid after a file opens, the
+// note is rewritten with it). Set once in setup(); the function runs in the
+// logger task, so it must be quick and never block.
+struct AirNote {
+  bool valid = false;
+  float press_hpa = 0.0f;
+  float temp_c = 0.0f;
+  bool has_humidity = false;
+  float humidity_pct = 0.0f;
+};
+using AirNoteSource = AirNote (*)();
+void setAirNoteSource(AirNoteSource source);
+
 p914::LoggerState state();
 Stats stats();
 

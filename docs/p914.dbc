@@ -1,4 +1,4 @@
-VERSION "P914 protocol 7"
+VERSION "P914 protocol 8"
 
 
 NS_ :
@@ -62,6 +62,23 @@ BO_ 260 Slow: 8 NodeA
  SG_ BattState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ FuelLevelState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ OilTempState : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 262 Air: 8 NodeA
+ SG_ BaroHpa : 0|16@1+ (0.1,0) [0|6553.4] "hPa" NodeB,NodeC
+ SG_ AirTempC : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ HumidityPct : 32|16@1+ (0.1,0) [0|6553.4] "%" NodeB,NodeC
+ SG_ BaroState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ AirTempState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ HumidityState : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 263 Fuel: 8 NodeA
+ SG_ Fuel1Pct : 0|8@1+ (1,0) [0|255] "%" NodeB,NodeC
+ SG_ Fuel1Octane : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Fuel2Octane : 16|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ EstOctane : 24|16@1+ (0.1,0) [0|6553.4] "" NodeB,NodeC
+ SG_ FuelState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
 BO_ 272 Knock: 8 NodeE
@@ -164,7 +181,7 @@ BO_ 1797 HeartbeatNodeE: 8 NodeE
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 
-CM_ "P914 CAN map, protocol version 7. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+CM_ "P914 CAN map, protocol version 8. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / GPS, LILYGO T-SIM7000G";
@@ -191,6 +208,15 @@ CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
 CM_ SG_ 259 Egt1C "Exhaust gas temperature 1. 0x7FFF = not available.";
+CM_ BO_ 262 "Air from Node A's BME280, every 10 s. Logged for tuning, not shown on the dash. Pressure is the sensor's own (station) pressure, not corrected to sea level. Missing values are 0xFFFF / 0x7FFF with state 3 (not fitted). A BMP280 has no humidity: HumidityPct 0xFFFF with state 3.";
+CM_ SG_ 262 BaroHpa "Air pressure at the sensor. 0xFFFF = not available.";
+CM_ SG_ 262 AirTempC "Air temperature at the sensor. 0x7FFF = not available.";
+CM_ SG_ 262 HumidityPct "Relative humidity. 0xFFFF = not available.";
+CM_ BO_ 263 "Fuel blend from Node A, sent when it changes and every 30 s so every log file carries it. Fuel1Pct percent of fuel 1, the rest is fuel 2. FuelState 0 = set on the dash, 3 = never set (then all fields are not available: 0xFF, 0xFF, 0xFF, 0xFFFF).";
+CM_ SG_ 263 Fuel1Pct "Share of fuel 1 in percent (0-100). 0xFF = never set.";
+CM_ SG_ 263 Fuel1Octane "Octane number of fuel 1 (80-120). 0xFF = never set.";
+CM_ SG_ 263 Fuel2Octane "Octane number of fuel 2 (80-120). 0xFF = never set.";
+CM_ SG_ 263 EstOctane "Straight-line estimate of the blend's octane number. Real blends are not exactly linear. 0xFFFF = never set.";
 CM_ BO_ 80 "Time sync from Node C, 1 Hz. TimeSource 0 none (UnixS 0xFFFFFFFF, Ms 0xFFFF), 1 GPS, 2 RTC.";
 CM_ BO_ 768 "GPS position from Node C, 10 Hz. 0x7FFFFFFF = no fix. No status or sequence byte; fix and age are in 0x301.";
 CM_ BO_ 1795 "Node C heartbeat, 1 Hz. No sequence byte.";
@@ -255,6 +281,8 @@ BA_ "GenMsgCycleTime" BO_ 257 100;
 BA_ "GenMsgCycleTime" BO_ 258 50;
 BA_ "GenMsgCycleTime" BO_ 259 200;
 BA_ "GenMsgCycleTime" BO_ 260 500;
+BA_ "GenMsgCycleTime" BO_ 262 10000;
+BA_ "GenMsgCycleTime" BO_ 263 30000;
 BA_ "GenMsgCycleTime" BO_ 496 1000;
 BA_ "GenMsgCycleTime" BO_ 80 1000;
 BA_ "GenMsgCycleTime" BO_ 768 100;
@@ -278,6 +306,10 @@ VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 4 "Blo
 VAL_ 260 BattState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 FuelLevelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 OilTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 262 BaroState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 262 AirTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 262 HumidityState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 263 FuelState 0 "Set" 3 "NeverSet" ;
 VAL_ 496 Index 6 "ThermoCht1" 7 "ThermoCht2" 8 "ThermoEgt1" 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
 VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;

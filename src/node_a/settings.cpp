@@ -113,6 +113,16 @@ void adoptThermo(Blob& b, const thermo::Calibration* cal) {
   }
 }
 
+struct FuelRecord {
+  uint8_t version = cfg::kFuelSettingsVersion;
+  uint8_t set = 0;  // 0 = never set
+  fuel::Blend blend;
+};
+static_assert(sizeof(FuelRecord) == 5, "FuelRecord is stored in NVS as it is");
+
+FuelRecord g_fuel;
+uint32_t g_fuel_revision = 0;
+
 }  // namespace
 
 void begin() {
@@ -187,6 +197,22 @@ void begin() {
   portEXIT_CRITICAL(&g_mux);
   // Rewrite in the current layout so the migration runs once.
   if (migrated) save(b);
+
+  // The fuel blend has its own key, so it never depends on the settings version.
+  FuelRecord fr;
+  Preferences fuel_prefs;
+  if (fuel_prefs.begin(cfg::kNvsNamespace, true)) {
+    FuelRecord stored;
+    if (fuel_prefs.isKey(cfg::kNvsKeyFuel) &&
+        fuel_prefs.getBytes(cfg::kNvsKeyFuel, &stored, sizeof(stored)) == sizeof(stored) &&
+        stored.version == cfg::kFuelSettingsVersion && stored.set == 1 && fuel::valid(stored.blend)) {
+      fr = stored;
+    }
+    fuel_prefs.end();
+  }
+  portENTER_CRITICAL(&g_mux);
+  g_fuel = fr;
+  portEXIT_CRITICAL(&g_mux);
 }
 
 bool loadedFromNvs() { return g_loaded; }
@@ -299,6 +325,50 @@ bool setResistiveSender(ResistiveChannel ch, const SenderChoice& choice) {
   // The calibration was made for the old sender: start again from none.
   next.resistive_cal[i] = resistive::Calibration{};
   return commit(next);
+}
+
+bool fuelSet() {
+  portENTER_CRITICAL(&g_mux);
+  const bool set = g_fuel.set == 1;
+  portEXIT_CRITICAL(&g_mux);
+  return set;
+}
+
+fuel::Blend fuelBlend() {
+  portENTER_CRITICAL(&g_mux);
+  const fuel::Blend b = g_fuel.blend;
+  portEXIT_CRITICAL(&g_mux);
+  return b;
+}
+
+uint32_t fuelRevision() {
+  portENTER_CRITICAL(&g_mux);
+  const uint32_t r = g_fuel_revision;
+  portEXIT_CRITICAL(&g_mux);
+  return r;
+}
+
+// Only the console task writes (console command and CAN set-fuel command both
+// run there), like the other settings.
+bool setFuel(const fuel::Blend& blend) {
+  if (!fuel::valid(blend)) return false;
+  portENTER_CRITICAL(&g_mux);
+  const FuelRecord old = g_fuel;
+  portEXIT_CRITICAL(&g_mux);
+  if (old.set == 1 && old.blend == blend) return true;  // no change, no NVS write
+  FuelRecord next;
+  next.set = 1;
+  next.blend = blend;
+  Preferences prefs;
+  if (!prefs.begin(cfg::kNvsNamespace, false)) return false;
+  const size_t n = prefs.putBytes(cfg::kNvsKeyFuel, &next, sizeof(next));
+  prefs.end();
+  if (n != sizeof(next)) return false;
+  portENTER_CRITICAL(&g_mux);
+  g_fuel = next;
+  ++g_fuel_revision;
+  portEXIT_CRITICAL(&g_mux);
+  return true;
 }
 
 }  // namespace settings

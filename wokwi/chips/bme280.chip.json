@@ -1,0 +1,39 @@
+{
+  "name": "BME280 air sensor (P914 model)",
+  "author": "P914 telemetry project",
+  "pins": ["GND", "VCC", "SCL", "SDA"],
+  "controls": [
+    {
+      "id": "airC",
+      "label": "Air temperature (C)",
+      "type": "range",
+      "min": -20,
+      "max": 90,
+      "step": 0.1
+    },
+    {
+      "id": "baroHpa",
+      "label": "Air pressure (hPa)",
+      "type": "range",
+      "min": 600,
+      "max": 1100,
+      "step": 0.1
+    },
+    {
+      "id": "humidity",
+      "label": "Humidity (%)",
+      "type": "range",
+      "min": 0,
+      "max": 100,
+      "step": 0.5
+    },
+    {
+      "id": "fault",
+      "label": "Fault: 0 none, 1 no answer, 2 acts as a BMP280 (no humidity)",
+      "type": "range",
+      "min": 0,
+      "max": 2,
+      "step": 1
+    }
+  ]
+}

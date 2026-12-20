@@ -35,6 +35,8 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
 | 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
+| 0x106 | A | every 10 seconds | Air pressure, air temperature, humidity (for the log) | Built (air and fuel PR) |
+| 0x107 | A | when it changes, and every 30 seconds | The fuel blend you set on the dash (for the log) | Built (air and fuel PR) |
 | 0x110 | E | 20 per second | Knock on each side: how loud compared with normal, knock counts, knock level (none, knock, heavy) | Built (M9) |
 | 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |

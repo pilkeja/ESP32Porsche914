@@ -286,6 +286,21 @@ void renderAll() {
     capture("15_settings", "Settings: shift light on/off and brightness (opened from Diagnostics, stopped only)");
   }
 
+  {  // Settings > Fuel: the blend written into the logs (75 % of 93 + 25 % of 110).
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 0;
+    r.b.car.stopped_bit = true;
+    r.b.car.speed_kph_x10 = 0;
+    r.run(2000);
+    fuel::Blend blend;
+    blend.fuel1_pct = 25;  // fuel 1 = 110 octane
+    g_ui.setFuelKnown(true);
+    g_ui.setFuelBlend(blend);
+    show(Screen::kFuel, r.view());
+    capture("16_settings_fuel", "Settings > Fuel: blend of two fuels, written into every log");
+  }
+
   {  // Low oil pressure: critical takeover, then acknowledged.
     Rig r;
     cruise(r.b.car);

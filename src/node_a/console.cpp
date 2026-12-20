@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include <auth.h>
+#include <fuel_blend.h>
 #include <garage.h>
 #include <ota_image.h>
 #include <p914_can.h>
@@ -22,6 +23,7 @@
 #include "power_hold.h"
 #include "logger.h"
 #include "settings.h"
+#include "sensors/air_sensor.h"
 #include "sensors/analog_sensor.h"
 #include "sensors/resistive_sensor.h"
 #include "sensors/thermocouple_sensor.h"
@@ -34,6 +36,7 @@ size_t g_count = 0;
 ThermocoupleSensor* const* g_thermo = nullptr;
 size_t g_thermo_count = 0;
 ResistiveSensor* g_resistive = nullptr;
+AirSensor* g_air = nullptr;
 
 // The next line is a password (not echoed, not lower-cased, wiped after use).
 enum class SecretInput : uint8_t { kNone, kWifiPass, kWebPass };
@@ -151,6 +154,7 @@ void printSender(size_t i) {
 }
 
 bool parseFloat(const char* s, float& out);
+bool parseUint(const char* s, unsigned long& out);
 
 // sender                        list the presets and the current choice
 // sender <channel> <preset>     pick a preset (saved; resets that calibration)
@@ -251,6 +255,9 @@ void printHelp() {
   say("  cal <name> <offset> <scale>  value = curve x scale + offset (saved)");
   say("  cal <name> reset             offset 0, scale 1");
   say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
+  say("  air                          air pressure / temperature sensor (BME280) status");
+  say("  fuel                         fuel blend written into the logs");
+  say("  fuel <pct1> <oct1> <oct2>    set it: pct1 % of fuel 1 (octane oct1), rest fuel 2 (oct2)");
   say("  log                          SD card logger status");
   say("  wifi status                  garage Wi-Fi session (log download)");
   say("  wifi on | off                start or end a garage session (key off, engine stopped)");
@@ -265,6 +272,7 @@ void printHelp() {
   say("  ota allow-downgrade          accept an older (or the same) build at the next update");
   if (cfg::kCanSelfTestLoopback) {
     say("  dash install <name|all> on|off  bench test: send the dash's CAN command (0x602)");
+    say("  dash fuel <pct1> <oct1> <oct2>  bench test: send the dash's set-fuel command (0x602)");
   }
   say("Names: %s", kNames);
 }
@@ -332,14 +340,31 @@ void doInstall(const char* name, const char* onoff) {
 // Bench test of the dash's "set installed" CAN command: Node A sends the
 // 0x602 frame itself, the loopback brings it back, and Node A answers it on
 // 0x681 exactly as it would answer the dash (engine-running rule included).
-void doDash(const char* what, const char* name, const char* onoff) {
+void doDash(const char* what, const char* name, const char* onoff, const char* a4) {
   if (!cfg::kCanSelfTestLoopback) {
     say("dash: only in the self-test loopback build (Node B owns 0x602 on a real bus)");
     return;
   }
+  if (what != nullptr && strcmp(what, "fuel") == 0) {
+    unsigned long pct = 0, o1 = 0, o2 = 0;
+    if (!parseUint(name, pct) || !parseUint(onoff, o1) || !parseUint(a4, o2) || pct > 255 ||
+        o1 > 255 || o2 > 255) {
+      say("Usage: dash fuel <pct1> <oct1> <oct2>");
+      return;
+    }
+    if (can_commands::sendBenchSetFuel(static_cast<uint8_t>(pct), static_cast<uint8_t>(o1),
+                                       static_cast<uint8_t>(o2))) {
+      say("dash: sent 0x602 set fuel %lu %% of %lu / %lu; watch for the [CMD] and [RX] 0x681 "
+          "lines",
+          pct, o1, o2);
+    } else {
+      say("dash: could not send the frame (CAN not running?)");
+    }
+    return;
+  }
   if (what == nullptr || strcmp(what, "install") != 0 || name == nullptr || onoff == nullptr ||
       (strcmp(onoff, "on") != 0 && strcmp(onoff, "off") != 0)) {
-    say("Usage: dash install <name|all> on|off");
+    say("Usage: dash install <name|all> on|off   or   dash fuel <pct1> <oct1> <oct2>");
     return;
   }
   uint16_t change = 0;
@@ -361,6 +386,88 @@ void doDash(const char* what, const char* name, const char* onoff) {
   } else {
     say("dash: could not send the frame (CAN not running?)");
   }
+}
+
+bool parseUint(const char* s, unsigned long& out) {
+  if (s == nullptr || *s == '\0') return false;
+  char* end = nullptr;
+  out = strtoul(s, &end, 10);
+  return end != s && *end == '\0';
+}
+
+// Air sensor status (BME280 / BMP280 on I2C 0x76 or 0x77).
+void printAir() {
+  if (g_air == nullptr) {
+    say("air: sensor not started (board check failed?)");
+    return;
+  }
+  const AirSensor::Snapshot s = g_air->snapshot();
+  if (s.chip == bme280::Chip::kNone) {
+    if (s.chip_id != 0) {
+      say("air: not fitted - something at 0x%02X/0x%02X answers with chip ID 0x%02X, not a "
+          "BME280 or BMP280",
+          cfg::kBme280Address, cfg::kBme280AltAddress, s.chip_id);
+    } else {
+      say("air: not fitted (no answer at 0x%02X or 0x%02X; looked for again every %lu s)",
+          cfg::kBme280Address, cfg::kBme280AltAddress,
+          static_cast<unsigned long>(cfg::kAirDetectRetryMs / 1000));
+    }
+    return;
+  }
+  say("air: %s at 0x%02X (chip ID 0x%02X)%s", s.chip == bme280::Chip::kBme280 ? "BME280" : "BMP280",
+      s.address, s.chip_id,
+      s.chip == bme280::Chip::kBmp280 ? " - no humidity (many cheap BME280 boards are BMP280)" : "");
+  if (!s.reading_valid) {
+    say("air: no reading yet (reads ok=%lu failed=%lu)", static_cast<unsigned long>(s.reads_ok),
+        static_cast<unsigned long>(s.reads_failed));
+    return;
+  }
+  char hum[24] = "n/a";
+  if (s.has_humidity) snprintf(hum, sizeof(hum), "%.1f %%", static_cast<double>(s.humidity_pct));
+  say("air: %.1f hPa  %.1f C  humidity %s  (reads ok=%lu failed=%lu, faults=0x%02X%s)",
+      static_cast<double>(s.press_hpa), static_cast<double>(s.temp_c), hum,
+      static_cast<unsigned long>(s.reads_ok), static_cast<unsigned long>(s.reads_failed), s.faults,
+      s.read_ok ? "" : ", last read FAILED");
+}
+
+void printFuel() {
+  if (!settings::fuelSet()) {
+    say("fuel: not set (the logs say so). Set it with: fuel <pct1> <oct1> <oct2>, e.g. fuel 25 110 93");
+    return;
+  }
+  const fuel::Blend b = settings::fuelBlend();
+  char text[40];
+  fuel::formatBlend(b, text, sizeof(text));
+  const uint16_t est = fuel::estimateOctaneX10(b);
+  say("fuel: %s (fuel 1 = %u %% of octane %u, fuel 2 = %u %% of octane %u), estimate %u.%u octane",
+      text, b.fuel1_pct, b.fuel1_octane, fuel::fuel2Pct(b), b.fuel2_octane,
+      static_cast<unsigned>(est / 10u), static_cast<unsigned>(est % 10u));
+}
+
+void doFuel(const char* a1, const char* a2, const char* a3) {
+  if (a1 == nullptr) {
+    printFuel();
+    return;
+  }
+  unsigned long pct = 0, o1 = 0, o2 = 0;
+  if (!parseUint(a1, pct) || !parseUint(a2, o1) || !parseUint(a3, o2)) {
+    say("Usage: fuel <pct1> <oct1> <oct2>   e.g. fuel 25 110 93 = 25%% of 110 + 75%% of 93");
+    return;
+  }
+  fuel::Blend b;
+  b.fuel1_pct = static_cast<uint8_t>(pct > 255 ? 255 : pct);
+  b.fuel1_octane = static_cast<uint8_t>(o1 > 255 ? 255 : o1);
+  b.fuel2_octane = static_cast<uint8_t>(o2 > 255 ? 255 : o2);
+  if (!fuel::valid(b)) {
+    say("fuel: pct1 must be 0-100 and both octane numbers %u-%u", p914::kFuelOctaneMin,
+        p914::kFuelOctaneMax);
+    return;
+  }
+  if (!settings::setFuel(b)) {
+    say("fuel: NVS write FAILED, nothing changed");
+    return;
+  }
+  printFuel();
 }
 
 bool parseFloat(const char* s, float& out) {
@@ -590,10 +697,14 @@ void execute(char* line) {
     doSender(a1, a2, a3, strtok_r(nullptr, " \t", &save));
   } else if (strcmp(cmd, "cal") == 0) {
     doCal(a1, a2, a3);
+  } else if (strcmp(cmd, "air") == 0) {
+    printAir();
+  } else if (strcmp(cmd, "fuel") == 0) {
+    doFuel(a1, a2, a3);
   } else if (strcmp(cmd, "log") == 0) {
     printLog();
   } else if (strcmp(cmd, "dash") == 0) {
-    doDash(a1, a2, a3);
+    doDash(a1, a2, a3, strtok_r(nullptr, " \t", &save));
   } else if (strcmp(cmd, "wifi") == 0) {
     doWifi(a1, a2);
   } else if (strcmp(cmd, "power") == 0) {
@@ -608,12 +719,13 @@ void execute(char* line) {
 }  // namespace
 
 void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
-           size_t thermo_count, ResistiveSensor* resistive) {
+           size_t thermo_count, ResistiveSensor* resistive, AirSensor* air) {
   g_sensors = analog;
   g_count = analog_count;
   g_thermo = thermo;
   g_thermo_count = thermo_count;
   g_resistive = resistive;
+  g_air = air;
 }
 
 void task(void*) {

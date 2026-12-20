@@ -83,7 +83,7 @@ Choices made while building, also for James's OK:
 - Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
 - Peaks has no design: it uses a plain list in the same style.
 - Acknowledged critical alert: the ring stays steady with the alert name and value on a red pill at its foot.
-- Settings: built so far are the shift light on/off switch and brightness slider (`15_settings.png`) and, behind its SENSORS button, the Sensors screen. Shift RPM, units and thresholds follow.
+- Settings: built so far are the shift light on/off switch and brightness slider (`15_settings.png`) behind its SENSORS button the Sensors screen, and behind its FUEL button the Fuel screen (`16_settings_fuel.png`). Shift RPM, units and thresholds follow.
 
 ## Screens and navigation
 
@@ -96,7 +96,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 5 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x70x |
-| S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
 
@@ -117,6 +117,14 @@ The security icon sits at the top centre of every screen (see [Security indicato
 - Targets are at least 80 px; nothing important sits in the outer 20 px of the circle.
 - The last screen used is saved in NVS (only when it changes) and restored at the next start.
 - No auto-return: the dash stays on the screen the driver picked.
+
+### Fuel blend
+
+Settings > Fuel (a FUEL button on Settings, so only when the car is stopped) sets the fuel blend that Node A writes into every log, so the log says which fuel the engine ran on (James, 2026-12-20: set it and log it, no other display; the dash does not show air pressure or temperature either).
+
+- **Fuel 1 and fuel 2:** two fuels, each an octane number 80-120 with a - and + stepper (defaults 110 and 93). A slider sets fuel 1's share in 5 % steps (fuel 2 is the rest). The big line shows the blend as text, for example "75% 93 + 25% 110", and under it "ABOUT 97.3 OCTANE" (a straight-line estimate). 100 % 110 is the slider at 100 %.
+- **Save** sends command 2 "set fuel" to Node A (0x602, answer on 0x681; `FuelSetter` in `lib/p914_dash`, resent after 0.5 s, up to 4 times) and the status line says SAVING..., then SAVED: GOES INTO THE LOGS, or why not (ENGINE RUNNING: NOT SAVED, ENGINE NODE REFUSED IT, ENGINE NODE DID NOT ANSWER). **Back** leaves without sending. Nothing is saved on the dash itself: Node A keeps the blend in its NVS and sends it in 0x107, which is how the screen opens on what is saved ("NOT SET YET: LOGS SAY SO" until the first save).
+- Layout in `lib/p914_dash_ui/src/screen_fuel.cpp`; the picture is `docs/screens/16_settings_fuel.png`.
 
 ## Shift light
 

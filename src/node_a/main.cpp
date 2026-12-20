@@ -45,6 +45,7 @@
 #include "ota_update.h"
 #include "power_hold.h"
 #include "i2c_bus.h"
+#include "sensors/air_sensor.h"
 #include "logger.h"
 #include "pins.h"
 #include "sensor_registry.h"
@@ -105,6 +106,19 @@ static_assert(sizeof(g_thermo) / sizeof(g_thermo[0]) == kThermoChannelCount,
 // Slow resistive senders (oil temperature, fuel level) on the ADS1115, I2C0.
 I2cBus g_i2c(Wire, "i2c0");
 ResistiveSensor g_resistive(g_i2c);
+// Air pressure, temperature and humidity (BME280) on the same bus: logged only.
+AirSensor g_air(g_i2c);
+
+logger::AirNote airNoteForLog() {
+  const AirSensor::Snapshot s = g_air.snapshot();
+  logger::AirNote n;
+  n.valid = s.reading_valid && s.faults == SensorFault::kNone;
+  n.press_hpa = s.press_hpa;
+  n.temp_c = s.temp_c;
+  n.has_humidity = s.has_humidity;
+  n.humidity_pct = s.humidity_pct;
+  return n;
+}
 
 // Board check result, written once in setup() before the tasks start.
 bool g_blocked = false;
@@ -306,6 +320,9 @@ void setup() {
                   i2c_ok ? "started" : "FAILED", pins::kI2cSda, pins::kI2cScl,
                   static_cast<unsigned long>(cfg::kI2cHz), cfg::kAds1115Address);
     g_registry.add(&g_resistive);
+    Serial.printf("Air: BME280 looked for at I2C 0x%02X / 0x%02X (logged, not shown on the dash)\r\n",
+                  cfg::kBme280Address, cfg::kBme280AltAddress);
+    g_registry.add(&g_air);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -332,6 +349,7 @@ void setup() {
   Serial.printf("SD logger: %s (SPI3 SCK=GPIO%u MOSI=GPIO%u MISO=GPIO%u CS=GPIO%u)\r\n",
                 log_ok ? "started, looking for a card" : "FAILED to start", pins::kSdSck,
                 pins::kSdMosi, pins::kSdMiso, pins::kSdCs);
+  logger::setAirNoteSource(&airNoteForLog);
   startTask(logger::task, "logger", cfg::kLogTaskStack, cfg::kLogTaskPrio);
 
 
@@ -353,7 +371,8 @@ void setup() {
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
-  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount, &g_resistive);
+  console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount, &g_resistive,
+                 g_blocked ? nullptr : &g_air);
   startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 

@@ -22,7 +22,8 @@ namespace p914 {
 // 5: knock node (Node E): 0x110 knock, 0x111 knock detail, heartbeat 0x705
 // 6: 0x301 immobilizer mode 4 "block pending"
 // 7: command / reply layouts; command 1 "set installed" (0x602 -> Node A, reply 0x681)
-constexpr uint8_t kProtocolVersion = 7;
+// 8: air (0x106) and fuel blend (0x107) frames; command 2 "set fuel" (0x602 -> Node A)
+constexpr uint8_t kProtocolVersion = 8;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -43,6 +44,8 @@ constexpr uint16_t kIdRpmDetail = 0x101;    // A, 10 Hz
 constexpr uint16_t kIdFluids = 0x102;       // A, 20 Hz: oil, fuel, afr
 constexpr uint16_t kIdTemps = 0x103;        // A, 5 Hz: cht1, cht2, egt1
 constexpr uint16_t kIdSlow = 0x104;         // A, 2 Hz: batt, fuel level, oil temp
+constexpr uint16_t kIdAir = 0x106;          // A, every 10 s: air pressure, temperature, humidity
+constexpr uint16_t kIdFuel = 0x107;         // A, on change and every 30 s: fuel blend
 constexpr uint16_t kIdKnock = 0x110;        // E, 20 Hz: knock per bank
 constexpr uint16_t kIdKnockDetail = 0x111;  // E, 2 Hz: background levels, diagnostics
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
@@ -63,7 +66,8 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 // Every ID in use, including the per-node ranges, for the uniqueness check.
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
-    kIdTemps,            kIdSlow,             kIdKnock,            kIdKnockDetail,
+    kIdTemps,            kIdSlow,             kIdAir,              kIdFuel,
+    kIdKnock,            kIdKnockDetail,
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
     replyId(kNodeDash),  replyId(kNodeGps),   replyId(kNodeChassis), replyId(kNodeKnock),
@@ -262,6 +266,42 @@ struct Slow {
 };
 
 // ---------------------------------------------------------------------------
+// 0x106 air, every 10 s (logged for tuning; the dash does not show it)
+// [u16 baro_hpa_x10][i16 air_temp_c_x10][u16 humidity_pct_x10][u8 status: baro, temp,
+//  humidity][u8 seq]
+// Pressure is the sensor's own (station) pressure, not corrected to sea level.
+// ---------------------------------------------------------------------------
+struct Air {
+  uint16_t baro_hpa_x10 = kNaU16;
+  int16_t air_temp_c_x10 = kNaI16;
+  uint16_t humidity_pct_x10 = kNaU16;
+  SignalState baro_state = SignalState::kNotFitted;
+  SignalState temp_state = SignalState::kNotFitted;
+  SignalState humidity_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x107 fuel blend, on change and every 30 s
+// [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane][u16 est_octane_x10][u8 rsv 0]
+//  [u8 status: fuel][u8 seq]
+// The blend is fuel1_pct % of fuel 1 plus (100 - fuel1_pct) % of fuel 2. est_octane is
+// the straight-line mix of the two octane numbers (an estimate). Status 0 = set by the
+// driver, 3 = never set (the other fields are then not-available: 0xFF, 0xFF, 0xFF, 0xFFFF).
+// ---------------------------------------------------------------------------
+constexpr uint8_t kFuelOctaneMin = 80;
+constexpr uint8_t kFuelOctaneMax = 120;
+
+struct Fuel {
+  uint8_t fuel1_pct = kNaU8;
+  uint8_t fuel1_octane = kNaU8;
+  uint8_t fuel2_octane = kNaU8;
+  uint16_t est_octane_x10 = kNaU16;
+  SignalState state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x110 knock (Node E), 20 Hz
 // [u8 ratio1_x10][u8 ratio2_x10][u8 events1][u8 events2][u8 level]
 // [u8 threshold_x10][u8 status: bank1, bank2][u8 seq]
@@ -421,6 +461,7 @@ constexpr uint16_t mask(uint8_t channel) {
 namespace cmd {
 constexpr uint8_t kSelfTestEcho = 0;  // reply only: boot-time CAN path check
 constexpr uint8_t kSetInstalled = 1;  // B -> A: switch sensor channels installed or not
+constexpr uint8_t kSetFuel = 2;       // B -> A: set the fuel blend that goes into the log
 }  // namespace cmd
 
 enum class CmdResult : uint8_t {
@@ -494,6 +535,42 @@ constexpr CmdResult checkSetInstalled(uint8_t sender, const SetInstalled& req,
 constexpr uint16_t applySetInstalled(uint16_t current, const SetInstalled& req) {
   return static_cast<uint16_t>((current & static_cast<uint16_t>(~req.change_mask)) |
                                (req.installed_bits & req.change_mask));
+}
+
+// ---------------------------------------------------------------------------
+// Command 2, set fuel (0x602, Node B -> Node A).
+// params: [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane][u8 token][u8 rsv 0][u8 rsv 0]
+// Sets the fuel blend Node A writes into every log: fuel1_pct % of fuel 1 and the rest
+// fuel 2. Absolute values, so the dash can simply resend it when no reply comes.
+// Reply (0x681): data [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane] (as saved now;
+// 0xFF each while never set)[u8 token]
+// ---------------------------------------------------------------------------
+struct SetFuel {
+  uint8_t fuel1_pct = 0;
+  uint8_t fuel1_octane = 0;
+  uint8_t fuel2_octane = 0;
+  uint8_t token = 0;
+};
+
+struct SetFuelReply {
+  CmdResult result = CmdResult::kOk;
+  uint8_t fuel1_pct = kNaU8;
+  uint8_t fuel1_octane = kNaU8;
+  uint8_t fuel2_octane = kNaU8;
+  uint8_t token = 0;
+};
+
+// Node A's rule for a set-fuel command: only the dash may send it, the percentage is
+// 0-100, both octane numbers are kFuelOctaneMin-kFuelOctaneMax, and it is refused
+// while the engine turns (the fuel changes at a fill-up, not on the move).
+constexpr CmdResult checkSetFuel(uint8_t sender, const SetFuel& req, bool engine_running) {
+  return sender != kNodeDash ? CmdResult::kNotAllowed
+         : (req.fuel1_pct > 100 || req.fuel1_octane < kFuelOctaneMin ||
+            req.fuel1_octane > kFuelOctaneMax || req.fuel2_octane < kFuelOctaneMin ||
+            req.fuel2_octane > kFuelOctaneMax)
+             ? CmdResult::kBadParam
+         : engine_running ? CmdResult::kEngineRunning
+                          : CmdResult::kOk;
 }
 
 // ---------------------------------------------------------------------------
@@ -656,6 +733,10 @@ bool decodeTemps(const CanFrame& in, Temps& out);
 
 void packSlow(const Slow& in, CanFrame& out);
 bool decodeSlow(const CanFrame& in, Slow& out);
+void packAir(const Air& in, CanFrame& out);
+bool decodeAir(const CanFrame& in, Air& out);
+void packFuel(const Fuel& in, CanFrame& out);
+bool decodeFuel(const CanFrame& in, Fuel& out);
 
 void packTimeSync(const TimeSync& in, CanFrame& out);
 bool decodeTimeSync(const CanFrame& in, TimeSync& out);
@@ -698,6 +779,10 @@ Command makeSetInstalled(uint8_t sender, const SetInstalled& in);
 bool decodeSetInstalled(const Command& in, SetInstalled& out);
 Reply makeSetInstalledReply(uint8_t to_node, const SetInstalledReply& in);
 bool decodeSetInstalledReply(const Reply& in, SetInstalledReply& out);
+Command makeSetFuel(uint8_t sender, const SetFuel& in);
+bool decodeSetFuel(const Command& in, SetFuel& out);
+Reply makeSetFuelReply(uint8_t to_node, const SetFuelReply& in);
+bool decodeSetFuelReply(const Reply& in, SetFuelReply& out);
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

@@ -82,6 +82,15 @@ dash::DashView g_view;
 dash_ui::DashUi g_ui;
 bool g_buzzer_on = false;
 
+// Fuel blend entry (Settings > Fuel): the "set fuel" command to Node A. The
+// can_rx task feeds the setter with every frame, the UI task starts and polls
+// it, so both go through this spinlock.
+portMUX_TYPE g_fuel_mux = portMUX_INITIALIZER_UNLOCKED;
+dash::FuelSetter g_fuel_setter;
+// UI task only.
+dash_ui::Screen g_fuel_prev_screen = dash_ui::Screen::kHome;
+dash::FuelSetter::State g_fuel_shown = dash::FuelSetter::State::kIdle;
+
 // Alert state for the shift light: written by the UI task at 20 Hz, read by
 // the shift_light task, shared through this spinlock.
 portMUX_TYPE g_led_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -107,6 +116,7 @@ const char* screenName(dash_ui::Screen s) {
     case dash_ui::Screen::kDiagnostics: return "Diagnostics";
     case dash_ui::Screen::kSettings: return "Settings";
     case dash_ui::Screen::kSensors: return "Settings > Sensors";
+    case dash_ui::Screen::kFuel: return "Settings > Fuel";
     default: return "?";
   }
 }
@@ -146,6 +156,24 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
     case UiEvent::kSensorsCancel:
       g_ui.show(Screen::kSettings);
       break;
+    case UiEvent::kFuelSave: {
+      const int64_t now_us = esp_timer_get_time();
+      if (!g_can_ok) {
+        g_ui.setFuelStatus(dash_ui::FuelStatus::kNoAnswer);
+      } else if (g_snapshot.engineRunning(now_us)) {
+        // Same rule as the rest of Settings; Node A checks it too.
+        g_ui.setFuelStatus(dash_ui::FuelStatus::kEngineRunning);
+      } else {
+        portENTER_CRITICAL(&g_fuel_mux);
+        const bool started = g_fuel_setter.start(g_ui.fuelBlend(), now_us);
+        portEXIT_CRITICAL(&g_fuel_mux);
+        if (started) g_ui.setFuelStatus(dash_ui::FuelStatus::kSending);
+      }
+      break;
+    }
+    case UiEvent::kFuelCancel:
+      g_ui.show(Screen::kSettings);
+      break;
     case UiEvent::kLightsChanged:
       portENTER_CRITICAL(&g_led_mux);
       g_lights = g_ui.lights();
@@ -159,6 +187,51 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
     case UiEvent::kScreenChanged:
     case UiEvent::kSensorToggled:
       break;
+  }
+}
+
+// Fuel screen: send the set-fuel command (and its repeats) and show how it
+// went; open the screen on the blend Node A has saved. UI task, every cycle.
+void serviceFuel() {
+  const int64_t now_us = esp_timer_get_time();
+  p914::CanFrame frame;
+  portENTER_CRITICAL(&g_fuel_mux);
+  const bool send = g_fuel_setter.poll(now_us, frame);
+  const dash::FuelSetter::State state = g_fuel_setter.state();
+  const p914::CmdResult result = g_fuel_setter.result();
+  const bool known = g_fuel_setter.known();
+  const fuel::Blend saved = g_fuel_setter.saved();
+  portEXIT_CRITICAL(&g_fuel_mux);
+  if (send) can_bus::transmit(frame);  // failures are counted by the driver
+
+  const dash_ui::Screen screen = g_ui.current();
+  if (screen == dash_ui::Screen::kFuel && g_fuel_prev_screen != dash_ui::Screen::kFuel) {
+    g_ui.setFuelKnown(known);
+    if (known) g_ui.setFuelBlend(saved);  // else keep the last edit or the defaults
+    g_fuel_shown = state;                  // an old answer is not news
+  }
+  g_fuel_prev_screen = screen;
+
+  if (state == g_fuel_shown) return;
+  g_fuel_shown = state;
+  using dash_ui::FuelStatus;
+  switch (state) {
+    case dash::FuelSetter::State::kSending: g_ui.setFuelStatus(FuelStatus::kSending); break;
+    case dash::FuelSetter::State::kDone:
+      g_ui.setFuelKnown(true);
+      g_ui.setFuelStatus(FuelStatus::kSaved);
+      Serial.println("[DASH] fuel blend saved on Node A");
+      break;
+    case dash::FuelSetter::State::kRefused:
+      g_ui.setFuelStatus(result == p914::CmdResult::kEngineRunning ? FuelStatus::kEngineRunning
+                                                                    : FuelStatus::kRefused);
+      Serial.printf("[DASH] Node A refused the fuel blend: %s\r\n", p914::cmdResultName(result));
+      break;
+    case dash::FuelSetter::State::kNoAnswer:
+      g_ui.setFuelStatus(FuelStatus::kNoAnswer);
+      Serial.println("[DASH] Node A did not answer the fuel blend");
+      break;
+    case dash::FuelSetter::State::kIdle: break;
   }
 }
 
@@ -214,6 +287,7 @@ void uiTask(void*) {
       splash = false;
       g_ui.hideSplash();
     }
+    if (!g_blocked) serviceFuel();
     view_ms += cfg::kUiPeriodMs;
     if (!g_blocked && view_ms >= cfg::kViewPeriodMs) {
       view_ms = 0;
@@ -279,6 +353,9 @@ void canRxTask(void*) {
     portENTER_CRITICAL(&g_store_mux);
     g_store.onFrame(frame, now_us);
     portEXIT_CRITICAL(&g_store_mux);
+    portENTER_CRITICAL(&g_fuel_mux);
+    g_fuel_setter.onFrame(frame);
+    portEXIT_CRITICAL(&g_fuel_mux);
   }
 }
 
