@@ -11,12 +11,18 @@ namespace detail {
 namespace {
 
 // Channel order is p914::sensor_channel, which matches dash::Sig for the
-// first 12 channels.
+// first 12 channels. The last two (trans temp, EGT cylinders 3&4) are planned
+// channels: no CAN signal behind them yet (see docs/node_b_ui.md).
 const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL PRESS",
                                     "FUEL PRESS", "AFR",       "CHT CYL 1&2", "CHT CYL 3&4",
-                                    "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP"};
+                                    "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
+                                    "TRANS TEMP", "EGT CYL 3&4"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
 const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
+
+// Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
+// (not shown), so the two planned channels use bits 13 and 14.
+uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }
 
 lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   lv_obj_t* cb = lv_checkbox_create(parent);
@@ -64,14 +70,14 @@ void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
     box_[i] = checkbox(root, kChannelName[i]);
     const int32_t col = static_cast<int32_t>(i % 2);
     const int32_t row = static_cast<int32_t>(i / 2);
-    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 92 : 256, 104 + row * 28);
+    lv_obj_align(box_[i], LV_ALIGN_TOP_LEFT, col == 0 ? 92 : 256, 98 + row * 26);
     lv_obj_add_event_cb(box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
-  label(root, &dash_text_18, colour::kAccent, "NODES", 0, 42);
+  label(root, &dash_text_18, colour::kAccent, "NODES", 0, 52);
   for (size_t i = 0; i < kNodes; ++i) {
     node_box_[i] = checkbox(root, kNodeName[i]);
     lv_obj_align(node_box_[i], LV_ALIGN_TOP_LEFT, i % 2 == 0 ? 92 : 256,
-                 300 + static_cast<int32_t>(i / 2) * 28);
+                 308 + static_cast<int32_t>(i / 2) * 28);
     lv_obj_add_event_cb(node_box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
   reset_ = textButton(root, "RESET TO DEFAULT", -64, 148);
@@ -87,7 +93,7 @@ void SensorsPage::onToggle(lv_event_t* e) {
   auto* self = static_cast<SensorsPage*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
   for (size_t i = 0; i < kChannels; ++i) {
-    if (self->box_[i] == target) self->ui_->toggleSensor(static_cast<uint8_t>(i));
+    if (self->box_[i] == target) self->ui_->toggleSensor(channelBit(i));
   }
   for (size_t i = 0; i < kNodes; ++i) {
     if (self->node_box_[i] == target) self->ui_->toggleNode(kNodeIds[i]);
@@ -106,7 +112,7 @@ void SensorsPage::onButton(lv_event_t* e) {
 
 void SensorsPage::setSetup(const SensorSetup& s) {
   for (size_t i = 0; i < kChannels; ++i) {
-    lv_obj_set_checked(box_[i], ((s.installed >> i) & 1u) != 0);
+    lv_obj_set_checked(box_[i], ((s.installed >> channelBit(i)) & 1u) != 0);
   }
   for (size_t i = 0; i < kNodes; ++i) {
     lv_obj_set_checked(node_box_[i], ((s.fitted_nodes >> kNodeIds[i]) & 1u) != 0);
@@ -116,13 +122,19 @@ void SensorsPage::setSetup(const SensorSetup& s) {
 void SensorsPage::update(const dash::DashView& v) {
   // Live state as the text colour: white OK, amber fault or silent, grey
   // when not installed (helps when wiring in a new sensor).
-  for (size_t i = 0; i < kChannels && i < dash::kSigCount; ++i) {
+  for (size_t i = 0; i < kChannels; ++i) {
     uint32_t c = colour::kText;
-    switch (v.sig_state[i]) {
-      case p914::SignalState::kOk: c = colour::kText; break;
-      case p914::SignalState::kStale:
-      case p914::SignalState::kFault: c = colour::kAmber; break;
-      case p914::SignalState::kNotFitted: c = colour::kStale; break;
+    if (i < kSignalChannels) {
+      switch (v.sig_state[i]) {
+        case p914::SignalState::kOk: c = colour::kText; break;
+        case p914::SignalState::kStale:
+        case p914::SignalState::kFault: c = colour::kAmber; break;
+        case p914::SignalState::kNotFitted: c = colour::kStale; break;
+      }
+    } else {
+      const dash::ValueView& pv = i == kSignalChannels ? v.trans_temp : v.egt2;
+      if (!pv.visible) c = colour::kStale;
+      else if (!pv.has_value || pv.tone == dash::Tone::kFault) c = colour::kAmber;
     }
     if (!lv_obj_is_checked(box_[i])) c = colour::kStale;
     setColour(box_[i], hex(c));
