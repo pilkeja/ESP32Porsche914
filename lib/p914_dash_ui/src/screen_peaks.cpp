@@ -19,8 +19,8 @@ constexpr int kCellPeak[PeaksPage::kCells] = {
     static_cast<int>(dash::Peak::kMaxCht2),    kNone,
     static_cast<int>(dash::Peak::kMinOil),     static_cast<int>(dash::Peak::kMaxOil)};
 const char* const kCellName[PeaksPage::kCells] = {
-    "MAX RPM",      "MAX SPEED",    "MAX CHT 1&2", "MAX EGT 1&2",
-    "MAX CHT 3&4",  "MAX EGT 3&4",  "MIN OIL PRESS", "MAX OIL PRESS"};
+    "RPM",      "SPEED",    "CHT 1&2", "EGT 1&2",
+    "CHT 3&4",  "EGT 3&4",  "OIL MIN", "OIL MAX"};
 
 }  // namespace
 
@@ -47,11 +47,16 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
     knock_ev_[b] = label(knock_box_[b], &dash_text_18, colour::kDim, "0 EVENTS", 0, 38);
   }
 
+  label(root, &dash_text_18, colour::kAccent, "ENGINE PEAKS", 0, -30);
+  // One line per reading: name at the left of its half, value at the right.
   for (size_t i = 0; i < kCells; ++i) {
-    const int32_t x = (i % 2 == 0) ? -78 : 78;
-    const int32_t y = -8 + static_cast<int32_t>(i / 2) * 47;
-    cap_[i] = label(root, &dash_text_18, colour::kLabel, kCellName[i], x, y);
-    val_[i] = label(root, &dash_text_24, colour::kStale, "---", x, y + 22);
+    const int32_t left = (i % 2 == 0) ? 82 : 252;   // screen x of the half's left edge
+    const int32_t right = left + 148;               // and of its right edge
+    const int32_t y = kCentre + 4 + static_cast<int32_t>(i / 2) * 38;  // line centre
+    cap_[i] = label(root, &dash_text_18, colour::kLabel, kCellName[i]);
+    lv_obj_align(cap_[i], LV_ALIGN_TOP_LEFT, left, y - 11);
+    val_[i] = label(root, &dash_text_24, colour::kStale, "---");
+    lv_obj_align(val_[i], LV_ALIGN_TOP_RIGHT, -(kScreenSize - right), y - 14);
   }
   label(root, &dash_text_18, colour::kDim, "HOLD 2 S TO RESET", 0, 188);
 }
@@ -69,14 +74,14 @@ void PeaksPage::update(const dash::DashView& v) {
     setVisible(val_[i], p.visible);
     if (!p.visible) continue;
     const char* unit = v.temp_unit;
-    if (kCellPeak[i] == static_cast<int>(dash::Peak::kMaxRpm)) unit = "RPM";
+    if (kCellPeak[i] == static_cast<int>(dash::Peak::kMaxRpm)) unit = "";
     if (kCellPeak[i] == static_cast<int>(dash::Peak::kMaxSpeed)) unit = v.speed_unit;
     if (kCellPeak[i] == static_cast<int>(dash::Peak::kMinOil) ||
         kCellPeak[i] == static_cast<int>(dash::Peak::kMaxOil)) {
       unit = v.press_unit;
     }
     if (p.has_value) {
-      std::snprintf(txt, sizeof(txt), "%s %s", p.text, unit);
+      std::snprintf(txt, sizeof(txt), unit[0] != '\0' ? "%s %s" : "%s", p.text, unit);
     } else {
       std::snprintf(txt, sizeof(txt), "---");
     }
