@@ -202,6 +202,7 @@ void renderAll() {
     v.sig_state[static_cast<size_t>(dash::Sig::kKnock1)] = p914::SignalState::kStale;
     v.sig_state[static_cast<size_t>(dash::Sig::kKnock2)] = p914::SignalState::kStale;
     show(Screen::kStartup, v);
+    g_ui.startupPress();  // stop the automatic run so each page stays put
     for (int pg = 0; pg < g_ui.startupPages(); ++pg) {
       g_ui.showStartupPage(pg);
       char name[32];

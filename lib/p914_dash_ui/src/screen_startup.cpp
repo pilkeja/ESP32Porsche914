@@ -105,7 +105,7 @@ void StartupPage::create(lv_obj_t* parent, DashUi&) {
   }
   heading("SENSORS");
   for (const SensorRow& r : kSensorOrder) addRow(list_, r.name, slot++);
-  page_label_ = label(root, &dash_text_18, colour::kDim, "CHECK 1 / 3", 0, 162);
+  page_label_ = label(root, &dash_text_18, colour::kDim, "CHECK 1 / 3", 0, 176);
 }
 
 int StartupPage::pageCount() const {
