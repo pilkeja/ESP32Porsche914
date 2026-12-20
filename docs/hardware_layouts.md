@@ -8,8 +8,6 @@ PDF and PNG layout drawings go out of date quickly and are expensive to make, so
 
 The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts_have_need.md) (shopping list marked with what's already bought).
 
-The picture in the README (`images/engine-node-board-layout.png`) is old and cut off on the right. Don't use it for part placement.
-
 ## Boards
 
 | Board | Perfboard |

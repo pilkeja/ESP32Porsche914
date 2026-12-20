@@ -56,10 +56,6 @@ Every CAN message has exactly one sender and carries a status byte, so the dash 
 
 ## The graphics
 
-**Engine node board layout.** How Node A is laid out on one piece of perfboard, with the quiet thermocouples on one edge and the noisy ignition input in the opposite corner.
-
-![Engine node board layout and solder order](docs/images/engine-node-board-layout.png)
-
 **Dash screens.** All fifteen dash screens, drawn by the project's own firmware code on every pull request (so they are always current). Top row from the left: start-up, waiting for data, home with RPM, home with MPH, critical sensors.
 
 ![All Node B dash screens](docs/images/dash-screens.png)
