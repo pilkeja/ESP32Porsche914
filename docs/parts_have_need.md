@@ -39,13 +39,13 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | 100 nF ceramic capacitors | about 15 | 50 | - |
 | 10 nF ceramic capacitors | 3 | 0 | 3 |
-| 220 uF 16 V capacitor | 1 | 0 (have 2200 uF only) | 1 |
-| TVS surge clamp | 2 | 0 | 2, size to choose |
-| Power diode | 3 | 0 | 3, rating to choose |
-| Flyback diode | 2 | 0 | 2 |
+| 220 uF 16 V capacitor | 2 | 0 (have 2200 uF only) | 2, one per converter output |
+| TVS surge clamp | 2 | 0 | 2, SM8S24A proposed (check the converter's max input first) |
+| Power diode | 3 | 0 | 3, Schottky 5 A 60 V (SB560) proposed |
+| Flyback diode | 2 | 0 | 2, 1N4007 |
 | 1N4148 diode | 4 | 0 | 4 |
 | Schottky clamp diode | 8 | 0 | 8 |
-| Inline fuse + holder | 4 | 0 | 4 |
+| Inline fuse + holder | 4 | 0 | 4: 5 A, 5 A, 3 A, 2 A (see supply_board.md) |
 | 22-pin female header strip | 4 | 0 | 4 |
 | Screw terminal positions, 5.08 mm | 73 | 0 | 73 |
 | Enclosure | 5 | 0 | 5 |

@@ -16,6 +16,6 @@ Five, if knock and GPS share one board. Six if GPS gets its own. That choice is 
 | Security | 15 x 9 cm | Holds the LILYGO board and drives the kill relay |
 | Knock + GPS | 12 x 8 cm | Listens for knock and reads the GPS |
 
-A few parts, such as the power converter, still have to be chosen. The [design notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware_layouts.md) list what's open.
+The supply board's protection and fuse plan is written up in the [supply board notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/supply_board.md): diodes against reversed wires, a surge clamp for the alternator, and a fuse on each feed. It is a draft until the converter's datasheet is checked. A few parts, such as the power converter, still have to be chosen. The [design notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware_layouts.md) list what's open.
 
 The [parts checklist](https://github.com/pilkeja/esp32porsche914/blob/main/docs/parts_have_need.md) shows which parts are already bought and what's still to buy.
