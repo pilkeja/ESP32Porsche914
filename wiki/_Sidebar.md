@@ -18,5 +18,6 @@
   - [[Node C|Build-Node-C]]
   - [[Node E|Build-Node-E]]
 - [[How Checks Work|How-Checks-Work]]
+- [[Parts Ordered|Parts-Ordered]]
 - [[Roadmap]]
 - [[How We Work|How-We-Work]]
