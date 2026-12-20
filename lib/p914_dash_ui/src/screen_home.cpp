@@ -30,8 +30,8 @@ lv_color_t gradient(float t, float red_from) {
     uint32_t rgb;
   };
   static constexpr Stop kStops[] = {
-      {0.00f, 0xB4DDC9}, {0.48f, 0xCDEBC2}, {0.62f, 0xFFD21F},
-      {0.80f, 0xFF8C1A}, {0.94f, 0xFF2424}, {1.00f, 0xFF1010},
+      {0.00f, 0x8FDBA9}, {0.60f, 0xAEE26C}, {0.70f, 0xFFD21F},
+      {0.84f, 0xFF8C1A}, {0.95f, 0xFF2424}, {1.00f, 0xFF1010},
   };
   const float u = red_from > 0.0f ? t / red_from : t;
   const float x = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
@@ -71,7 +71,7 @@ void HomePage::paintBand() {
         if (rel <= kFaceSweep) {
           const float edge = std::fmin(std::fmin(r - (kBandInner - 1), (kBandOuter + 1) - r), 1.0f);
           const float k = (r - kBandInner) / static_cast<float>(kBandOuter - kBandInner);
-          const float strength = (0.30f + 0.70f * k * (2.0f - k)) * edge;
+          const float strength = (0.40f + 0.60f * k * (2.0f - k)) * edge;
           out = mix(bg, gradient(rel / kFaceSweep, red), strength < 0.0f ? 0.0f : strength);
         }
       }
@@ -92,12 +92,12 @@ void HomePage::create(lv_obj_t* parent, DashUi&) {
   caption_ = label(root, &dash_text_18, colour::kDim, "RPM x1000", 0, 100);
 
   // Right-hand column in the gap of the dial: caption over value.
-  constexpr int32_t kColX = 172;
-  constexpr int32_t kRowY[kRows] = {-84, -38, 8, 54};
+  constexpr int32_t kColX = 182;
+  constexpr int32_t kRowY[kRows] = {-100, -48, 4, 56};
   static const char* const kCaps[kRows] = {"FUEL", "OIL TEMP", "CHT", "BATTERY"};
   for (int i = 0; i < kRows; ++i) {
     row_caption_[i] = label(root, &dash_text_18, colour::kLabel, kCaps[i], kColX, kRowY[i]);
-    row_value_[i] = label(root, &dash_text_24, colour::kStale, "--", kColX, kRowY[i] + 23);
+    row_value_[i] = label(root, &dash_text_24, colour::kStale, "--", kColX, kRowY[i] + 22);
   }
 }
 
@@ -154,8 +154,12 @@ void HomePage::drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
       char txt[12];
       std::snprintf(txt, sizeof(txt), "%d", static_cast<int>(std::lround(value)));
       const lv_point_precise_t lp = polar(cx, cy, kNumberR, deg);
-      drawText(layer, txt, &dash_text_32, in_red ? hex(colour::kRed) : hex(colour::kText),
-               static_cast<int32_t>(lp.x), static_cast<int32_t>(lp.y));
+      // Black once the gradient has passed the number, for contrast.
+      const bool passed = p.live_ && t <= p.fill_ + 0.001f;
+      const lv_color_t nc =
+          passed ? hex(0x000000) : (in_red ? hex(colour::kRed) : hex(colour::kText));
+      drawText(layer, txt, &dash_text_32, nc, static_cast<int32_t>(lp.x),
+               static_cast<int32_t>(lp.y));
     }
   }
 
@@ -201,23 +205,20 @@ void HomePage::update(const dash::DashView& v) {
     setText(row_value_[i], txt);
     setColour(row_value_[i], toneColour(rows[i]->tone));
   }
-  // Battery caption doubles as the charging state.
+  // Colour rule: captions grey and values white; amber or red only for a
+  // problem. The battery caption names the charging state.
+  setColour(row_caption_[3], hex(colour::kLabel));
   switch (v.charge) {
     case dash::Charge::kCharging:
       setText(row_caption_[3], "CHARGING");
-      setColour(row_caption_[3], hex(colour::kGreen));
       break;
     case dash::Charge::kNotCharging:
       setText(row_caption_[3], "NOT CHARGING");
       setColour(row_caption_[3], hex(colour::kAmber));
       break;
     case dash::Charge::kEngineOff:
-      setText(row_caption_[3], "BATTERY");
-      setColour(row_caption_[3], hex(colour::kLabel));
-      break;
     case dash::Charge::kUnknown:
       setText(row_caption_[3], "BATTERY");
-      setColour(row_caption_[3], hex(colour::kStale));
       break;
   }
 }
