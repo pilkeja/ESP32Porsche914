@@ -9,6 +9,7 @@ Draft perfboard layouts for every board, drawn 2026-12-19 from `main` at 2995b25
 | [914_Board_Plan.pdf](hardware/914_Board_Plan.pdf) | Overview, all layouts, shopping list |
 | [914_Board_Templates.pdf](hardware/914_Board_Templates.pdf) | Every board at actual size. Print on Letter at 100% and check the 100 mm ruler |
 | [Engine_Node_Layout.pdf](hardware/Engine_Node_Layout.pdf) | Node A layout, template and full wiring list |
+| [parts_have_need.md](parts_have_need.md) | Shopping list marked with what's already bought |
 
 The engine node drawing replaces `images/engine-node-board-layout.png` for part placement. That picture is cut off on the right.
 

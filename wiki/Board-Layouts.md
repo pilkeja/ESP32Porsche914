@@ -23,3 +23,5 @@ Five, if knock and GPS share one board. Six if GPS gets its own. That choice is 
 3. Set your real parts on the paper. Modules vary by seller, so check that everything fits.
 
 The [board plan](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware/914_Board_Plan.pdf) includes the shopping list. A few parts, such as the power converter, still have to be chosen. The [design notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware_layouts.md) list what's open.
+
+The [parts checklist](https://github.com/pilkeja/esp32porsche914/blob/main/docs/parts_have_need.md) shows which parts are already bought and what's still to buy.
