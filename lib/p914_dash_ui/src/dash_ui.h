@@ -28,6 +28,12 @@ namespace dash_ui {
 
 constexpr int32_t kScreenSize = 480;  // round 480x480 panel
 
+// Trans temp and EGT cylinders 3&4 are planned sensors with no CAN signal yet
+// (the sensors thread adds them). Keep false until they exist: the Sensors list,
+// the startup check and the Peaks screen then leave them out. Critical already
+// hides them on its own while their values are not visible.
+constexpr bool kShowPlannedSensors = false;
+
 // The five swipeable screens, in order, then the screens off the loop.
 enum class Screen : uint8_t {
   kStartup,         // startup check: nodes and sensors, shown after the splash
@@ -108,7 +114,11 @@ class DashUi {
   // Node A has no blend saved yet: the screen says so.
   void setFuelKnown(bool known);
 
-  // Startup splash (about 1.5 s): "914" and the firmware version.
+  // Startup splash (3 s, cfg::kSplashMs): "914" and the firmware version, or
+  // the owner's own picture. The picture is a 480x480 RGB565 image kept in
+  // flash; it is made at build time from a local file that is never committed
+  // (tools/make_splash.py). Call before showSplash().
+  void setSplashImage(const lv_image_dsc_t* image);
   void showSplash(const char* version);
   // hideSplash() also starts the startup check: it pages through the node and
   // sensor list over kStartupMs, then goes to Home. A node LOST or a sensor

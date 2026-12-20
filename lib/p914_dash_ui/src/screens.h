@@ -73,7 +73,7 @@ class StartupPage : public Page {
   lv_obj_t* page_label_ = nullptr;
   int page_ = 0;
   bool hold_ = false;
-  static constexpr size_t kSensors = dash::kSigCount + 2;  // + trans temp, EGT cyl 3&4
+  static constexpr size_t kSensors = dash::kSigCount + (kShowPlannedSensors ? 2 : 0);
   lv_obj_t* info_[kNodes + kSensors] = {};
   lv_obj_t* pill_[kNodes + kSensors] = {};
   lv_obj_t* pill_text_[kNodes + kSensors] = {};
@@ -203,7 +203,7 @@ class SensorsPage : public Page {
 
  private:
   static constexpr size_t kSignalChannels = 12;  // channels with a CAN signal today
-  static constexpr size_t kChannels = 14;  // shown: those + trans temp, EGT cylinders 3&4
+  static constexpr size_t kChannels = kShowPlannedSensors ? 14 : 12;  // + trans temp, EGT cyl 3&4
   static constexpr size_t kNodes = 3;      // GPS, knock, chassis
   static void onToggle(lv_event_t* e);
   static void onButton(lv_event_t* e);

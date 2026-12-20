@@ -22,7 +22,7 @@ const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
 
 // Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
 // (not shown), so the two planned channels use bits 13 and 14.
-uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }
+uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }  // bit 12 = 5 V monitor
 
 lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   lv_obj_t* cb = lv_checkbox_create(parent);

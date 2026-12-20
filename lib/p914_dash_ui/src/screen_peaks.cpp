@@ -64,7 +64,10 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
 void PeaksPage::update(const dash::DashView& v) {
   char txt[24];
   for (size_t i = 0; i < kCells; ++i) {
-    if (kCellPeak[i] == kNone) {  // EGT 3&4: no sensor yet
+    if (kCellPeak[i] == kNone) {  // EGT 3&4: no sensor yet, hidden until planned sensors are on
+      setVisible(cap_[i], kShowPlannedSensors);
+      setVisible(val_[i], kShowPlannedSensors);
+      if (!kShowPlannedSensors) continue;
       setText(val_[i], v.egt2.visible ? "---" : "N/A");
       setColour(val_[i], hex(colour::kStale));
       continue;

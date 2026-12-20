@@ -50,6 +50,14 @@ const SensorRow kSensorOrder[] = {
     {"KNOCK CYL 1&2", static_cast<int>(dash::Sig::kKnock1), 0},
     {"KNOCK CYL 3&4", static_cast<int>(dash::Sig::kKnock2), 0},
 };
+// The i-th row that is shown: planned readings (sig < 0) only when enabled.
+const SensorRow& shownRow(size_t i) {
+  for (const SensorRow& r : kSensorOrder) {
+    if (r.sig < 0 && !kShowPlannedSensors) continue;
+    if (i-- == 0) return r;
+  }
+  return kSensorOrder[0];
+}
 static_assert(sizeof(kSensorOrder) / sizeof(kSensorOrder[0]) == dash::kSigCount + 2,
               "every signal is listed once, plus the two planned readings");
 
@@ -104,7 +112,7 @@ void StartupPage::create(lv_obj_t* parent, DashUi&) {
     lv_obj_set_size(gap, kRowW, kRowH);
   }
   heading("SENSORS");
-  for (const SensorRow& r : kSensorOrder) addRow(list_, r.name, slot++);
+  for (size_t i = 0; i < kSensors; ++i) addRow(list_, shownRow(i).name, slot++);
   page_label_ = label(root, &dash_text_18, colour::kDim, "CHECK 1 / 3", 0, 176);
 }
 
@@ -154,7 +162,7 @@ void StartupPage::update(const dash::DashView& v) {
   }
   for (size_t i = 0; i < kSensors; ++i) {
     const size_t s = kNodes + i;
-    const SensorRow& r = kSensorOrder[i];
+    const SensorRow& r = shownRow(i);
     setText(info_[s], "");
     p914::SignalState st = p914::SignalState::kNotFitted;
     if (r.sig >= 0) {
@@ -187,7 +195,7 @@ bool StartupPage::firstIssue(const dash::DashView& v, int* page) const {
     }
   }
   for (size_t i = 0; i < kSensors; ++i) {
-    const SensorRow& r = kSensorOrder[i];
+    const SensorRow& r = shownRow(i);
     const bool fault = r.sig >= 0
                            ? v.sig_state[r.sig] == p914::SignalState::kFault
                            : (r.extra == 1 ? v.trans_temp : v.egt2).tone == dash::Tone::kFault &&

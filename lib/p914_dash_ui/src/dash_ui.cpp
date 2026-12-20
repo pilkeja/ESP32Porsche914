@@ -226,8 +226,17 @@ void DashUi::setFuelStatus(FuelStatus status) { g_fuel.setStatus(status); }
 
 void DashUi::setFuelKnown(bool known) { g_fuel.setKnown(known); }
 
+void DashUi::setSplashImage(const lv_image_dsc_t* image) {
+  if (image == nullptr) return;
+  lv_obj_clean(g_splash);  // drop the placeholder text
+  g_splash_version = nullptr;
+  lv_obj_t* img = lv_image_create(g_splash);
+  lv_image_set_src(img, image);
+  lv_obj_center(img);
+}
+
 void DashUi::showSplash(const char* version) {
-  setText(g_splash_version, version);
+  if (g_splash_version != nullptr) setText(g_splash_version, version);
   setVisible(g_splash, true);
 }
 

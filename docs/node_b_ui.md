@@ -59,31 +59,25 @@ James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set
 
 | Image | Screen |
 | --- | --- |
-| [home-gauges.jpeg](graphics/home-gauges.jpeg) | Home, both tap-to-swap states (RPM outside / MPH inside and the reverse) |
+| [home-gauges.jpeg](graphics/home-gauges.jpeg) | Home (RPM face only; the MPH-outside state was dropped) |
 | [critical-screen.jpeg](graphics/critical-screen.jpeg) | Critical |
 | [engine-tuning.jpeg](graphics/engine-tuning.jpeg) | Engine tuning (AFR arc, MAP and TPS bars); the knock bars follow its bar style |
 | [diagnostics.jpeg](graphics/diagnostics.jpeg) | Diagnostics |
 | [sensor-settings.jpeg](graphics/sensor-settings.jpeg) | Settings, Sensors screen (installed switches and fitted nodes) |
 
-A startup splash image is owner-supplied and kept on James's PC only (not in the repo). The firmware uses a plain placeholder splash ("914", a red line and the version) until a splash James can publish is chosen.
+The look was redesigned to match these images (James, 2026-12-20; every screen shown on the contact sheet in [`screens/`](screens/) was approved in chat). Decisions that differ from the first spec:
 
-The screens are built (`lib/p914_dash_ui`, see [Screen previews](#screen-previews)). Their visual style is a placeholder: James found it too far from his designs (2026-12-15) and will redesign it; content and behaviour stay as specified. Where the designs differ from this spec, the build follows the spec. These differences wait for James's OK:
+- **Names:** real node names (ENGINE, DASH, GPS, CHASSIS, KNOCK), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1&2 / 3&4, EGT CYL 1&2 / 3&4 (a 4-cylinder engine with one EGT per bank of two).
+- **Home:** RPM only on the face, 270-degree dial with 6500 RPM at 12 o'clock and a green to amber to red gradient fan; numbers turn black once the gradient has passed them. MPH sits in the red centre ring; the right column is Fuel, Oil temp, CHT and Battery. No tap-to-swap (a tap only acknowledges alerts). The speed scale is 140 MPH.
+- **Critical:** oil pressure and oil temp, fuel pressure and trans temp side by side, CHT CYL 1&2 and 3&4 side by side, then the two EGTs.
+- **Engine tuning:** AFR arc (rich 10.0, stoich 14.7, lean 18.0), MAP and throttle bars. Knock moved to Peaks.
+- **Peaks:** knock peak and event count per cylinder pair at the top, then engine peaks on one line per pair: RPM | speed, CHT | EGT (x2), oil pressure min | max. Max oil temperature was dropped for space.
+- **Diagnostics:** online nodes, security, fault log, GPS satellites, CAN counters. Reset reason and node state words are left off.
+- **Startup check (new, between the splash and Home):** pages through every node and sensor with a status pill (ON/OK green, WAIT grey, LOST/FAULT red, N/A grey for anything not fitted). It runs for 5 s in total (Settings > STARTUP CHECK TIME, 3 to 20 s, saved in NVS as `chk_s`) and then goes Home. A node LOST or a sensor FAULT keeps it on that page until a tap. Touch stops the auto-run; tap left or right half to go back or forward; it stays reachable in the swipe loop.
+- **Planned sensors, hidden for now:** trans temp and EGT CYL 3&4 have no CAN signal yet (the sensors thread adds them: frame 0x105). `dash_ui::kShowPlannedSensors` (`dash_ui.h`) is false, so the Sensors list, startup check and Peaks leave them out, and Critical hides them while their values are not visible. Flip it when the signals exist.
+- **Startup picture:** fixed 3 s (`cfg::kSplashMs`). James's own picture (it has the Porsche crest) is never committed. Save it as `Graphics/porsche_splash.png` (the folder is gitignored); `tools/make_splash.py`, a pre-build script of `env:node_b`, scales it to 480x480 RGB565 into the gitignored `src/node_b/splash_image.c` (about 450 KB of flash, drawn straight from flash) and defines `P914_HAS_CUSTOM_SPLASH`. Without the file the build prints "Startup image: placeholder" and shows the plain "914" splash, which is what CI and the screen previews use.
 
-- Critical shows a transmission temperature (no such sensor is planned) and two EGTs (B1, B2); the car has one EGT channel. Built: no transmission temperature, one EGT tile.
-- Diagnostics and the Sensors screen name nodes "Node 01/02/03"; this spec uses their jobs. Built: ENGINE, DASH, GPS, KNOCK (and CHASSIS once fitted).
-- Every screen shows "Tap to swap"; in this spec tap swaps RPM/MPH on Home only and otherwise acknowledges alerts. Built: no "Tap to swap" tab; page dots at the bottom instead.
-- The Home design swaps the whole gauge face (RPM outside, MPH inside, and back); this spec swaps the big number. Built: the arc is always RPM, a tap swaps the big number.
-- The knock bars go on Engine tuning, under MAP and TPS (no design yet). Built that way, in the MAP/TPS bar style.
-
-Choices made while building, also for James's OK:
-
-- The security shield sits in the title tab (left of the title) on every screen but Home, where it stands alone at the top of the dial between the 3 and 4. It is drawn above the alert ring, so it stays visible during an alert.
-- Home: the RPM arc runs 0 to 7500 with numbers 1 to 7 (the ends are left bare to make room for the fuel and battery tiles); the red zone and red ticks start at 6500 (James 2026-12-17), matching the shift light strip, and the arc turns yellow at about 5000. Big digits are 110 px, not 120, so the arc numbers do not touch them.
-- Critical: each tile gets a coloured border with its own alert; the oil pressure and oil temp side arcs follow the design.
-- Engine tuning: MAP is shown in psi absolute (about 14.7 at full throttle on this naturally aspirated engine), not boost.
-- Peaks has no design: it uses a plain list in the same style.
-- Acknowledged critical alert: the ring stays steady with the alert name and value on a red pill at its foot.
-- Settings: built so far are the shift light on/off switch and brightness slider (`15_settings.png`) behind its SENSORS button the Sensors screen, and behind its FUEL button the Fuel screen (`16_settings_fuel.png`). Shift RPM, units and thresholds follow.
+Open items: the gradient fan is a pre-painted 480x480 RGB565 buffer (about 460 KB) and the LVGL pool is 256 KB, so the board build still needs that buffer allocated in PSRAM (or a bigger pool); Settings > Fuel keeps its first look.
 
 ## Screens and navigation
 
@@ -91,7 +85,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 
 | # | Screen | Main content | Small content | Frames |
 | --- | --- | --- | --- | --- |
-| 1 | Home | 270-degree RPM arc with shift zone, big digital RPM | MPH, fuel level, battery volts with charging state | 0x100, 0x104, 0x301 |
+| 1 | Home | 270-degree RPM arc with shift zone | MPH, fuel level, oil temp, CHT, battery volts | 0x100, 0x104, 0x301 |
 | 2 | Critical | Oil pressure, oil temp, fuel pressure, CHT, EGT (layout below) | Warning colours per tile | 0x102, 0x103, 0x104 |
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
@@ -102,7 +96,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 
 The screen is a 480 px circle, about 71 mm across, and the outer 48 px is kept for the critical-alert ring, so the usable area is a circle about 380 px across (a square of about 270 px fits inside it).
 
-- **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (110 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). Tap swaps the big number between RPM and MPH.
+- **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (110 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). (Superseded by the 2026-12-20 redesign above: no swap.)
 - **Critical (5 values, 6 readings):** a 2-3 layout. Top row, larger: oil pressure and oil temp (about 64 px digits, about 9 mm tall). Bottom row, smaller: fuel pressure, CHT and EGT (about 44 px digits, about 6.5 mm tall). CHT shows the hotter head with a small "1" or "2"; both heads are on the Peaks and Diagnostics screens. Each tile turns amber or red with its own alert, so a glance shows which value is the problem.
 - **Layout concern:** 44 px digits are readable when parked but small at a glance while driving. If they turn out too small on the real screen, the fallback is to move fuel pressure to the Engine tuning screen (it only matters when it is wrong, and its alert still takes over any screen).
 - Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted is skipped when swiping.
@@ -112,7 +106,7 @@ The security icon sits at the top centre of every screen (see [Security indicato
 ### Touch
 
 - **Swipe left/right:** next or previous screen, with wrap-around.
-- **Tap:** acknowledges an active alert. On screen 1, tap swaps the big number between RPM and MPH.
+- **Tap:** acknowledges an active alert. 
 - **Long-press 2 s:** reset peaks (screen 4), or open settings (screen 5) when stopped.
 - Targets are at least 80 px; nothing important sits in the outer 20 px of the circle.
 - The last screen used is saved in NVS (only when it changes) and restored at the next start.
@@ -260,7 +254,8 @@ A **Sensors** screen, opened from Settings (so only when stopped), lists every c
 ### Startup
 
 1. **Boot check** (hardware gate): flash/PSRAM, display, touch, I2C devices, CAN transceiver, supply voltage, reset reason. On failure the dash shows a red failure screen with the reason and stays out of normal operation.
-2. **Splash**, about 1.5 s: "914" and the firmware version; shift light sweep; RPM needle sweeps to the top and back.
+2. **Splash**, fixed 3 s: the local startup picture, or "914" and the firmware version; shift light sweep.
+   **Startup check**, 5 s by default: nodes and sensors with a status each, then Home (see Design references).
 3. **Waiting:** screens open at once, with values grey until Node A's first heartbeat and frames arrive. A line reads "Waiting for engine node" until then; MPH reads "No GPS fix" until 0x301 reports a fix.
 4. The last-used screen opens. The RTC is set from 0x050 once GPS time arrives.
 

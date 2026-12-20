@@ -52,6 +52,12 @@
 #include "settings_store.h"
 #include "shift_leds.h"
 
+#ifdef P914_HAS_CUSTOM_SPLASH
+// Made at build time by tools/make_splash.py from Graphics/porsche_splash.png
+// (a local file, never committed). Without it the "914" placeholder is shown.
+extern "C" const lv_image_dsc_t p914_splash_image;
+#endif
+
 namespace {
 
 using selftest::Outcome;
@@ -524,6 +530,9 @@ void setup() {
       g_ui.setLights(g_lights);
       char version[24] = {};
       snprintf(version, sizeof(version), "FIRMWARE %s", cfg::kFirmwareVersion);
+#ifdef P914_HAS_CUSTOM_SPLASH
+      g_ui.setSplashImage(&p914_splash_image);
+#endif
       g_ui.showSplash(version);
       if (g_blocked) {
         char upper[sizeof(g_reason)] = {};

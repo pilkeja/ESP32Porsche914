@@ -187,7 +187,7 @@ void renderAll() {
   using dash_ui::Screen;
 
   g_ui.showSplash("FIRMWARE 0.1.0");
-  capture("00_splash", "Startup splash (placeholder)");
+  capture("00_splash", "Startup picture, 3 s (placeholder here; the local Porsche picture on James's build)");
   g_ui.hideSplash();
 
   {  // Startup check: a few sensors not fitted yet, knock banks waiting, one node missing.
@@ -233,9 +233,7 @@ void renderAll() {
   cruising.run(3000);
 
   show(Screen::kHome, cruising.view());
-  capture("02_home_rpm", "Home: big RPM, MPH under it (tap swaps)");
-  show(Screen::kHome, cruising.view(dash::HomeBig::kSpeed));
-  capture("03_home_mph", "Home after a tap: big MPH, RPM under it");
+  capture("02_home_rpm", "Home: RPM fan, MPH in the red ring, fuel, oil, CHT, battery");
   {  // Trans temp and the second EGT have no CAN signal yet: made up here.
     dash::DashView v = cruising.view();
     auto fill = [](dash::ValueView& vv, const char* text, float fraction) {
@@ -249,7 +247,7 @@ void renderAll() {
     fill(v.egt2, "1360", 0.62f);
     show(Screen::kCritical, v);
   }
-  capture("04_critical", "Critical: all normal");
+  capture("04_critical", "Critical: all normal (trans temp and EGT 3&4 use sample values; they stay hidden until those sensors exist)");
 
   {  // Oil temperature high (warning): amber tile and banner.
     Rig r;
@@ -281,11 +279,11 @@ void renderAll() {
     r.b.car.ratio2_x10 = 10;
     r.run(3000);
     show(Screen::kTuning, r.view());
-    capture("07_tuning", "Engine tuning: AFR, MAP, throttle, knock bars, RPM");
+    capture("07_tuning", "Engine tuning: air/fuel, manifold pressure, throttle");
   }
 
   show(Screen::kPeaks, cruising.view());
-  capture("08_peaks", "Peaks since the last reset (hold 2 s to reset)");
+  capture("08_peaks", "Peaks: knock by cylinder pair and engine peaks (hold 2 s to reset)");
   show(Screen::kDiagnostics, cruising.view());
   capture("09_diagnostics", "Diagnostics: nodes, security, faults, GPS, CAN");
 
