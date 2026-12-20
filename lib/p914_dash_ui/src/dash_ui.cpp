@@ -12,11 +12,12 @@ detail::TuningPage g_tuning;
 detail::PeaksPage g_peaks;
 detail::DiagPage g_diag;
 detail::SensorsPage g_sensors;
+detail::StartupPage g_startup;
 detail::SettingsPage g_settings;
 detail::Overlay g_overlay;
 
 detail::Page* const g_pages[static_cast<size_t>(Screen::kCount)] = {
-    &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors};
+    &g_startup, &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors};
 
 lv_obj_t* g_splash = nullptr;
 lv_obj_t* g_splash_version = nullptr;
@@ -136,6 +137,10 @@ void DashUi::show(Screen s) {
     g_overlay.update(last_, current_, page(current_).title());
   }
 }
+
+int DashUi::startupPages() const { return g_startup.pageCount(); }
+
+void DashUi::showStartupPage(int page) { g_startup.showPage(page); }
 
 void DashUi::step(int dir) {
   if (current_ >= Screen::kLoopCount) return;  // settings screens: buttons only

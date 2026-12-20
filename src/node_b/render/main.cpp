@@ -190,6 +190,26 @@ void renderAll() {
   capture("00_splash", "Startup splash (placeholder)");
   g_ui.hideSplash();
 
+  {  // Startup check: a few sensors not fitted yet, knock banks waiting, one node missing.
+    Rig r;
+    cruise(r.b.car);
+    r.run(3000);
+    dash::DashView v = r.view();
+    v.node[p914::kNodeChassis].fitted = false;
+    v.sig_state[static_cast<size_t>(dash::Sig::kEgt1)] = p914::SignalState::kNotFitted;
+    v.sig_state[static_cast<size_t>(dash::Sig::kCht2)] = p914::SignalState::kNotFitted;
+    v.sig_state[static_cast<size_t>(dash::Sig::kFuelPress)] = p914::SignalState::kFault;
+    v.sig_state[static_cast<size_t>(dash::Sig::kKnock1)] = p914::SignalState::kStale;
+    v.sig_state[static_cast<size_t>(dash::Sig::kKnock2)] = p914::SignalState::kStale;
+    show(Screen::kStartup, v);
+    for (int pg = 0; pg < g_ui.startupPages(); ++pg) {
+      g_ui.showStartupPage(pg);
+      char name[32];
+      std::snprintf(name, sizeof(name), "00_startup_check_%d", pg + 1);
+      capture(name, "Startup check (list pages)");
+    }
+  }
+
   {  // Just switched on: nothing from the engine node yet.
     Rig r;
     r.b.car.engine_node_on = false;

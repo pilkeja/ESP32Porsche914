@@ -29,6 +29,7 @@ constexpr int32_t kScreenSize = 480;  // round 480x480 panel
 
 // The five swipeable screens, in order, then the screens off the loop.
 enum class Screen : uint8_t {
+  kStartup,         // startup check: nodes and sensors, shown after the splash
   kHome,
   kCritical,
   kTuning,
@@ -71,6 +72,9 @@ class DashUi {
 
   void show(Screen s);
   Screen current() const { return current_; }
+  // Startup check list: number of pages, and which page is in view.
+  int startupPages() const;
+  void showStartupPage(int page);
 
   // Settings > Sensors switches (from Node A's diagnostics, M5).
   void setSensorSetup(const SensorSetup& setup);

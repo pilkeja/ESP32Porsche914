@@ -54,6 +54,27 @@ class Page {
   lv_obj_t* makeRoot(lv_obj_t* parent);
 };
 
+class StartupPage : public Page {
+ public:
+  static constexpr int kRowsPerPage = 8;
+  void create(lv_obj_t* parent, DashUi& ui) override;
+  void update(const dash::DashView& v) override;
+  const char* title() const override { return "STARTUP CHECK"; }
+  int pageCount() const;
+  int page() const { return page_; }
+  void showPage(int page);
+
+ private:
+  static constexpr size_t kNodes = 5;  // engine, dash, GPS, chassis, knock
+  lv_obj_t* addRow(lv_obj_t* list, const char* name, size_t slot);
+  lv_obj_t* list_ = nullptr;
+  lv_obj_t* page_label_ = nullptr;
+  int page_ = 0;
+  lv_obj_t* info_[kNodes + dash::kSigCount] = {};
+  lv_obj_t* pill_[kNodes + dash::kSigCount] = {};
+  lv_obj_t* pill_text_[kNodes + dash::kSigCount] = {};
+};
+
 class HomePage : public Page {
  public:
   void create(lv_obj_t* parent, DashUi& ui) override;
