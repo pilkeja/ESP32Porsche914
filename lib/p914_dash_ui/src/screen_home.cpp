@@ -30,8 +30,8 @@ lv_color_t gradient(float t, float red_from) {
     uint32_t rgb;
   };
   static constexpr Stop kStops[] = {
-      {0.00f, 0x8FDBA9}, {0.60f, 0xAEE26C}, {0.70f, 0xFFD21F},
-      {0.84f, 0xFF8C1A}, {0.95f, 0xFF2424}, {1.00f, 0xFF1010},
+      {0.00f, 0x8FDBA9}, {0.72f, 0xAEE26C}, {0.80f, 0xFFD21F},
+      {0.90f, 0xFF8C1A}, {0.97f, 0xFF2424}, {1.00f, 0xFF1010},
   };
   const float u = red_from > 0.0f ? t / red_from : t;
   const float x = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
