@@ -54,4 +54,5 @@ Nothing goes onto a real board, or into the car, until that board has passed the
 - **PR 32:** the dash board gets its self-test: screen, touch, backlight, buzzer, memory and the CAN pins, run on the real board.
 - **PR 33:** the dash screens run on the real board, fed from CAN, with a start-up check every time.
 - **PR 27:** the plan for garage Wi-Fi: log download and safe firmware updates.
+- **Air and fuel logging:** the logs now record the air pressure, temperature and humidity, and the fuel blend you set on the dash (Settings > Fuel).
 - **Security and GPS rework:** the plan for the T-SIM7080G security board and a separate GPS node.

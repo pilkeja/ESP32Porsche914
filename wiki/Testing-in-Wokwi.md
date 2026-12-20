@@ -265,4 +265,17 @@ This uses the normal Node A setup again. There's a **key switch** (left = key on
 
 **What Wokwi can't show:** the real power board, the relay, the 75-minute safety timer and real ignition noise. Those get checked on the bench once the board has passed its self-test.
 
+## 17. Try the air sensor and the fuel blend
+
+The diagram has a pretend BME280 air sensor at the bottom left (below the supply hold chip). It has sliders for **Air temperature**, **Air pressure** and **Humidity**, and a **Fault** slider.
+
+1. Start the simulator. The first air line comes right at the start and shows dashes (`baro_hpa=--(n/f)`, the chip hasn't measured yet). About 10 seconds in you should see `[RX] 0x106 x1 AIR baro_hpa=1013.2(ok) air_c=22.5(ok) humidity%=45.0(ok) seq=1`; it repeats every 10 s. Type `air` for `air: BME280 at 0x76 (chip ID 0x60)` and the latest reading.
+2. Click the chip while the simulation runs and move **Air pressure** to 950 and **Air temperature** to 35. Within about 10 seconds the next `AIR` line follows, and `air` shows it at once (give it 2 seconds).
+3. Set **Fault** to 2: the chip pretends to be a BMP280. Within 10 seconds `air` says `no humidity` and the AIR line shows `humidity%=--(n/f)`. Set it to 1 (no answer): after about 6 seconds `air` shows `last read FAILED` and the next AIR line shows `(fault)` on the values. Back to 0 and within a few seconds it recovers and shows `(ok)` again.
+4. Fuel: you will see `[RX] 0x107 x1 FUEL not set seq=0` at the start (it repeats every 30 s). Type `fuel` for `fuel: not set`. Type `fuel 25 110 93`: `fuel: 75% 93 + 25% 110 ... estimate 97.3 octane`, and a `[RX] 0x107 ... FUEL 25% of octane 110 + 75% of octane 93, est 97.3 octane` line right away (not 30 s later).
+5. Try the dash's way: type `install rpm off` (so Node A sees the engine stopped), then `dash fuel 100 110 93`. You get `[CMD] from node 2: set fuel 100% of 110 / 93 -> ok` and an `[RX] 0x681 ... SET_FUEL result=ok` line. Do it with the engine "running" (`install rpm on`) and the answer is `engine running` and the blend does not change.
+6. Check the log: stop the simulator and open `wokwi/sdcard/P914/LOG00001.TXT` (a later number if you ran before). It ends with a `[p914_log_info]` block with `fuel_set=1`, `fuel1_pct=100` ..., `baro_hpa=` and `air_temp_c=`. Stop and start the simulator: the fuel is still set (it's saved in Node A's memory), and the new note shows it from the start.
+
+What Wokwi can't show: the real chip's accuracy, heat in the engine bay and the mounting spot. Those get checked on the real board.
+
 ## Things that are normal in Wokwi

@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(7, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(8, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -520,6 +520,8 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x102, p914::kIdFluids);
   TEST_ASSERT_EQUAL_HEX16(0x103, p914::kIdTemps);
   TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
+  TEST_ASSERT_EQUAL_HEX16(0x106, p914::kIdAir);
+  TEST_ASSERT_EQUAL_HEX16(0x107, p914::kIdFuel);
   TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
   TEST_ASSERT_EQUAL_HEX16(0x111, p914::kIdKnockDetail);
   TEST_ASSERT_EQUAL_HEX16(0x705, p914::heartbeatId(p914::kNodeKnock));
@@ -851,6 +853,154 @@ void test_cmd_result_names() {
   TEST_ASSERT_EQUAL_STRING("?", p914::cmdResultName(static_cast<p914::CmdResult>(99)));
 }
 
+// ---------------------------------------------------------------------------
+// 0x106 air, 0x107 fuel, command 2 set fuel
+// ---------------------------------------------------------------------------
+void test_air_round_trip_and_layout() {
+  p914::Air a;
+  a.baro_hpa_x10 = 10132;     // 1013.2 hPa
+  a.air_temp_c_x10 = -55;     // -5.5 C
+  a.humidity_pct_x10 = 455;   // 45.5 %
+  a.baro_state = p914::SignalState::kOk;
+  a.temp_state = p914::SignalState::kOk;
+  a.humidity_state = p914::SignalState::kStale;
+  a.seq = 9;
+  p914::CanFrame f;
+  p914::packAir(a, f);
+  TEST_ASSERT_EQUAL_HEX32(0x106, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0x94, f.data[0]);  // 10132 = 0x2794, little-endian
+  TEST_ASSERT_EQUAL_HEX8(0x27, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xC9, f.data[2]);  // -55 = 0xFFC9
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0xD0, f.data[6]);  // baro ok, temp ok, humidity stale, unused slot not fitted
+  TEST_ASSERT_EQUAL_UINT8(9, f.data[7]);
+  p914::Air out;
+  TEST_ASSERT_TRUE(p914::decodeAir(f, out));
+  TEST_ASSERT_EQUAL_UINT16(10132, out.baro_hpa_x10);
+  TEST_ASSERT_EQUAL_INT16(-55, out.air_temp_c_x10);
+  TEST_ASSERT_EQUAL_UINT16(455, out.humidity_pct_x10);
+  TEST_ASSERT_EQUAL(p914::SignalState::kStale, out.humidity_state);
+  TEST_ASSERT_EQUAL_UINT8(9, out.seq);
+  p914::Slow other;
+  p914::CanFrame g;
+  p914::packSlow(other, g);
+  TEST_ASSERT_FALSE(p914::decodeAir(g, out));
+}
+
+void test_air_defaults_are_not_available() {
+  p914::CanFrame f;
+  p914::packAir(p914::Air{}, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[4]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // all slots not fitted
+}
+
+void test_fuel_round_trip_and_layout() {
+  p914::Fuel x;
+  x.fuel1_pct = 25;
+  x.fuel1_octane = 110;
+  x.fuel2_octane = 93;
+  x.est_octane_x10 = 973;
+  x.state = p914::SignalState::kOk;
+  x.seq = 4;
+  p914::CanFrame f;
+  p914::packFuel(x, f);
+  TEST_ASSERT_EQUAL_HEX32(0x107, f.id);
+  TEST_ASSERT_EQUAL_UINT8(25, f.data[0]);
+  TEST_ASSERT_EQUAL_UINT8(110, f.data[1]);
+  TEST_ASSERT_EQUAL_UINT8(93, f.data[2]);
+  TEST_ASSERT_EQUAL_HEX8(0xCD, f.data[3]);  // 973 = 0x03CD
+  TEST_ASSERT_EQUAL_HEX8(0x03, f.data[4]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0xFC, f.data[6]);  // fuel ok, unused slots not fitted
+  TEST_ASSERT_EQUAL_UINT8(4, f.data[7]);
+  p914::Fuel out;
+  TEST_ASSERT_TRUE(p914::decodeFuel(f, out));
+  TEST_ASSERT_EQUAL_UINT8(25, out.fuel1_pct);
+  TEST_ASSERT_EQUAL_UINT16(973, out.est_octane_x10);
+  TEST_ASSERT_EQUAL(p914::SignalState::kOk, out.state);
+}
+
+void test_fuel_defaults_mean_never_set() {
+  p914::CanFrame f;
+  p914::packFuel(p914::Fuel{}, f);
+  for (int i = 0; i <= 4; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // not fitted = never set
+}
+
+void test_set_fuel_command_and_reply_layout() {
+  p914::SetFuel req;
+  req.fuel1_pct = 25;
+  req.fuel1_octane = 110;
+  req.fuel2_octane = 93;
+  req.token = 7;
+  p914::CanFrame f;
+  p914::packCommand(p914::makeSetFuel(p914::kNodeDash, req), f);
+  TEST_ASSERT_EQUAL_HEX32(0x602, f.id);
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, f.data[0]);
+  TEST_ASSERT_EQUAL_UINT8(p914::cmd::kSetFuel, f.data[1]);
+  TEST_ASSERT_EQUAL_UINT8(25, f.data[2]);
+  TEST_ASSERT_EQUAL_UINT8(110, f.data[3]);
+  TEST_ASSERT_EQUAL_UINT8(93, f.data[4]);
+  TEST_ASSERT_EQUAL_UINT8(7, f.data[5]);
+  p914::Command c;
+  TEST_ASSERT_TRUE(p914::decodeCommand(f, c));
+  p914::SetFuel out;
+  TEST_ASSERT_TRUE(p914::decodeSetFuel(c, out));
+  TEST_ASSERT_EQUAL_UINT8(93, out.fuel2_octane);
+  TEST_ASSERT_EQUAL_UINT8(7, out.token);
+  // A set-installed command is not a set-fuel command.
+  TEST_ASSERT_FALSE(p914::decodeSetFuel(p914::makeSetInstalled(p914::kNodeDash, {}), out));
+
+  p914::SetFuelReply r;
+  r.result = p914::CmdResult::kEngineRunning;
+  r.fuel1_pct = 100;
+  r.fuel1_octane = 110;
+  r.fuel2_octane = 93;
+  r.token = 7;
+  p914::packReply(p914::makeSetFuelReply(p914::kNodeDash, r), f);
+  TEST_ASSERT_EQUAL_HEX32(0x681, f.id);
+  TEST_ASSERT_EQUAL_UINT8(p914::cmd::kSetFuel, f.data[1]);
+  TEST_ASSERT_EQUAL_UINT8(4, f.data[2]);
+  TEST_ASSERT_EQUAL_UINT8(100, f.data[3]);
+  TEST_ASSERT_EQUAL_UINT8(7, f.data[6]);
+  p914::Reply reply;
+  TEST_ASSERT_TRUE(p914::decodeReply(f, reply));
+  p914::SetFuelReply rout;
+  TEST_ASSERT_TRUE(p914::decodeSetFuelReply(reply, rout));
+  TEST_ASSERT_EQUAL(p914::CmdResult::kEngineRunning, rout.result);
+  TEST_ASSERT_EQUAL_UINT8(93, rout.fuel2_octane);
+  p914::SetInstalledReply si;
+  TEST_ASSERT_FALSE(p914::decodeSetInstalledReply(reply, si));
+}
+
+void test_check_set_fuel_rules() {
+  p914::SetFuel ok;
+  ok.fuel1_pct = 75;
+  ok.fuel1_octane = 93;
+  ok.fuel2_octane = 110;
+  TEST_ASSERT_EQUAL(p914::CmdResult::kOk, p914::checkSetFuel(p914::kNodeDash, ok, false));
+  TEST_ASSERT_EQUAL(p914::CmdResult::kNotAllowed, p914::checkSetFuel(p914::kNodeGps, ok, false));
+  TEST_ASSERT_EQUAL(p914::CmdResult::kEngineRunning, p914::checkSetFuel(p914::kNodeDash, ok, true));
+  p914::SetFuel bad = ok;
+  bad.fuel1_pct = 101;
+  TEST_ASSERT_EQUAL(p914::CmdResult::kBadParam, p914::checkSetFuel(p914::kNodeDash, bad, false));
+  bad = ok;
+  bad.fuel1_octane = 79;
+  TEST_ASSERT_EQUAL(p914::CmdResult::kBadParam, p914::checkSetFuel(p914::kNodeDash, bad, false));
+  bad = ok;
+  bad.fuel2_octane = 121;
+  TEST_ASSERT_EQUAL(p914::CmdResult::kBadParam, p914::checkSetFuel(p914::kNodeDash, bad, false));
+  bad = ok;
+  bad.fuel1_pct = 0;  // 0 and 100 are both fine
+  bad.fuel1_octane = 80;
+  bad.fuel2_octane = 120;
+  TEST_ASSERT_EQUAL(p914::CmdResult::kOk, p914::checkSetFuel(p914::kNodeDash, bad, false));
+}
+
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_little_endian_u16_u32);
@@ -896,5 +1046,11 @@ int main() {
   RUN_TEST(test_check_set_installed_rules);
   RUN_TEST(test_apply_set_installed);
   RUN_TEST(test_cmd_result_names);
+  RUN_TEST(test_air_round_trip_and_layout);
+  RUN_TEST(test_air_defaults_are_not_available);
+  RUN_TEST(test_fuel_round_trip_and_layout);
+  RUN_TEST(test_fuel_defaults_mean_never_set);
+  RUN_TEST(test_set_fuel_command_and_reply_layout);
+  RUN_TEST(test_check_set_fuel_rules);
   return UNITY_END();
 }

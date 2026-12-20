@@ -1,6 +1,6 @@
 # Parts: have and still to buy
 
-The shopping list in the [board plan](hardware/914_Board_Plan.pdf) (knock and GPS combined), checked against order emails on 2026-12-20. "Have" means ordered or on hand, not tested. Nothing here has passed the hardware gate in CLAUDE.md.
+The shopping list from the board layout plan (knock and GPS combined, see [hardware_layouts.md](hardware_layouts.md)), checked against order emails on 2026-12-20. "Have" means ordered or on hand, not tested. Nothing here has passed the hardware gate in CLAUDE.md.
 
 ## Main boards
 

@@ -142,6 +142,52 @@ bool decodeTemps(const CanFrame& in, Temps& out) {
 }
 
 // ---------------------------------------------------------------------------
+// 0x106 and 0x107
+// ---------------------------------------------------------------------------
+void packAir(const Air& in, CanFrame& out) {
+  startFrame(kIdAir, out);
+  putU16(&out.data[0], in.baro_hpa_x10);
+  putI16(&out.data[2], in.air_temp_c_x10);
+  putU16(&out.data[4], in.humidity_pct_x10);
+  out.data[6] = statusByte(in.baro_state, in.temp_state, in.humidity_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeAir(const CanFrame& in, Air& out) {
+  if (!matches(in, kIdAir)) return false;
+  out.baro_hpa_x10 = getU16(&in.data[0]);
+  out.air_temp_c_x10 = getI16(&in.data[2]);
+  out.humidity_pct_x10 = getU16(&in.data[4]);
+  out.baro_state = statusAt(in.data[6], 0);
+  out.temp_state = statusAt(in.data[6], 1);
+  out.humidity_state = statusAt(in.data[6], 2);
+  out.seq = in.data[7];
+  return true;
+}
+
+void packFuel(const Fuel& in, CanFrame& out) {
+  startFrame(kIdFuel, out);
+  out.data[0] = in.fuel1_pct;
+  out.data[1] = in.fuel1_octane;
+  out.data[2] = in.fuel2_octane;
+  putU16(&out.data[3], in.est_octane_x10);
+  out.data[5] = 0;  // reserved
+  out.data[6] = statusByte(in.state);
+  out.data[7] = in.seq;
+}
+
+bool decodeFuel(const CanFrame& in, Fuel& out) {
+  if (!matches(in, kIdFuel)) return false;
+  out.fuel1_pct = in.data[0];
+  out.fuel1_octane = in.data[1];
+  out.fuel2_octane = in.data[2];
+  out.est_octane_x10 = getU16(&in.data[3]);
+  out.state = statusAt(in.data[6], 0);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 0x104
 // ---------------------------------------------------------------------------
 void packSlow(const Slow& in, CanFrame& out) {
@@ -497,6 +543,50 @@ bool decodeSetInstalledReply(const Reply& in, SetInstalledReply& out) {
   out.result = in.result;
   out.installed_mask = getU16(&in.data[0]);
   out.token = in.data[2];
+  return true;
+}
+
+Command makeSetFuel(uint8_t sender, const SetFuel& in) {
+  Command c;
+  c.sender = sender;
+  c.target = kNodeEngine;
+  c.cmd_id = cmd::kSetFuel;
+  c.param[0] = in.fuel1_pct;
+  c.param[1] = in.fuel1_octane;
+  c.param[2] = in.fuel2_octane;
+  c.param[3] = in.token;
+  return c;
+}
+
+bool decodeSetFuel(const Command& in, SetFuel& out) {
+  if (in.target != kNodeEngine || in.cmd_id != cmd::kSetFuel) return false;
+  out.fuel1_pct = in.param[0];
+  out.fuel1_octane = in.param[1];
+  out.fuel2_octane = in.param[2];
+  out.token = in.param[3];
+  return true;
+}
+
+Reply makeSetFuelReply(uint8_t to_node, const SetFuelReply& in) {
+  Reply r;
+  r.sender = kNodeEngine;
+  r.to_node = to_node;
+  r.cmd_id = cmd::kSetFuel;
+  r.result = in.result;
+  r.data[0] = in.fuel1_pct;
+  r.data[1] = in.fuel1_octane;
+  r.data[2] = in.fuel2_octane;
+  r.data[3] = in.token;
+  return r;
+}
+
+bool decodeSetFuelReply(const Reply& in, SetFuelReply& out) {
+  if (in.sender != kNodeEngine || in.cmd_id != cmd::kSetFuel) return false;
+  out.result = in.result;
+  out.fuel1_pct = in.data[0];
+  out.fuel1_octane = in.data[1];
+  out.fuel2_octane = in.data[2];
+  out.token = in.data[3];
   return true;
 }
 

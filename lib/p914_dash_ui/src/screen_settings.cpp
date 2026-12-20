@@ -1,5 +1,5 @@
 // screen_settings.cpp - Settings: shift light on/off switch and brightness
-// slider, and the way on to Settings > Sensors. Opened from Diagnostics with a
+// slider, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
 // 2 s hold, only when the car is stopped (the application checks that).
 // Changes apply live (kLightsChanged) and are saved when the finger comes off
 // the slider or the switch is flipped (kLightsCommit).
@@ -55,9 +55,11 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  sensors_button_ = actionButton(root, "SENSORS", -64, 118, false);
-  back_button_ = actionButton(root, "BACK", 64, 118, true);
+  sensors_button_ = actionButton(root, "SENSORS", -64, 112, false);
+  fuel_button_ = actionButton(root, "FUEL", 64, 112, false);
+  back_button_ = actionButton(root, "BACK", 0, 164, true);
   lv_obj_add_event_cb(sensors_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(fuel_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(back_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
 
   setLights(dash::LightSettings{});
@@ -101,7 +103,9 @@ void SettingsPage::onSlider(lv_event_t* e) {
 void SettingsPage::onButton(lv_event_t* e) {
   auto* self = static_cast<SettingsPage*>(lv_event_get_user_data(e));
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
-  self->ui_->show(target == self->sensors_button_ ? Screen::kSensors : Screen::kDiagnostics);
+  self->ui_->show(target == self->sensors_button_ ? Screen::kSensors
+                  : target == self->fuel_button_  ? Screen::kFuel
+                                                  : Screen::kDiagnostics);
 }
 
 }  // namespace detail

@@ -16,7 +16,7 @@ Five screens, so everything you need while driving is close at hand. Swipe left 
 
 The Critical screen is the busiest: five values on a small round screen. Oil pressure and oil temperature get the bigger numbers, the other three are smaller. If those turn out too small to read at a glance on the real screen, fuel pressure can move to the Engine tuning screen. Its alert still pops up on any screen either way.
 
-Settings (shift point, brightness, units, alert limits) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
+Settings (shift point, brightness, units, alert limits, and the fuel blend that goes into the logs) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
 
 ## How it looks
 
@@ -45,8 +45,8 @@ These are the real dash screens, drawn by the actual dash code with made-up car 
 | ![Sensors](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/10_settings_sensors.png) | ![Critical alert](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/11_alert_critical.png) | ![Acknowledged](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/12_alert_acknowledged.png) |
 | **Warning banner** | **Sensor fault** | **Key-on, engine node not heard yet** |
 | ![Node lost](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/13_node_lost.png) | ![Sensor fault](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/06_critical_fault.png) | ![Waiting](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/01_home_waiting.png) |
-| **Settings** | | |
-| ![Settings](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/15_settings.png) | | |
+| **Settings** | **Settings > Fuel** | |
+| ![Settings](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/15_settings.png) | ![Fuel](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/16_settings_fuel.png) | |
 
 All of them, including the start-up splash and the boot-check failure screen, are in [`docs/screens`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/screens). The splash is a plain "914" placeholder; your own start-up picture stays on your PC.
 
@@ -121,3 +121,7 @@ Then a "914" splash shows for about 1.5 seconds and the Home screen opens. Swipe
 **On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical, Engine tuning and Peaks screens have nothing to show yet, so swiping may skip them. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
 
 Step-by-step flashing instructions are in `docs/node_b_ui.md` ("Dash firmware").
+
+## Setting the fuel blend
+
+Settings > Fuel is where you tell the system what is in the tank: two fuels, each with an octane number (start points 110 and 93), and a slider for how much of the first one. The screen shows the mix in words ("75% 93 + 25% 110") and a rough octane estimate. Tap Save and the engine node remembers it and writes it into every log from then on. It only saves with the engine stopped, and you only need to touch it when the tank changes. The dash does not show air pressure or temperature; those are only logged.

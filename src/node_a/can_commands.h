@@ -1,10 +1,11 @@
 // can_commands.h - Commands other nodes send to Node A over CAN, and Node A's
 // replies on 0x681 (docs/can_map.md "Commands and replies").
 //
-// Today there is one: the dash's "set installed" (0x602, command 1), which
-// switches sensor channels installed or not from the dash Sensors screen.
-// The rules (only the dash, real channels only, never while the engine
-// turns) are p914::checkSetInstalled in lib/p914_can.
+// Two: the dash's "set installed" (0x602, command 1), which switches sensor
+// channels installed or not from the dash Sensors screen, and "set fuel"
+// (command 2), which sets the fuel blend written into the logs. The rules (only
+// the dash, valid values, never while the engine turns) are
+// p914::checkSetInstalled and p914::checkSetFuel in lib/p914_can.
 //
 // Threads: onFrame() runs in the can_rx task and only queues (never waits);
 // service() runs in the console task, the only writer of the NVS settings,
@@ -36,6 +37,9 @@ void service(int64_t now_us);
 // from the dash, so the whole path can be tried in Wokwi without Node B.
 // Returns false in live mode (Node B owns 0x602) or if it was not sent.
 bool sendBenchSetInstalled(uint16_t change_mask, uint16_t installed_bits);
+
+// Same for the dash's "set fuel" command (0x602, command 2).
+bool sendBenchSetFuel(uint8_t fuel1_pct, uint8_t fuel1_octane, uint8_t fuel2_octane);
 
 struct Stats {
   uint32_t received;  // commands addressed to Node A

@@ -35,6 +35,10 @@ enum class SignalId : uint8_t {
   kBatteryMv,  // millivolts
   kFuelLevel,  // % full
   kOilTemp,    // deg C
+  // 0x106 air (BME280)
+  kBaroHpa,       // station pressure, hPa
+  kAirTempC,      // deg C
+  kHumidityPct,   // % relative humidity
   // Internal (not on CAN): ratiometric correction for the analog senders
   kSensorSupplyMv,  // millivolts
   // Thermocouple diagnostics (0x1F0 thermocouple records), per channel

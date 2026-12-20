@@ -14,10 +14,12 @@ detail::DiagPage g_diag;
 detail::SensorsPage g_sensors;
 detail::StartupPage g_startup;
 detail::SettingsPage g_settings;
+detail::FuelPage g_fuel;
 detail::Overlay g_overlay;
 
 detail::Page* const g_pages[static_cast<size_t>(Screen::kCount)] = {
-    &g_startup, &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors};
+    &g_startup, &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors,
+    &g_fuel};
 
 lv_obj_t* g_splash = nullptr;
 lv_obj_t* g_splash_version = nullptr;
@@ -207,6 +209,22 @@ void DashUi::lightsFromScreen(bool enabled, int brightness_pct, int startup_s, b
   emit(UiEvent::kLightsChanged);
   if (commit) emit(UiEvent::kLightsCommit);
 }
+
+void DashUi::setFuelBlend(const fuel::Blend& blend) {
+  if (!fuel::valid(blend)) return;
+  fuel_ = blend;
+  g_fuel.setBlend(fuel_);
+}
+
+void DashUi::fuelFromScreen(const fuel::Blend& blend) {
+  if (!fuel::valid(blend)) return;
+  fuel_ = blend;
+  g_fuel.setStatus(FuelStatus::kEditing);
+}
+
+void DashUi::setFuelStatus(FuelStatus status) { g_fuel.setStatus(status); }
+
+void DashUi::setFuelKnown(bool known) { g_fuel.setKnown(known); }
 
 void DashUi::showSplash(const char* version) {
   setText(g_splash_version, version);

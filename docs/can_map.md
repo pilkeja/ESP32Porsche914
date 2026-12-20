@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 7 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 8 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 **Planned (protocol 8, not built yet):** 0x050, 0x300 and 0x301 move to a new GPS node, Node F (node 6, heartbeat 0x706), with the same layouts; byte 6 of 0x301 becomes reserved, and Node C sends its immobilizer state in a new 0x310. **Interim (2026-12-18, step 6):** Node C no longer sends 0x050 and 0x300 (it has no GPS), and its 0x301 carries only `immobilizer_state` with every GPS field "not available"; nobody sends 0x050 and 0x300 until Node F is built. The tables below stay as they are until the protocol 8 change, which updates this file, `p914.dbc` and `lib/p914_can` together. See [node_f_gps.md](node_f_gps.md#can-protocol-8-with-the-gps-moves-to-node-f-change).
 
@@ -36,6 +36,8 @@ Protocol version 7 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 | 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
 | 0x103 | A | 5 Hz | [i16 cht1_c][i16 cht2_c][i16 egt1_c][u8 status: cht1, cht2, egt1][u8 seq] |
 | 0x104 | A | 2 Hz | [u16 batt_mv][u16 fuel_lvl_x10 %][i16 oil_temp_c_x10][u8 status: batt, fuel, oil temp][u8 seq] |
+| 0x106 | A | every 10 s | [u16 baro_hpa_x10][i16 air_temp_c_x10][u16 humidity_pct_x10][u8 status: baro, temp, humidity][u8 seq] |
+| 0x107 | A | on change, and every 30 s | [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane][u16 est_octane_x10][u8 rsv 0][u8 status: fuel][u8 seq] |
 | 0x110 | E | 20 Hz | [u8 ratio1_x10][u8 ratio2_x10][u8 events1][u8 events2][u8 level][u8 threshold_x10][u8 status: bank1, bank2][u8 seq] |
 | 0x111 | E | 2 Hz | [u16 background1][u16 background2][u16 rpm][u8 diag_bits][u8 seq] |
 | 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check, 0xFD = sensor setup, 6-8 = thermocouple CHT1 / CHT2 / EGT1 |
@@ -55,12 +57,17 @@ A node acts only on a command whose `target_node` is itself and reads only a rep
 | 0 | (reply only) | | Self-test echo at boot, `to_node` = the sender itself |
 | 1 set installed | B (0x602) to A, reply 0x681 | [u16 change_mask][u16 installed_bits][u8 token][u8 rsv 0] | [u16 installed_mask][u8 token][u8 rsv 0][u8 rsv 0] |
 
+| 2 set fuel | B (0x602) to A, reply 0x681 | [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane][u8 token][u8 rsv 0][u8 rsv 0] | [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane] as saved now (0xFF each while never set)[u8 token] |
+
 Reply `result`: 0 ok, 1 unknown command, 2 bad parameter, 3 not allowed (this sender may not send it), 4 engine running, 5 busy (send it again shortly), 6 save failed.
 
 Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
 
 ## Field details
 
+- **0x106 air (BME280 on Node A, logged for tuning, not shown on the dash):** `baro_hpa_x10` is the sensor's own (station) pressure, not corrected to sea level; `air_temp_c_x10` is signed; `humidity_pct_x10` is 0xFFFF with state 3 on a BMP280 (no humidity). There is no "installed" flag: Node A finds the chip on I2C (0x76, then 0x77) at boot and every 10 s after, and a chip that was never found is state 3 (not fitted), never a fault. Once found, 3 failed reads in a row are state 2 (fault, last values kept, comm error in the node's fault flags); readings outside 300-1100 hPa or -40..85 C are state 2 with out-of-range. Status slots: 0 baro, 1 temp, 2 humidity (the fourth slot is not fitted, as in every status byte).
+- **0x107 fuel blend:** `fuel1_pct` percent of fuel 1 (0-100), the rest is fuel 2; both octane numbers 80-120; `est_octane_x10` is the straight-line mix, an estimate (real blends are not exactly linear). Status slot 0: 0 = set from the dash (or the console), 3 = never set, in which case every field is not available (0xFF, 0xFF, 0xFF, 0xFFFF) and the log says "not set" instead of guessing. Node A sends it at once when the blend changes, then every 30 s, so every log file carries it (also each new file after a size rotation). The blend is kept in NVS under its own key (`fuel`), not in the settings blob.
+- **Set fuel (command 2):** sent by the dash Settings > Fuel screen. Absolute values, so the dash resends it after 0.5 s without an answer, or after busy, up to 4 times. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `fuel1_pct` is above 100 or an octane number is outside 80-120; engine running while the engine turns (fuel changes at a fill-up, not on the move); busy when it comes less than 250 ms after the previous accepted change (an NVS wear guard, shared with set installed); save failed when NVS could not be written (nothing changed). The reply carries the blend Node A holds after the command, so a refused command still tells the dash what is saved. Console bench test (self-test loopback only): `dash fuel <pct1> <oct1> <oct2>`.
 - **Heartbeat `node_state`:** 0 booting, 1 running, 2 degraded (running, but a sensor or service failed), 3 fault.
 - **Heartbeat `reset_reason`:** the sender's own reset cause. ESP32 nodes send `esp_reset_reason_t` (0 unknown, 1 power-on, 3 software, 4 panic, 6 task watchdog, 9 brownout, ...). 0xFF = unknown.
 - **Heartbeat `node specific`:** Node A and Node E send the low byte of their boot counter (kept in NVS).

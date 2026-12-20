@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <fuel_blend.h>
 #include <p914_dash.h>
 
 namespace dash_ui {
@@ -38,6 +39,7 @@ enum class Screen : uint8_t {
   kLoopCount,       // screens before this are in the swipe loop
   kSettings = kLoopCount,  // Settings: shift light on/off and brightness (only when stopped)
   kSensors,                // Settings > Sensors
+  kFuel,                   // Settings > Fuel: the blend written into the logs
   kCount
 };
 
@@ -50,6 +52,18 @@ enum class UiEvent : uint8_t {
   kSensorsCancel,  // Cancel on the Sensors screen
   kLightsChanged,  // shift light switch or brightness slider moved (see lights(); apply live)
   kLightsCommit,   // the finger came off the slider or the switch was flipped (save in NVS)
+  kFuelSave,       // Save on the Fuel screen (send fuelBlend() to Node A)
+  kFuelCancel,     // Back on the Fuel screen (leave without sending)
+};
+
+// What the Fuel screen's status line says (set by the application).
+enum class FuelStatus : uint8_t {
+  kEditing,        // nothing sent yet
+  kSending,        // waiting for Node A
+  kSaved,          // Node A saved it
+  kEngineRunning,  // refused: the engine turns
+  kRefused,        // refused for another reason
+  kNoAnswer,       // Node A did not answer
 };
 
 using UiHandler = void (*)(UiEvent ev, void* ctx);
@@ -85,6 +99,15 @@ class DashUi {
   void setLights(const dash::LightSettings& lights);
   const dash::LightSettings& lights() const { return lights_; }
 
+  // Settings > Fuel: the blend being edited. Set it to what Node A has saved
+  // when the screen opens (setFuelBlend does not send an event); the screen's
+  // buttons change it, and kFuelSave asks the application to send it.
+  void setFuelBlend(const fuel::Blend& blend);
+  const fuel::Blend& fuelBlend() const { return fuel_; }
+  void setFuelStatus(FuelStatus status);
+  // Node A has no blend saved yet: the screen says so.
+  void setFuelKnown(bool known);
+
   // Startup splash (about 1.5 s): "914" and the firmware version.
   void showSplash(const char* version);
   // hideSplash() also starts the startup check: it pages through the node and
@@ -110,6 +133,7 @@ class DashUi {
   void toggleNode(uint8_t node);
   void resetSensors();  // RESET TO DEFAULT on the Sensors screen
   void lightsFromScreen(bool enabled, int brightness_pct, int startup_s, bool commit);
+  void fuelFromScreen(const fuel::Blend& blend);
 
  private:
   uint32_t startup_ms_ = 5000;  // whole startup check, all pages (setting, default 5 s)
@@ -125,6 +149,7 @@ class DashUi {
   bool have_view_ = false;
   SensorSetup sensors_;
   dash::LightSettings lights_;
+  fuel::Blend fuel_;
 };
 
 }  // namespace dash_ui

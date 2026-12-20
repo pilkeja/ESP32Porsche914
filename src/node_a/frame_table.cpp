@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "thermo_channels.h"
 
+#include <fuel_blend.h>
 #include <thermo_math.h>
 
 namespace frame_table {
@@ -101,6 +102,26 @@ void packSlow(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame&
   f.oil_temp_state = oil_temp.state;
   f.seq = seq;
   p914::packSlow(f, out);
+}
+
+void packAir(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading baro = s.get(SignalId::kBaroHpa, now_us);
+  const SignalReading temp = s.get(SignalId::kAirTempC, now_us);
+  const SignalReading hum = s.get(SignalId::kHumidityPct, now_us);
+  p914::Air f;
+  f.baro_hpa_x10 = u16Of(baro, 10.0f);
+  f.air_temp_c_x10 = i16Of(temp, 10.0f);
+  f.humidity_pct_x10 = u16Of(hum, 10.0f);
+  f.baro_state = baro.state;
+  f.temp_state = temp.state;
+  f.humidity_state = hum.state;
+  f.seq = seq;
+  p914::packAir(f, out);
+}
+
+// The blend lives in the settings, not the signal store.
+void packFuel(const SignalStore&, int64_t, uint8_t seq, p914::CanFrame& out) {
+  p914::packFuel(fuel::toFrame(settings::fuelBlend(), settings::fuelSet(), seq), out);
 }
 
 // The signal behind each p914::sensor_channel bit.
@@ -212,6 +233,8 @@ constexpr FrameDef kFrames[] = {
     {p914::kIdFluids, cfg::kFrameFluidsPeriodMs, &packFluids, "fluids", false},
     {p914::kIdTemps, cfg::kFrameTempsPeriodMs, &packTemps, "temps", false},
     {p914::kIdSlow, cfg::kFrameSlowPeriodMs, &packSlow, "slow", false},
+    {p914::kIdAir, cfg::kFrameAirPeriodMs, &packAir, "air", false},
+    {p914::kIdFuel, cfg::kFrameFuelPeriodMs, &packFuel, "fuel", false},
     {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},
     {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat", true},
 };
@@ -243,7 +266,20 @@ void FrameScheduler::begin(int64_t now_us) {
   }
 }
 
+void FrameScheduler::requestNow(uint16_t id) {
+  const size_t n = frame_table::frameCount();
+  for (size_t i = 0; i < n && i < kMaxFrames; ++i) {
+    if (frame_table::frame(i).id == id) next_due_us_[i] = 0;
+  }
+}
+
 void FrameScheduler::run(int64_t now_us, const SignalStore& store, FrameSink sink) {
+  // A new fuel blend goes out at once, not at the next 30 s tick.
+  const uint32_t fuel_rev = settings::fuelRevision();
+  if (fuel_rev != fuel_revision_seen_) {
+    fuel_revision_seen_ = fuel_rev;
+    requestNow(p914::kIdFuel);
+  }
   const size_t n = frame_table::frameCount();
   for (size_t i = 0; i < n && i < kMaxFrames; ++i) {
     if (now_us < next_due_us_[i]) continue;

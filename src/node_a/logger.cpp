@@ -18,6 +18,7 @@
 #include <atomic>
 
 #include "config.h"
+#include "settings.h"
 #include "pins.h"
 #include "spi_bus.h"
 
@@ -44,6 +45,15 @@ char* g_buf = nullptr;  // cfg::kLogBufferBytes
 uint32_t g_boot_count = 0;
 uint8_t g_reset_reason = 0;
 const char* g_reset_name = "?";
+
+// --- The info note's fuel and air lines (logger task only) --------------------
+AirNoteSource g_air_source = nullptr;  // set once in setup(), before the task runs
+AirNote g_note_air;                    // air at the start of the current file, once known
+int64_t g_note_air_us = 0;             // uptime of that reading
+uint32_t g_note_fuel_rev = 0;          // fuel revision the note was last written with
+uint32_t g_note_fuel_changes = 0;      // blend changes since this file opened
+int64_t g_file_opened_us = 0;
+int64_t g_next_note_retry_us = 0;
 
 // --- Shared with other tasks (32-bit atomics only) --------------------------
 std::atomic<bool> g_accepting{false};
@@ -276,7 +286,11 @@ void checkCard() {
   }
 }
 
-bool writeInfoFile(uint32_t number, int64_t now_us) {
+// The info note: a few readable lines, then a [p914_log_info] block of
+// key=value lines for scripts and for an AI reading the log. It is written when
+// the file opens and rewritten (same name) when the fuel blend changes or the
+// first air reading arrives, so it always says which fuel the log was run on.
+bool writeInfoFile(uint32_t number, int64_t opened_us, int64_t now_us) {
   char path[kPathMax];
   if (!logPath(number, true, path, sizeof(path))) return false;
   File info = SD.open(path, FILE_WRITE);
@@ -288,13 +302,82 @@ bool writeInfoFile(uint32_t number, int64_t now_us) {
               g_reset_name, g_reset_reason);
   info.printf("CAN protocol version: %u, mode: %s\r\n", p914::kProtocolVersion,
               cfg::kCanSelfTestLoopback ? "bench (CAN self-test loopback)" : "live");
-  info.printf("File opened at uptime %.3f s\r\n", static_cast<double>(now_us) / 1.0e6);
+  info.printf("File opened at uptime %.3f s\r\n", static_cast<double>(opened_us) / 1.0e6);
   info.printf("Time base: seconds since this boot (no wall-clock time yet)\r\n");
   info.printf("Format: candump -L log; T = sent by Node A, R = received%s\r\n",
               cfg::kCanSelfTestLoopback ? " (in loopback every sent frame also comes back as R)"
                                         : "");
+
+  // Fuel: the blend set on the dash (or the console) before or during this log.
+  const bool fuel_set = settings::fuelSet();
+  const fuel::Blend blend = settings::fuelBlend();
+  char fuel_text[40] = "not set";
+  if (fuel_set) fuel::formatBlend(blend, fuel_text, sizeof(fuel_text));
+  info.printf("Fuel: %s\r\n", fuel_text);
+  if (!g_note_air.valid && g_air_source != nullptr) {
+    const AirNote a = g_air_source();
+    if (a.valid) {
+      g_note_air = a;
+      g_note_air_us = now_us;
+    }
+  }
+  if (g_note_air.valid) {
+    info.printf("Air at start: %.1f hPa, %.1f C\r\n", static_cast<double>(g_note_air.press_hpa),
+                static_cast<double>(g_note_air.temp_c));
+  } else {
+    info.printf("Air at start: not measured (no BME280 reading yet)\r\n");
+  }
+
+  info.printf("\r\n[p914_log_info]\r\n");
+  info.printf("log_file=%s\r\n", log_name);
+  info.printf("boot=%lu\r\n", static_cast<unsigned long>(g_boot_count));
+  info.printf("protocol_version=%u\r\n", p914::kProtocolVersion);
+  info.printf("mode=%s\r\n", cfg::kCanSelfTestLoopback ? "bench" : "live");
+  info.printf("time_base=uptime_seconds\r\n");
+  info.printf("file_opened_uptime_s=%.3f\r\n", static_cast<double>(opened_us) / 1.0e6);
+  info.printf("fuel_set=%u\r\n", fuel_set ? 1u : 0u);
+  if (fuel_set) {
+    const uint16_t est = fuel::estimateOctaneX10(blend);
+    info.printf("fuel_text=%s\r\n", fuel_text);
+    info.printf("fuel1_pct=%u\r\nfuel1_octane=%u\r\nfuel2_pct=%u\r\nfuel2_octane=%u\r\n",
+                blend.fuel1_pct, blend.fuel1_octane, fuel::fuel2Pct(blend), blend.fuel2_octane);
+    info.printf("fuel_est_octane=%u.%u\r\n", static_cast<unsigned>(est / 10u),
+                static_cast<unsigned>(est % 10u));
+    info.printf("fuel_est_method=straight_line_mix_of_the_two_octane_numbers\r\n");
+  }
+  // 0 = the blend in this note was in force for the whole log. More: it was
+  // changed while logging; the 0x107 frames in the .LOG say when.
+  info.printf("fuel_changes_since_log_start=%lu\r\n",
+              static_cast<unsigned long>(g_note_fuel_changes));
+  info.printf("air_valid=%u\r\n", g_note_air.valid ? 1u : 0u);
+  if (g_note_air.valid) {
+    info.printf("baro_hpa=%.1f\r\nair_temp_c=%.1f\r\n", static_cast<double>(g_note_air.press_hpa),
+                static_cast<double>(g_note_air.temp_c));
+    if (g_note_air.has_humidity) {
+      info.printf("humidity_pct=%.1f\r\n", static_cast<double>(g_note_air.humidity_pct));
+    }
+    info.printf("air_read_uptime_s=%.1f\r\n", static_cast<double>(g_note_air_us) / 1.0e6);
+    info.printf("baro_note=sensor_station_pressure_not_corrected_to_sea_level\r\n");
+  }
+  g_note_fuel_rev = settings::fuelRevision();
   info.close();
   return true;
+}
+
+// While a file is open: rewrite its info note when the fuel blend changed or
+// the first air reading has arrived. Rare (a fill-up, or once after boot), so
+// the SD library's allocations in open/close are not a per-frame cost.
+void refreshInfoFile(int64_t now_us) {
+  if (!g_file_open || now_us < g_next_note_retry_us) return;
+  const bool fuel_changed = settings::fuelRevision() != g_note_fuel_rev;
+  const bool air_arrived = !g_note_air.valid && g_air_source != nullptr && g_air_source().valid;
+  if (!fuel_changed && !air_arrived) return;
+  if (fuel_changed) ++g_note_fuel_changes;
+  if (!writeInfoFile(g_file_number, g_file_opened_us, now_us)) {
+    // Try again in 5 s; the log itself carries on.
+    if (fuel_changed) --g_note_fuel_changes;
+    g_next_note_retry_us = now_us + 5000000;
+  }
 }
 
 bool openNewFile(int64_t now_us) {
@@ -303,7 +386,10 @@ bool openNewFile(int64_t now_us) {
   const uint32_t number = canlog::nextLogNumber(g_scan.highest);
   char path[kPathMax];
   if (!logPath(number, false, path, sizeof(path))) return false;
-  if (!writeInfoFile(number, now_us)) return false;
+  g_note_air = AirNote{};
+  g_note_fuel_changes = 0;
+  g_file_opened_us = now_us;
+  if (!writeInfoFile(number, now_us, now_us)) return false;
   g_file = SD.open(path, FILE_WRITE);
   if (!g_file) return false;
   g_file_open = true;
@@ -429,6 +515,7 @@ void writeBuffer(int64_t now_us) {
 
 void logCycle(int64_t now_us) {
   drainQueue();
+  refreshInfoFile(now_us);
   const bool buffer_full = g_len + canlog::kMaxLineLen + 1 > cfg::kLogBufferBytes;
   if (buffer_full || canlog::writeDue(g_len, cfg::kLogWriteChunkBytes, now_us, g_last_write_us,
                                       static_cast<int64_t>(cfg::kLogMaxWaitMs) * 1000)) {
@@ -542,6 +629,8 @@ void task(void*) {
     }
   }
 }
+
+void setAirNoteSource(AirNoteSource source) { g_air_source = source; }
 
 bool push(const p914::CanFrame& frame, canlog::Direction dir, int64_t t_us) {
   if (!g_accepting) return false;
