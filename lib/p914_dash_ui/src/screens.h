@@ -160,16 +160,18 @@ class TuningPage : public Page {
 
 class PeaksPage : public Page {
  public:
+  static constexpr size_t kCells = 6;  // max RPM, oil temp, CHT x2, EGT, min oil pressure
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
   const char* title() const override { return "PEAKS"; }
 
  private:
-  static constexpr size_t kRows = dash::kPeakCount + dash::kKnockBanks;
-  lv_obj_t* list_ = nullptr;
-  lv_obj_t* row_[kRows] = {};
-  lv_obj_t* name_[kRows] = {};
-  lv_obj_t* val_[kRows] = {};
+  lv_obj_t* knock_box_[dash::kKnockBanks] = {};
+  SegBar knock_bar_[dash::kKnockBanks];
+  lv_obj_t* knock_val_[dash::kKnockBanks] = {};
+  lv_obj_t* knock_ev_[dash::kKnockBanks] = {};
+  lv_obj_t* cap_[kCells] = {};
+  lv_obj_t* val_[kCells] = {};
 };
 
 class DiagPage : public Page {
