@@ -18,9 +18,9 @@ A handful of small computers ("nodes") sit around the car. Each one reads the se
 
 | Node | Job | Hardware | Status |
 |---|---|---|---|
-| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, SD card black box, garage Wi-Fi | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator |
-| **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Screens run on the real board; polish in progress |
-| **C: Security** | Remote immobilizer and texting (stops a *restart*, never a moving car) | LILYGO T-SIM7080G | Immobilizer logic built; modem and texting next |
+| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, SD card black box, garage Wi-Fi and signed updates | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator |
+| **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Redesigned screens run on the real board; startup check separated from the swipe loop; remaining settings and polish are in progress |
+| **C: Security** | Remote immobilizer and texting (stops a *restart*, never a moving car) | LILYGO T-SIM7080G | Board firmware and immobilizer logic built; modem and texting next |
 | **E: Knock monitor** | Listens for engine knock with two sensors | ESP32-S3 DevKitC-1 + TPIC8101 | Built; real-board tuning next |
 | **F: GPS** | MPH, position and clock from a BN-220 GPS | ESP32-S3 DevKitC-1 | Planned |
 | **D: Chassis** | Suspension travel | ESP32-S3 | Future |
@@ -56,7 +56,7 @@ Every CAN message has exactly one sender and carries a status byte, so the dash 
 
 ## The graphics
 
-**Dash screens.** All fifteen dash screens, drawn by the project's own firmware code on every pull request (so they are always current). Top row from the left: start-up, waiting for data, home with RPM, home with MPH, critical sensors.
+**Dash screens.** The latest round-dash screens, drawn by the project's own firmware code on every pull request (so they are always current). The start-up check is a boot-time page outside the normal swipe loop; once it passes or is acknowledged, the gauge screens, alerts and settings work in the main interface.
 
 ![All Node B dash screens](docs/images/dash-screens.png)
 
