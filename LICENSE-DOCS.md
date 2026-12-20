@@ -5,7 +5,7 @@ Unless a file says otherwise, the documentation and graphics in this repository 
 
 This covers:
 
-- everything in `docs/` (the design documents, the images in `docs/images/`, `docs/graphics/` and `docs/screens/`),
+- everything in `docs/` (the design documents, the images in `docs/graphics/` and `docs/screens/`),
 - the `wiki/` pages,
 - the wiring diagrams and board layouts.
 

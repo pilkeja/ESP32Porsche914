@@ -8,7 +8,12 @@
 ![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange.svg)
 ![Platform: ESP32-S3](https://img.shields.io/badge/platform-ESP32--S3-informational.svg)
 
-![The dash gauges: RPM on the outside ring and MPH inside, tap to swap](docs/images/dash-gauges-hero.jpg)
+<p align="center">
+  <img src="docs/screens/02_home_rpm.png" width="260" alt="Dash Home screen: speed in the middle, RPM dial around it">
+  <img src="docs/screens/04_critical.png" width="260" alt="Dash Critical screen: oil pressure and temperature, fuel pressure, cylinder head and exhaust temperatures">
+  <img src="docs/screens/07_tuning.png" width="260" alt="Dash Engine tuning screen: air/fuel ratio, manifold pressure, throttle">
+</p>
+<p align="center"><sub>Pictures of the real dash screens, drawn by the firmware itself.</sub></p>
 
 A handful of small computers ("nodes") sit around the car. Each one reads the sensors near it and shares what it measures over one two-wire CAN bus, the same kind of network modern cars use. If one node dies the others carry on, and **nothing received over CAN can ever cut ignition or fuel**. The car keeps its original gauges and wiring and drives as normal if every node is switched off.
 
@@ -18,8 +23,8 @@ A handful of small computers ("nodes") sit around the car. Each one reads the se
 
 | Node | Job | Hardware | Status |
 |---|---|---|---|
-| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, SD card black box, garage Wi-Fi and signed updates | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator |
-| **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Redesigned screens run on the real board; startup check separated from the swipe loop; remaining settings and polish are in progress |
+| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, intake air, fuel blend, SD card black box, garage Wi-Fi and signed updates | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator |
+| **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Redesigned screens, start-up check and alerts built and running on the real board; remaining settings and polish in progress |
 | **C: Security** | Remote immobilizer and texting (stops a *restart*, never a moving car) | LILYGO T-SIM7080G | Board firmware and immobilizer logic built; modem and texting next |
 | **E: Knock monitor** | Listens for engine knock with two sensors | ESP32-S3 DevKitC-1 + TPIC8101 | Built; real-board tuning next |
 | **F: GPS** | MPH, position and clock from a BN-220 GPS | ESP32-S3 DevKitC-1 | Planned |
@@ -54,13 +59,23 @@ flowchart LR
 
 Every CAN message has exactly one sender and carries a status byte, so the dash can tell "sensor fault" from "node lost" from "sensor not fitted yet". Sensors never touch the bus directly: they write into a shared store and one table packs the frames. The design is in [docs/architecture.md](docs/architecture.md) and the message list in [docs/can_map.md](docs/can_map.md) (with a matching [DBC file](docs/p914.dbc) for tools like SavvyCAN).
 
-## The graphics
+## The dash
 
-**Dash screens.** The latest round-dash screens, drawn by the project's own firmware code on every pull request (so they are always current). The start-up check is a boot-time page outside the normal swipe loop; once it passes or is acknowledged, the gauge screens, alerts and settings work in the main interface.
+Node B is a round 480 x 480 touch display. You swipe through five screens, and tap or hold for the rest:
 
-![All Node B dash screens](docs/images/dash-screens.png)
+| Screen | What you see |
+|---|---|
+| **Home** | Speed and RPM (tap to swap which is the big dial), fuel level and battery |
+| **Critical** | Oil pressure and temperature, fuel pressure, cylinder head and exhaust temperatures |
+| **Engine tuning** | Air/fuel ratio, manifold pressure, throttle, knock |
+| **Peaks** | The highest and lowest readings since you last reset them |
+| **Diagnostics** | Which nodes are alive, security status, GPS satellites, CAN health |
 
-More gauge design sketches are in [docs/graphics](docs/graphics) and the rendered screens in [docs/screens](docs/screens).
+There is also a start-up check that runs at power-on, a Settings screen (only when the car is stopped) for the shift light, brightness, which sensors are fitted and the fuel blend, and a thick red ring around the edge for critical alerts such as low oil pressure. 28 LEDs act as a shift light.
+
+![All Node B dash screens](docs/screens/contact_sheet.png)
+
+These pictures are redrawn from the firmware code on every pull request (the "Dash screens" CI job), so they match what the dash does. Each screen has its own image in [docs/screens](docs/screens), and the design notes are in [docs/node_b_ui.md](docs/node_b_ui.md). The gauge design sketches the look is based on are in [docs/graphics](docs/graphics). Sensors that are planned but not wired up yet (like gearbox temperature) are hidden from the dash until they exist.
 
 ## Try it without a car
 
