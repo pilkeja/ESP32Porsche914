@@ -226,11 +226,14 @@ class SettingsPage : public Page {
   static void onSwitch(lv_event_t* e);
   static void onSlider(lv_event_t* e);
   static void onButton(lv_event_t* e);
-  void showPercent(int pct);
+  void showValues(int pct, int startup_s);
+  void fromScreen(bool commit);
   DashUi* ui_ = nullptr;
   lv_obj_t* switch_ = nullptr;
   lv_obj_t* slider_ = nullptr;
   lv_obj_t* percent_ = nullptr;
+  lv_obj_t* startup_slider_ = nullptr;
+  lv_obj_t* startup_label_ = nullptr;
   lv_obj_t* sensors_button_ = nullptr;
   lv_obj_t* back_button_ = nullptr;
 };

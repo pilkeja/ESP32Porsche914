@@ -109,7 +109,7 @@ class DashUi {
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
   void resetSensors();  // RESET TO DEFAULT on the Sensors screen
-  void lightsFromScreen(bool enabled, int brightness_pct, bool commit);
+  void lightsFromScreen(bool enabled, int brightness_pct, int startup_s, bool commit);
 
  private:
   uint32_t startup_ms_ = 5000;  // whole startup check, all pages (setting, default 5 s)

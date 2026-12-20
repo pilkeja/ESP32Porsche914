@@ -63,6 +63,12 @@ void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore
   shiftPattern(cfg, rpm.value, store.engineRunning(now_us), out);
 }
 
+uint8_t clampStartupCheckS(int seconds) {
+  if (seconds < kMinStartupCheckS) return kMinStartupCheckS;
+  if (seconds > kMaxStartupCheckS) return kMaxStartupCheckS;
+  return static_cast<uint8_t>(seconds);
+}
+
 uint8_t clampBrightnessPct(int pct) {
   if (pct < kMinBrightnessPct) return kMinBrightnessPct;
   if (pct > kMaxBrightnessPct) return kMaxBrightnessPct;

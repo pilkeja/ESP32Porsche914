@@ -248,8 +248,18 @@ void test_pack_grb_refuses_a_small_buffer() {
   TEST_ASSERT_EQUAL_UINT32(0, dash::packGrb(f, nullptr, 48));
 }
 
+void test_startup_check_time_is_clamped() {
+  TEST_ASSERT_EQUAL_UINT8(3, dash::clampStartupCheckS(0));
+  TEST_ASSERT_EQUAL_UINT8(3, dash::clampStartupCheckS(-5));
+  TEST_ASSERT_EQUAL_UINT8(5, dash::clampStartupCheckS(5));
+  TEST_ASSERT_EQUAL_UINT8(20, dash::clampStartupCheckS(20));
+  TEST_ASSERT_EQUAL_UINT8(20, dash::clampStartupCheckS(200));
+  TEST_ASSERT_EQUAL_UINT8(5, dash::LightSettings{}.startup_check_s);
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_startup_check_time_is_clamped);
   RUN_TEST(test_off_below_fill_start);
   RUN_TEST(test_one_pair_per_464_rpm);
   RUN_TEST(test_next_pair_fades_in);

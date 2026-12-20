@@ -67,10 +67,19 @@ struct ShiftConfig {
 // Critical alerts ignore both: they always flash at full brightness.
 constexpr uint8_t kMinBrightnessPct = 5;
 constexpr uint8_t kMaxBrightnessPct = 100;
+constexpr uint8_t kMinStartupCheckS = 3;
+constexpr uint8_t kMaxStartupCheckS = 20;
 struct LightSettings {
   bool enabled = true;
   uint8_t brightness_pct = kMaxBrightnessPct;
+  // Not a light: how long the startup check screen takes in all (Settings
+  // screen, James 2026-12-20). Kept here so the Settings screen has one
+  // struct to load, show and save.
+  uint8_t startup_check_s = 5;
 };
+
+// Clamp the startup check time to 3..20 seconds.
+uint8_t clampStartupCheckS(int seconds);
 
 // Clamp to the allowed range (a corrupt saved value cannot switch the strip
 // to black or past the maximum).
