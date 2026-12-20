@@ -4,6 +4,7 @@
 - [[Architecture]]
 - [[CAN Map|CAN-Map]]
 - [[Pin Map|Pin-Map]]
+- [[Board Layouts|Board-Layouts]]
 - [[Sensors]]
 - [[SD Card Logging|SD-Card-Logging]]
 - [[Dash Display|Dash-Display]]
