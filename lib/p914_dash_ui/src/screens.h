@@ -62,20 +62,25 @@ class HomePage : public Page {
 
  private:
   static void drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx);
-  SegArc arc_;
+  void paintBand();
+  lv_draw_buf_t* band_ = nullptr;  // gradient fan picture, 480x480 RGB565
+  static void drawBattery(lv_layer_t* layer, const lv_area_t& area, void* ctx);
+  static void drawTab(lv_layer_t* layer, const lv_area_t& area, void* ctx);
   lv_obj_t* dial_ = nullptr;
-  float needle_ = 0.0f;
-  bool needle_live_ = false;
-  float shift_ = 6500.0f / 7500.0f;
+  // Outer face: RPM (state 1) or MPH (state 2, after a tap).
+  bool rpm_outside_ = true;
+  float fill_ = 0.0f;       // needle position, 0..1 of the face
+  bool live_ = false;
+  float red_from_ = 6500.0f / 7500.0f;
   float max_rpm_ = 7500.0f;
-  Value big_;
-  lv_obj_t* big_unit_ = nullptr;
-  Value small_;
-  lv_obj_t* no_fix_ = nullptr;
-  Value fuel_;
-  SegBar fuel_bar_;
+  lv_obj_t* centre_num_ = nullptr;
+  lv_obj_t* centre_unit_ = nullptr;
+  lv_obj_t* caption_ = nullptr;
+  lv_obj_t* fuel_num_ = nullptr;
   lv_obj_t* fuel_caption_ = nullptr;
-  Value batt_;
+  SegBar fuel_bar_;
+  lv_obj_t* batt_icon_ = nullptr;
+  lv_obj_t* batt_num_ = nullptr;
   lv_obj_t* batt_caption_ = nullptr;
 };
 

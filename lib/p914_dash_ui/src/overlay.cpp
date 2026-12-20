@@ -129,7 +129,7 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
   setVisible(tab_title_, !home);
   lv_obj_set_style_bg_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
   lv_obj_set_style_border_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-  lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 82 : 16);
+  lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 112 : 16);
   shield_.set(v.security.icon);
 
   // Banner: newest warning, else "waiting for engine node".
@@ -161,7 +161,7 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
 
   // Page dots: hidden off the loop and while the ring is up.
   const bool in_loop = screen < Screen::kLoopCount;
-  setVisible(dots_, in_loop && !ring);
+  setVisible(dots_, in_loop && !ring && !home);  // Home has its TAP TO SWAP tab
   for (size_t i = 0; i < static_cast<size_t>(Screen::kLoopCount); ++i) {
     lv_obj_set_style_bg_color(dot_[i],
                               hex(i == static_cast<size_t>(screen) ? colour::kText : colour::kDim), 0);

@@ -17,7 +17,7 @@ struct Scale {
   float lo;
   float hi;
 };
-constexpr Scale kScaleSpeedKph = {0.0f, 193.0f};  // 0-120 MPH
+constexpr Scale kScaleSpeedKph = {0.0f, 225.3f};  // 0-140 MPH (Home face, home-gauges.jpeg)
 constexpr Scale kScaleFuelLevel = {0.0f, 100.0f};
 constexpr Scale kScaleBattery = {10.0f, 16.0f};
 constexpr Scale kScaleOil = {0.0f, 80.0f};          // psi
