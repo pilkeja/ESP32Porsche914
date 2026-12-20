@@ -121,7 +121,7 @@ class CriticalPage : public Page {
   void createTile(lv_obj_t* root, Tile2& t, const char* cap, int32_t x, int32_t y, int32_t bar_w,
                   Icon2 ic, int32_t ix, int32_t iy);
   static void setTile(Tile2& t, const dash::ValueView& v, const char* unit);
-  Tile2 oil_, oil_temp_, fuel_press_, cht_, trans_;
+  Tile2 oil_, oil_temp_, fuel_press_, cht1_, cht2_, trans_;
   Value egt1_, egt2_;
   lv_obj_t* egt_caption_ = nullptr;
   lv_obj_t* egt_b1_label_ = nullptr;

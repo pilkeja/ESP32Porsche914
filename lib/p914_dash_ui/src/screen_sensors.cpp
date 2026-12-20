@@ -13,8 +13,8 @@ namespace {
 // Channel order is p914::sensor_channel, which matches dash::Sig for the
 // first 12 channels.
 const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL PRESS",
-                                    "FUEL PRESS", "AFR",       "CHT 1",    "CHT 2",
-                                    "EGT",        "BATTERY",   "FUEL LEVEL", "OIL TEMP"};
+                                    "FUEL PRESS", "AFR",       "CHT CYL 1&2", "CHT CYL 3&4",
+                                    "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
 const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
 

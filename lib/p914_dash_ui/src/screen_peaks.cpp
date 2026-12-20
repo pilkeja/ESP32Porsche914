@@ -14,7 +14,7 @@ namespace {
 constexpr int32_t kRowW = 300;
 constexpr int32_t kRowH = 33;
 
-const char* const kNames[] = {"MAX RPM",  "MAX CHT 1", "MAX CHT 2",   "MAX EGT",
+const char* const kNames[] = {"MAX RPM",  "MAX CHT 1&2", "MAX CHT 3&4", "MAX EGT 1&2",
                               "MIN OIL >2000", "MAX OIL TEMP", "KNOCK 1-2", "KNOCK 3-4"};
 
 }  // namespace

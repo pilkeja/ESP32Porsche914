@@ -263,6 +263,12 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   if (head == 0) out.cht.visible = false;
   out.cht_head = (f1 && f2) ? static_cast<uint8_t>(head) : 0;
   applyAlert(al, out.cht, AlertId::kChtHigh, AlertId::kChtCritical);
+  // Both heads, for the Critical screen: each shows its own reading; the head
+  // behind the CHT alert takes its tone.
+  if (fromReading(c1, kScaleCht, out.cht1)) fmtInt(out.cht1, tempOut(c1.value, u));
+  if (fromReading(c2, kScaleCht, out.cht2)) fmtInt(out.cht2, tempOut(c2.value, u));
+  if (head == 1 && out.cht1.visible) out.cht1.tone = out.cht.tone;
+  if (head == 2 && out.cht2.visible) out.cht2.tone = out.cht.tone;
 
   const Reading egt = st.read(Sig::kEgt1, now_us);
   if (fromReading(egt, kScaleEgt, out.egt)) fmtInt(out.egt, tempOut(egt.value, u));

@@ -115,7 +115,8 @@ void CriticalPage::create(lv_obj_t* parent, DashUi&) {
   createTile(root, oil_, "OIL PRESS", 156, 80, 0, Icon2::kOilCan, 120, 134);
   createTile(root, oil_temp_, "OIL TEMP", 258, 80, 0, Icon2::kThermometer, 332, 134);
   createTile(root, fuel_press_, "FUEL PRESS", 92, 170, 124, Icon2::kFuelPump, 224, 236);
-  createTile(root, cht_, "CHT", 258, 170, 116, Icon2::kEngine, 380, 236);
+  createTile(root, cht1_, "CHT CYL 1&2", 258, 170, 116, Icon2::kEngine, 380, 236);
+  createTile(root, cht2_, "CHT CYL 3&4", 258, 260, 116, Icon2::kEngine, 380, 326);
   createTile(root, trans_, "TRANS TEMP", 92, 260, 124, Icon2::kGear, 224, 326);
 
   // EGT, one per bank of two cylinders.
@@ -132,7 +133,7 @@ void CriticalPage::create(lv_obj_t* parent, DashUi&) {
 }
 
 bool CriticalPage::hasContent(const dash::DashView& v) const {
-  return v.oil.visible || v.oil_temp.visible || v.fuel_press.visible || v.cht.visible ||
+  return v.oil.visible || v.oil_temp.visible || v.fuel_press.visible || v.cht1.visible || v.cht2.visible ||
          v.trans_temp.visible || v.egt.visible || v.egt2.visible;
 }
 
@@ -150,16 +151,9 @@ void CriticalPage::update(const dash::DashView& v) {
   setTile(oil_, v.oil, v.press_unit);
   setTile(oil_temp_, v.oil_temp, v.temp_unit);
   setTile(fuel_press_, v.fuel_press, v.press_unit);
-  setTile(cht_, v.cht, v.temp_unit);
+  setTile(cht1_, v.cht1, v.temp_unit);
+  setTile(cht2_, v.cht2, v.temp_unit);
   setTile(trans_, v.trans_temp, v.temp_unit);
-
-  char cap[8];
-  if (v.cht_head != 0) {
-    std::snprintf(cap, sizeof(cap), "CHT %u", static_cast<unsigned>(v.cht_head));
-  } else {
-    std::snprintf(cap, sizeof(cap), "CHT");
-  }
-  setText(cht_.caption, cap);
 
   setVisible(oil_arc_.obj(), v.oil.visible);
   oil_arc_.set(v.oil.fraction, -1.0f, v.oil.has_value);
