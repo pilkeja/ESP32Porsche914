@@ -304,9 +304,10 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   const struct {
     Peak p;
     Sig sig;
-  } kPeakSig[kPeakCount] = {
+  } kPeakSig[] = {
       {Peak::kMaxRpm, Sig::kRpm},   {Peak::kMaxCht1, Sig::kCht1},   {Peak::kMaxCht2, Sig::kCht2},
       {Peak::kMaxEgt, Sig::kEgt1},  {Peak::kMinOil, Sig::kOil},     {Peak::kMaxOilTemp, Sig::kOilTemp},
+      {Peak::kMaxOil, Sig::kOil},
   };
   for (const auto& e : kPeakSig) {
     ValueView& v = out.peak[static_cast<size_t>(e.p)];
@@ -317,8 +318,19 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
     const float x = pk.value(e.p);
     switch (e.p) {
       case Peak::kMaxRpm: fmtInt(v, x); break;
-      case Peak::kMinOil: fmtInt(v, pressOut(x, u)); break;
+      case Peak::kMinOil:
+      case Peak::kMaxOil: fmtInt(v, pressOut(x, u)); break;
       default: fmtInt(v, tempOut(x, u)); break;
+    }
+  }
+  {  // Top speed, from Node C's GPS (not a store signal).
+    ValueView& v = out.peak[static_cast<size_t>(Peak::kMaxSpeed)];
+    v.visible = out.gps_fitted;
+    if (pk.has(Peak::kMaxSpeed)) {
+      v.has_value = true;
+      v.tone = Tone::kNormal;
+      const float kph = pk.value(Peak::kMaxSpeed);
+      fmtInt(v, metric ? kph : units::kphToMph(kph));
     }
   }
   for (size_t b = 0; b < kKnockBanks; ++b) {

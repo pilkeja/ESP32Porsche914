@@ -10,11 +10,17 @@ namespace dash_ui {
 namespace detail {
 namespace {
 
-constexpr dash::Peak kCellPeak[PeaksPage::kCells] = {
-    dash::Peak::kMaxRpm,  dash::Peak::kMaxOilTemp, dash::Peak::kMaxCht1,
-    dash::Peak::kMaxCht2, dash::Peak::kMaxEgt,     dash::Peak::kMinOil};
-const char* const kCellName[PeaksPage::kCells] = {"MAX RPM",     "MAX OIL TEMP", "MAX CHT 1&2",
-                                                   "MAX CHT 3&4", "MAX EGT 1&2",  "MIN OIL PRESS"};
+// Pairs across the screen: RPM | speed, CHT | EGT per cylinder pair, oil pressure
+// min | max, then oil temp. kNone: no peak behind it yet (EGT 3&4).
+constexpr int kNone = -1;
+constexpr int kCellPeak[PeaksPage::kCells] = {
+    static_cast<int>(dash::Peak::kMaxRpm),     static_cast<int>(dash::Peak::kMaxSpeed),
+    static_cast<int>(dash::Peak::kMaxCht1),    static_cast<int>(dash::Peak::kMaxEgt),
+    static_cast<int>(dash::Peak::kMaxCht2),    kNone,
+    static_cast<int>(dash::Peak::kMinOil),     static_cast<int>(dash::Peak::kMaxOil)};
+const char* const kCellName[PeaksPage::kCells] = {
+    "MAX RPM",      "MAX SPEED",    "MAX CHT 1&2", "MAX EGT 1&2",
+    "MAX CHT 3&4",  "MAX EGT 3&4",  "MIN OIL PRESS", "MAX OIL PRESS"};
 
 }  // namespace
 
@@ -28,7 +34,7 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
     const int32_t x = b == 0 ? -78 : 78;
     knock_box_[b] = plain(root);
     lv_obj_set_size(knock_box_[b], 150, 100);
-    lv_obj_align(knock_box_[b], LV_ALIGN_CENTER, x, -100);
+    lv_obj_align(knock_box_[b], LV_ALIGN_CENTER, x, -96);
     label(knock_box_[b], &dash_text_18, colour::kLabel, kBank[b], 0, -38);
     knock_val_[b] = label(knock_box_[b], &dash_text_32, colour::kStale, "---", 0, -10);
     SegBarConfig kb;
@@ -41,27 +47,34 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
     knock_ev_[b] = label(knock_box_[b], &dash_text_18, colour::kDim, "0 EVENTS", 0, 38);
   }
 
-  label(root, &dash_text_18, colour::kAccent, "ENGINE PEAKS", 0, -6);
   for (size_t i = 0; i < kCells; ++i) {
     const int32_t x = (i % 2 == 0) ? -78 : 78;
-    const int32_t y = 22 + static_cast<int32_t>(i / 2) * 46;
+    const int32_t y = -8 + static_cast<int32_t>(i / 2) * 47;
     cap_[i] = label(root, &dash_text_18, colour::kLabel, kCellName[i], x, y);
     val_[i] = label(root, &dash_text_24, colour::kStale, "---", x, y + 22);
   }
-  label(root, &dash_text_18, colour::kDim, "HOLD 2 S TO RESET", 0, 178);
+  label(root, &dash_text_18, colour::kDim, "HOLD 2 S TO RESET", 0, 188);
 }
 
 void PeaksPage::update(const dash::DashView& v) {
   char txt[24];
   for (size_t i = 0; i < kCells; ++i) {
-    const size_t pi = static_cast<size_t>(kCellPeak[i]);
-    const dash::ValueView& p = v.peak[pi];
+    if (kCellPeak[i] == kNone) {  // EGT 3&4: no sensor yet
+      setText(val_[i], v.egt2.visible ? "---" : "N/A");
+      setColour(val_[i], hex(colour::kStale));
+      continue;
+    }
+    const dash::ValueView& p = v.peak[kCellPeak[i]];
     setVisible(cap_[i], p.visible);
     setVisible(val_[i], p.visible);
     if (!p.visible) continue;
     const char* unit = v.temp_unit;
-    if (kCellPeak[i] == dash::Peak::kMaxRpm) unit = "RPM";
-    if (kCellPeak[i] == dash::Peak::kMinOil) unit = v.press_unit;
+    if (kCellPeak[i] == static_cast<int>(dash::Peak::kMaxRpm)) unit = "RPM";
+    if (kCellPeak[i] == static_cast<int>(dash::Peak::kMaxSpeed)) unit = v.speed_unit;
+    if (kCellPeak[i] == static_cast<int>(dash::Peak::kMinOil) ||
+        kCellPeak[i] == static_cast<int>(dash::Peak::kMaxOil)) {
+      unit = v.press_unit;
+    }
     if (p.has_value) {
       std::snprintf(txt, sizeof(txt), "%s %s", p.text, unit);
     } else {

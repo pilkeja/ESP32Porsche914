@@ -160,7 +160,7 @@ class TuningPage : public Page {
 
 class PeaksPage : public Page {
  public:
-  static constexpr size_t kCells = 6;  // max RPM, oil temp, CHT x2, EGT, min oil pressure
+  static constexpr size_t kCells = 8;  // 4 rows of 2: RPM|speed, CHT|EGT (x2), oil pressure min|max
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
   const char* title() const override { return "PEAKS"; }

@@ -33,6 +33,13 @@ void Peaks::update(const DashStore& store, int64_t now_us) {
   if (okValue(oil_temp)) track(Peak::kMaxOilTemp, oil_temp.value, true);
 
   const Reading oil = store.read(Sig::kOil, now_us);
+  if (okValue(oil)) track(Peak::kMaxOil, oil.value, true);
+
+  const p914::GpsStatus& gs = store.gpsStatus();
+  if (store.gpsStatusFresh(now_us) && gs.fix_type != p914::kNaU8 && gs.fix_type >= 2 &&
+      gs.speed_kph_x10 != p914::kNaU16) {
+    track(Peak::kMaxSpeed, gs.speed_kph_x10 / 10.0f, true);
+  }
   if (okValue(oil) && okValue(rpm) && rpm.value > cfg_.min_oil_rpm) {
     track(Peak::kMinOil, oil.value, false);
   }
