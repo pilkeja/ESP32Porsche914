@@ -34,9 +34,8 @@ constexpr int32_t kScreenSize = 480;  // round 480x480 panel
 // hides them on its own while their values are not visible.
 constexpr bool kShowPlannedSensors = false;
 
-// The five swipeable screens, in order, then the screens off the loop.
+// The six swipeable screens, in order, then the screens off the loop.
 enum class Screen : uint8_t {
-  kStartup,         // startup check: nodes and sensors, shown after the splash
   kHome,
   kCritical,
   kTuning,
@@ -46,6 +45,7 @@ enum class Screen : uint8_t {
   kSettings = kLoopCount,  // Settings: shift light on/off and brightness (only when stopped)
   kSensors,                // Settings > Sensors
   kFuel,                   // Settings > Fuel: the blend written into the logs
+  kStartup,                // startup check after the splash: not in the swipe loop
   kCount
 };
 
@@ -138,7 +138,8 @@ class DashUi {
   void step(int dir);  // swipe: +1 next, -1 previous
   void startupTick();             // 100 ms timer
   void startupPress();            // a touch on the screen
-  void startupTap(int32_t x);     // a short tap on the startup check
+  void startupStep(int dir);      // startup check: +1 next page (tap, swipe left), -1 back (swipe right)
+  void startupSkip();             // hold: leave the startup check for Home
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
   void resetSensors();  // RESET TO DEFAULT on the Sensors screen

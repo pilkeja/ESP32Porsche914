@@ -1,6 +1,7 @@
 // screen_startup.cpp - Startup check: every node and every sensor with a
 // status, in a list that is paged (scrolled) when it does not fit. The first
-// screen after the startup splash; the swipe loop can return to it at any time.
+// screen after the startup splash; it is not in the swipe loop. Tap or swipe
+// left = next page, swipe right = back, hold = skip to Home.
 // James 2026-12-20. The auto-scroll and 5 second timers live in the DashUi.
 #include <cstdio>
 
@@ -113,7 +114,7 @@ void StartupPage::create(lv_obj_t* parent, DashUi&) {
   }
   heading("SENSORS");
   for (size_t i = 0; i < kSensors; ++i) addRow(list_, shownRow(i).name, slot++);
-  page_label_ = label(root, &dash_text_18, colour::kDim, "CHECK 1 / 3", 0, 176);
+  page_label_ = label(root, &dash_text_18, colour::kDim, "", 0, 176);
 }
 
 int StartupPage::pageCount() const {
@@ -132,15 +133,15 @@ void StartupPage::showPage(int page) {
 
 void StartupPage::setHold(bool hold) {
   hold_ = hold;
-  if (hold) {
-    setText(page_label_, "TAP TO CONTINUE");
-    setColour(page_label_, hex(colour::kAmber));
-    return;
+  const bool last = page_ + 1 >= pageCount();
+  char txt[40];
+  if (hold || last) {
+    std::snprintf(txt, sizeof(txt), "TAP TO CONTINUE");
+  } else {
+    std::snprintf(txt, sizeof(txt), "%d/%d  TAP FOR NEXT", page_ + 1, pageCount());
   }
-  char txt[24];
-  std::snprintf(txt, sizeof(txt), "CHECK %d / %d", page_ + 1, pageCount());
   setText(page_label_, txt);
-  setColour(page_label_, hex(colour::kDim));
+  setColour(page_label_, hex(hold ? colour::kAmber : (last ? colour::kText : colour::kDim)));
 }
 
 void StartupPage::update(const dash::DashView& v) {
