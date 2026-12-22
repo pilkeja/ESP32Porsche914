@@ -30,7 +30,7 @@ The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts
 
 ## Still open
 
-- Supply board: converter model and its maximum input voltage, final TVS part. Ratings are proposed in [supply_board.md](supply_board.md); the 5 A fuse is still only a suggestion.
+- Supply board: buck converter model (one per node) and its maximum input voltage, final TVS part. Ratings and the per-node fuse list are proposed in [supply_board.md](supply_board.md). The board now only distributes protected 12 V, so the 12 x 8 cm size and the terminal count (one pair per node) are to be re-checked.
 - 6N137 input resistor for the coil signal. Leave the RPM and spark inputs unwired until it is chosen.
 - Sensor filter capacitor values and the exact Schmitt trigger part.
 - Where 5 V enters the Waveshare board in the car, and the LILYGO.
