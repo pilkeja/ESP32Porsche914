@@ -14,7 +14,9 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | ADS1115 module | 1 | 4 | - (3 spare) |
 | microSD socket, bare 3.3 V type | 1 | 0 (5 modules bought, but the 5 V type) | 1 |
 | BN-220 GPS | 1 | 1 | - |
-| 12/24 V to 5 V automotive converter, one per node (A, B, C, E, F) | 5 | 1 (10 A buck) | 4, model to choose (3 A is enough for most nodes, 3 A or more for B and C). The 10 A one can go at Node B or stay a spare. One less if E and F share a box |
+| 12 V to 5 V buck converter, one each for the held nodes A, B, E, F | 4 | 1 (10 A buck) | 3, ordinary parts (input is the stabilised 12 V; 3 A or more for B). The 10 A one can go at Node B or stay a spare. One less if E and F share a box |
+| 5 V buck-boost, 6-36 V in, for Node C | 1 | 0 | 1, model to choose (so Node C rides through cranking). See supply_board.md |
+| DROK buck-boost 5.5-30 V in, 12 V out, 4 A / 35 W | 1 | 0 | 1, James's pick (2026-12-22); set 12.0 V and lock the knobs. See supply_board.md |
 
 ## Chips and switching parts
 
@@ -22,12 +24,11 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | SN74AHCT125N | 1 | 5 | - (4 spare) |
 | PC817 optocoupler | 4 | modules on hand | Check they are the 3-5 V type |
-| MCP23008, DIP | 1 | 0 | 1 |
+| MCP23008, DIP | 0 | 0 | not needed in the car with the timer relay (Wokwi bench only); firmware setting pending |
 | 6N137 optocoupler | 2 | 0 | 2 |
 | Schmitt trigger chip | 2 | 0 | 2, part to choose |
 | TPIC8101 + SOIC-20 adapter | 1 | 0 | 1 |
 | 74HCT245, DIP | 1 | 0 | 1 |
-| CD4060B | 1 | 0 | 1 |
 | Logic-level N-MOSFET | 2 | 0 | 2 |
 | Small NPN transistor | 1 | 0 | 1 |
 | Small 12 V relay (hold) | 1 | 0 | 1 |
@@ -39,17 +40,19 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | 100 nF ceramic capacitors | about 15 | 50 | - |
 | 10 nF ceramic capacitors | 3 | 0 | 3 |
-| 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output |
-| 47-100 uF 50 V electrolytic capacitor | 6 | 0 (have 16 V and 25 V parts only) | 6: one on each converter input, one on the supply board's 12 V rail. 50 V because they sit on the 12 V side |
-| TVS surge clamp | 2 | 0 | 2, SM8S24A proposed (check the converter's max input first) |
-| Power diode | 3 | 0 | 3, Schottky 5 A 60 V (SB560) proposed |
-| Flyback diode | 2 | 0 | 2, 1N4007 |
+| 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output (A, B, E, F and Node C's) |
+| TVS surge clamp, 18 V, through-hole (e.g. 5KP18A) | 1 | 0 | 1, across 12 V and ground right after the fuse |
+| Reverse-polarity diode (e.g. 6A10, 6 A 1000 V) | 1 | 0 | 1, across 12 V and ground, wired backwards |
+| Flyback diode | 1 | 0 | 1, 1N4007 for Node C's kill relay. Also use a 1N4007 in series with the timer relay trigger: 2 in all. Recheck before ordering |
 | 1N4148 diode | 4 | 0 | 4 |
 | Schottky clamp diode | 8 | 0 | 8 |
-| Inline fuse + holder | 7 | 0 | 7: 5 A x2, 3 A x2, 2 A, 1 A x2 (see supply_board.md). Fuse list is proposed, to be trimmed once real currents are measured |
+| Fuse for the 18 AWG feed | 1 | existing 7.5 A always-on fuse | 0 (add a fuse tap only if the circuit is not 7.5 A or less) |
+| Timer relay, 12 V off-delay (about 75 min), 10 A contacts | 1 | 0 | 1. Example InPower VCM-04-03HA (about $103) or a cheap programmable "trigger delay-off" module. See supply_board.md |
+| 4-way distribution block, splice connector, ground bar | 1 each | 0 | 1 each (the ground bar is the star point) |
+| 4.7 k resistor | 1 | 0 | 1 (Node A ignition sense: in series with the ignition wire to the PC817 module). Also a 1N4148 across the module's input |
 | 1 mm2 (18 AWG) wire, red and black | about 5 m per node | 0 | enough for one twisted 12 V pair per node, run back to the star ground |
 | 22-pin female header strip | 4 | 0 | 4 |
-| Screw terminal positions, 5.08 mm | 73 | 0 | 73 |
+| Screw terminal positions, 5.08 mm | 73 | 0 | 73 (counted when a supply board was planned; recount without it) |
 | Enclosure | 5 | 0 | 5 |
 | Resistor assortment (plus a 47k), DIP sockets, wire, M3 standoffs | as listed | 0 | all |
 

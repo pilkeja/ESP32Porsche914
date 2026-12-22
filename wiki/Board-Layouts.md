@@ -6,17 +6,22 @@ Drawings of where the parts go are made only when needed, such as just before so
 
 ## How many boards?
 
-Five, if knock and GPS share one board. Six if GPS gets its own. That choice is still open.
+Four, if knock and GPS share one board. Five if GPS gets its own. The car's power supply is not a board any more (see below). That choice is still open.
 
 | Board | Size | What it does |
 |---|---|---|
 | Engine | 15 x 9 cm | Reads the engine sensors and records to the SD card |
-| Supply | 12 x 8 cm | Protects the car's 12 V, sends it down its own fused wire to each box, and keeps the power on briefly after key-off so the log is saved |
 | Dash adapter | 7 x 5 cm | Connects the round screen to the other boards and the shift light |
 | Security | 15 x 9 cm | Holds the LILYGO board and drives the kill relay |
 | Knock + GPS | 12 x 8 cm | Listens for knock and reads the GPS |
 
-The boxes are spread around the car, so the supply board doesn't send 5 V along long wires (it would sag and pick up engine noise). Instead each box gets its own fused 12 V pair and has a small converter right beside it that makes the 5 V it needs. The power for the security box is always on, so it can still answer texts when the car is parked; the others follow the key and the short key-off hold. All the wires go back to a single "star" ground point. Nothing is grounded to the body of the car, but the engine and gearbox are deliberately tied to the star point with a heavy cable. The supply board's protection and fuse plan is written up in the [supply board notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/supply_board.md): diodes against reversed wires, a surge clamp for the alternator, and a fuse on each feed. It is a draft until the converter's datasheet is checked. The [design notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware_layouts.md) list what's open.
+## How the car's power works (no board)
+
+The boxes are spread around the car, so we don't send 5 V along long wires (it would sag and pick up engine noise). Instead each box gets a pair of 12 V wires and has a small converter right beside it that makes the 5 V it needs. The power comes from the existing always-on fuse (7.5 A). Right after the fuse sit two cheap protection parts: a diode that blows the fuse if the supply is ever connected backwards, and a surge clamp for spikes from the alternator.
+
+From there the power splits. One path goes straight to the security box, through a converter that keeps working while the starter cranks, so it never resets. The other goes through a timer relay: when you switch the key on the relay closes, and after you switch the key off it stays closed for about 75 minutes, so the engine box can close its log file and run a garage Wi-Fi session. After the relay, a "stabilizer" module holds a steady 12 V even when the battery sags while cranking, and a four-way block sends it to the engine, dash, knock and GPS boxes.
+
+All the ground wires go back to a single "star" ground bar. Nothing is grounded to the body of the car, but the engine and gearbox are deliberately tied to the star point with a heavy cable. The details are in the [supply notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/supply_board.md); the [design notes](https://github.com/pilkeja/esp32porsche914/blob/main/docs/hardware_layouts.md) list what's open.
 
 Temperature probes (cylinder head and exhaust) must be the **insulated** kind, where the tip isn't electrically joined to the metal around it. A probe bonded to the engine would confuse the temperature chip, which then reports a short circuit.
 

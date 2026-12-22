@@ -58,7 +58,7 @@ Today the telemetry nodes are fed from the switched ignition, so they go dark th
 - **Garage session or update:** if you asked for Wi-Fi, Node A keeps the power on for the session (up to an hour), and after a firmware update it keeps it on until the new firmware has proven itself.
 - **Safety nets:** a small timer chip on the power board cuts the hold about 75 minutes after key-off whatever happens, so a stuck node can never flatten the battery. And the held power can never leak back into the ignition line, so the coil and the Ignitor stay off with the key off.
 
-Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008), because all of its own pins are already in use. Type `power` on the console to see the key, what the hold is doing and why it last let go. The full circuit is in `docs/wifi_service.md` in the repository.
+Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008), because all of its own pins are already in use. Type `power` on the console to see the key, what the hold is doing and why it last let go. The full circuit is in `docs/wifi_service.md` in the repository. Update: in the car, keeping the power on after key-off is now done by a simple timer relay (about 75 minutes), so Node A no longer decides when to let go. The expander code stays in the firmware until a later change removes it.
 
 ## The other nodes
 

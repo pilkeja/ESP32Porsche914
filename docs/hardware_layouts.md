@@ -13,7 +13,6 @@ The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts
 | Board | Perfboard |
 |---|---|
 | Engine (Node A) | 15 x 9 cm |
-| Supply | 12 x 8 cm |
 | Dash adapter (Node B) | 7 x 5 cm |
 | Security (Node C) | 15 x 9 cm |
 | Knock + GPS (Nodes E and F on one ESP32-S3) | 12 x 8 cm |
@@ -30,7 +29,7 @@ The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts
 
 ## Still open
 
-- Supply board: buck converter model (one per node) and its maximum input voltage, final TVS part. Ratings and the per-node fuse list are proposed in [supply_board.md](supply_board.md). The board now only distributes protected 12 V, so the 12 x 8 cm size and the terminal count (one pair per node) are to be re-checked.
+- Supply: no perfboard any more (2026-12-22). A timer relay, a buck-boost stabilizer, a four-way block and a ground bar are wired together in a box; see [supply_board.md](supply_board.md). Open there: timer relay model and time setting, Node C's buck-boost model.
 - 6N137 input resistor for the coil signal. Leave the RPM and spark inputs unwired until it is chosen.
 - Sensor filter capacitor values and the exact Schmitt trigger part.
 - Where 5 V enters the Waveshare board in the car, and the LILYGO.
