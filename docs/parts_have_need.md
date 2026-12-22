@@ -14,7 +14,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | ADS1115 module | 1 | 4 | - (3 spare) |
 | microSD socket, bare 3.3 V type | 1 | 0 (5 modules bought, but the 5 V type) | 1 |
 | BN-220 GPS | 1 | 1 | - |
-| 12 V to 5 V automotive converter | 2 | 1 (10 A buck) | 1, model to choose |
+| 12/24 V to 5 V automotive converter, one per node (A, B, C, E, F) | 5 | 1 (10 A buck) | 4, model to choose (3 A is enough for most nodes, 3 A or more for B and C). The 10 A one can go at Node B or stay a spare. One less if E and F share a box |
 
 ## Chips and switching parts
 
@@ -39,13 +39,15 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | 100 nF ceramic capacitors | about 15 | 50 | - |
 | 10 nF ceramic capacitors | 3 | 0 | 3 |
-| 220 uF 16 V capacitor | 2 | 0 (have 2200 uF only) | 2, one per converter output |
+| 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output |
+| 47-100 uF 50 V electrolytic capacitor | 6 | 0 (have 16 V and 25 V parts only) | 6: one on each converter input, one on the supply board's 12 V rail. 50 V because they sit on the 12 V side |
 | TVS surge clamp | 2 | 0 | 2, SM8S24A proposed (check the converter's max input first) |
 | Power diode | 3 | 0 | 3, Schottky 5 A 60 V (SB560) proposed |
 | Flyback diode | 2 | 0 | 2, 1N4007 |
 | 1N4148 diode | 4 | 0 | 4 |
 | Schottky clamp diode | 8 | 0 | 8 |
-| Inline fuse + holder | 4 | 0 | 4: 5 A, 5 A, 3 A, 2 A (see supply_board.md) |
+| Inline fuse + holder | 7 | 0 | 7: 5 A x2, 3 A x2, 2 A, 1 A x2 (see supply_board.md). Fuse list is proposed, to be trimmed once real currents are measured |
+| 1 mm2 (18 AWG) wire, red and black | about 5 m per node | 0 | enough for one twisted 12 V pair per node, run back to the star ground |
 | 22-pin female header strip | 4 | 0 | 4 |
 | Screw terminal positions, 5.08 mm | 73 | 0 | 73 |
 | Enclosure | 5 | 0 | 5 |
@@ -58,7 +60,8 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | WS2812B LED strip, 60 per metre | 28 LEDs | 1 m (60 LEDs) | - |
 | Oil pressure, fuel pressure, MAP, TPS, oil temp, fuel level senders | 1 each | 0 | all |
 | Wideband controller, 0-5 V output | 1 | 0 | 1 |
-| Type-K probe, ungrounded | 3 | 0 | 3 |
+| Type-K probe, **ungrounded (insulated) junction**: spark plug gasket probe for CHT, sheathed probe for EGT | 3 | 0 | 3. Check with a meter before fitting: no connection between either lead and the washer or sheath. See supply_board.md "Thermocouple probes and wiring" |
+| Type-K extension wire, shielded twisted pair | a few metres per probe | 0 | enough to reach each MAX31855K without a copper joint |
 | Bosch knock sensor | 2 | 0 | 2 |
 | Hidden push button | 1 | 0 | 1 |
 | LTE and GPS antennas for the LILYGO | 1 each | 0 | both |
