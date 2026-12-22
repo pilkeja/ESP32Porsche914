@@ -6,7 +6,7 @@ Drawings of where the parts go are made only when needed, such as just before so
 
 ## How many boards?
 
-Four, if knock and GPS share one board. Five if GPS gets its own. The car's power supply is not a board any more (see below). That choice is still open.
+Four, if knock and GPS share one board. Five if GPS gets its own. That choice is still open. The car's power supply is not a board any more (see below).
 
 | Board | Size | What it does |
 |---|---|---|
