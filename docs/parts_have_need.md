@@ -47,7 +47,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | 1N4148 diode | 4 | 0 | 4 |
 | Schottky clamp diode | 8 | 0 | 8 |
 | Fuse for the 18 AWG feed | 1 | existing 7.5 A always-on fuse | 0 (add a fuse tap only if the circuit is not 7.5 A or less) |
-| Timer relay, 12 V off-delay (about 75 min), 10 A contacts | 1 | 0 | 1. Example InPower VCM-04-03HA (about $103) or a cheap programmable "trigger delay-off" module. See supply_board.md |
+| Timer relay, 12 V off-delay (about 75 min), 10 A contacts | 1 | 0 | 1. Chosen: Valefod DC 6-30 V programmable timer relay module (Amazon 2-pack, mode P4 = trigger delay-off, up to 999 min, relay 10 A at 30 V DC). Alternative: InPower VCM-04-03HA (about $103). See supply_board.md |
 | 4-way distribution block, splice connector, ground bar | 1 each | 0 | 1 each (the ground bar is the star point) |
 | 4.7 k resistor | 1 | 0 | 1 (Node A ignition sense: in series with the ignition wire to the PC817 module). Also a 1N4148 across the module's input |
 | 1 mm2 (18 AWG) wire, red and black | about 5 m per node | 0 | enough for one twisted 12 V pair per node, run back to the star ground |
