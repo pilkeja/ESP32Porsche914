@@ -34,6 +34,14 @@ esp_lcd_panel_handle_t g_panel = nullptr;
 uint16_t* g_fb = nullptr;
 bool g_backlight = false;
 uint8_t g_touch_addr = 0;
+TaskHandle_t g_vsync_task = nullptr;  // set once, before the callback is registered
+
+bool ARDUINO_ISR_ATTR onVsyncIsr(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*,
+                                 void*) {
+  BaseType_t woken = pdFALSE;
+  vTaskNotifyGiveFromISR(g_vsync_task, &woken);
+  return woken == pdTRUE;
+}
 
 void wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
 
@@ -249,6 +257,14 @@ void fillRect(int x0, int y0, int x1, int y1, uint16_t colour) {
 }
 
 void fill(uint16_t colour) { fillRect(0, 0, cfg::kLcdWidth - 1, cfg::kLcdHeight - 1, colour); }
+
+bool notifyOnVsync(TaskHandle_t task) {
+  if (g_panel == nullptr || task == nullptr) return false;
+  g_vsync_task = task;
+  esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
+  callbacks.on_vsync = onVsyncIsr;
+  return esp_lcd_rgb_panel_register_event_callbacks(g_panel, &callbacks, nullptr) == ESP_OK;
+}
 
 bool drawBitmap(int x1, int y1, int x2, int y2, const void* pixels) {
   if (g_panel == nullptr) return false;

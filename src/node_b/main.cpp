@@ -21,7 +21,7 @@
 //
 // Tasks (periodic work uses vTaskDelayUntil; each task feeds the watchdog):
 //   shift_light - 100 Hz: RPM pattern or red critical flash to the WS2812B strip
-//   ui        - LVGL (the only task that touches it), alerts, buzzer, 100 Hz
+//   ui        - LVGL (the only task that touches it), alerts, buzzer, once per panel picture
 //   can_rx    - drains the TWAI RX queue into the dash store
 //   can_health- TWAI state changes and bus-off recovery, status line every 5 s
 //   heartbeat - 0x702 once a second
@@ -288,33 +288,33 @@ void refreshNeedle() {
   g_ui.moveNeedle(g_needle.update(live, fraction, now_us));
 }
 
+// Paced by the display, not by a timer: one pass per picture of the panel.
 void uiTask(void*) {
   subscribeWatchdog("ui");
-  TickType_t last_wake = xTaskGetTickCount();
-  const TickType_t period = pdMS_TO_TICKS(cfg::kUiPeriodMs);
+  if (!dash_hw::notifyOnVsync(xTaskGetCurrentTaskHandle())) {
+    Serial.println("WARNING: no vsync signal, the screen is paced by a timer");
+  }
   const int64_t splash_end_us = esp_timer_get_time() + static_cast<int64_t>(cfg::kSplashMs) * 1000;
   bool splash = true;
-  uint32_t view_ms = 0;
-  uint32_t needle_ms = 0;
+  int64_t next_view_us = 0;
   for (;;) {
-    vTaskDelayUntil(&last_wake, period);
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(cfg::kVsyncTimeoutMs));
     esp_task_wdt_reset();
-    if (splash && esp_timer_get_time() >= splash_end_us) {
+    const int64_t now_us = esp_timer_get_time();
+    if (splash && now_us >= splash_end_us) {
       splash = false;
       g_ui.hideSplash();
     }
-    if (!g_blocked) serviceFuel();
-    needle_ms += cfg::kUiPeriodMs;
-    if (!g_blocked && needle_ms >= cfg::kNeedlePeriodMs) {
-      needle_ms = 0;
+    if (!g_blocked) {
+      serviceFuel();
       refreshNeedle();
-    }
-    view_ms += cfg::kUiPeriodMs;
-    if (!g_blocked && view_ms >= cfg::kViewPeriodMs) {
-      view_ms = 0;
-      refreshView();
+      if (now_us >= next_view_us) {
+        next_view_us = now_us + static_cast<int64_t>(cfg::kViewPeriodMs) * 1000;
+        refreshView();
+      }
     }
     lv_timer_handler();
+    lv_refr_now(nullptr);  // draw this pass's changes now, not at LVGL's next refresh timer
   }
 }
 

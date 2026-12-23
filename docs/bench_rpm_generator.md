@@ -11,6 +11,8 @@ A spare ESP32-S3 DevKitC that makes the ignition pulse train an engine would, so
 
 The output is a 3.3 V, 50 % duty square wave, so it goes straight to the conditioned GPIO 21 and skips the optocoupler. Testing the opto stage itself needs the real circuit (not built yet; docs/hardware_layouts.md). Never connect it to car wiring.
 
+**Power:** run every board from the same PC (a USB hub is fine), with the GND wire fitted. On 2026-12-23 Node A ran from a USB wall charger and read phantom speeds up to about 3300 rpm with the generator stopped, and 3000-3600 at a steady `rpm 3000`. With all three boards on the PC it read a steady 0 and 3000. Check for a steady 0 with the generator stopped before trusting any other result.
+
 The spare board is a new board for the hardware gate: if it has not passed `node_a_bringup` yet, flash that first (bare board, USB plus a GPIO4-GPIO5 jumper, remove the jumper afterwards because GPIO 4 is the pulse output).
 
 ## Commands (USB serial, 115200 baud, end with Enter)
