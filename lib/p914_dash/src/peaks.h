@@ -23,6 +23,7 @@ enum class Peak : uint8_t {
   kMaxOilTemp,
   kMaxSpeed,    // km/h from Node C (GPS), only with a fix
   kMaxOil,      // psi, highest oil pressure
+  kMaxEgt2,     // EGT cylinders 3&4
   kCount
 };
 

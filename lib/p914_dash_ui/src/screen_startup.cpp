@@ -26,41 +26,34 @@ void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   setText(text, s);
 }
 
-// Sensors in the order of the Critical screen, then the rest. sig < 0: a
-// reading with no CAN signal yet (1 = trans temp, 2 = EGT cylinders 3&4).
+// Sensors in the order of the Critical screen, then the rest.
 struct SensorRow {
   const char* name;
   int sig;
-  int extra;
 };
 const SensorRow kSensorOrder[] = {
-    {"RPM", static_cast<int>(dash::Sig::kRpm), 0},
-    {"THROTTLE", static_cast<int>(dash::Sig::kTps), 0},
-    {"MAP", static_cast<int>(dash::Sig::kMap), 0},
-    {"AFR", static_cast<int>(dash::Sig::kAfr), 0},
-    {"OIL PRESSURE", static_cast<int>(dash::Sig::kOil), 0},
-    {"OIL TEMP", static_cast<int>(dash::Sig::kOilTemp), 0},
-    {"FUEL PRESSURE", static_cast<int>(dash::Sig::kFuelPress), 0},
-    {"TRANS TEMP", -1, 1},
-    {"CHT CYL 1&2", static_cast<int>(dash::Sig::kCht1), 0},
-    {"CHT CYL 3&4", static_cast<int>(dash::Sig::kCht2), 0},
-    {"EGT CYL 1&2", static_cast<int>(dash::Sig::kEgt1), 0},
-    {"EGT CYL 3&4", -1, 2},
-    {"BATTERY", static_cast<int>(dash::Sig::kBatt), 0},
-    {"FUEL LEVEL", static_cast<int>(dash::Sig::kFuelLevel), 0},
-    {"KNOCK CYL 1&2", static_cast<int>(dash::Sig::kKnock1), 0},
-    {"KNOCK CYL 3&4", static_cast<int>(dash::Sig::kKnock2), 0},
+    {"RPM", static_cast<int>(dash::Sig::kRpm)},
+    {"THROTTLE", static_cast<int>(dash::Sig::kTps)},
+    {"MAP", static_cast<int>(dash::Sig::kMap)},
+    {"AFR", static_cast<int>(dash::Sig::kAfr)},
+    {"OIL PRESSURE", static_cast<int>(dash::Sig::kOil)},
+    {"OIL TEMP", static_cast<int>(dash::Sig::kOilTemp)},
+    {"FUEL PRESSURE", static_cast<int>(dash::Sig::kFuelPress)},
+    {"TRANS TEMP", static_cast<int>(dash::Sig::kTransTemp)},
+    {"CHT CYL 1&2", static_cast<int>(dash::Sig::kCht1)},
+    {"CHT CYL 3&4", static_cast<int>(dash::Sig::kCht2)},
+    {"EGT CYL 1&2", static_cast<int>(dash::Sig::kEgt1)},
+    {"EGT CYL 3&4", static_cast<int>(dash::Sig::kEgt2)},
+    {"BATTERY", static_cast<int>(dash::Sig::kBatt)},
+    {"FUEL LEVEL", static_cast<int>(dash::Sig::kFuelLevel)},
+    {"KNOCK CYL 1&2", static_cast<int>(dash::Sig::kKnock1)},
+    {"KNOCK CYL 3&4", static_cast<int>(dash::Sig::kKnock2)},
 };
-// The i-th row that is shown: planned readings (sig < 0) only when enabled.
 const SensorRow& shownRow(size_t i) {
-  for (const SensorRow& r : kSensorOrder) {
-    if (r.sig < 0 && !kShowPlannedSensors) continue;
-    if (i-- == 0) return r;
-  }
-  return kSensorOrder[0];
+  return kSensorOrder[i < dash::kSigCount ? i : 0];
 }
-static_assert(sizeof(kSensorOrder) / sizeof(kSensorOrder[0]) == dash::kSigCount + 2,
-              "every signal is listed once, plus the two planned readings");
+static_assert(sizeof(kSensorOrder) / sizeof(kSensorOrder[0]) == dash::kSigCount,
+              "every signal is listed once");
 
 }  // namespace
 
@@ -165,17 +158,7 @@ void StartupPage::update(const dash::DashView& v) {
     const size_t s = kNodes + i;
     const SensorRow& r = shownRow(i);
     setText(info_[s], "");
-    p914::SignalState st = p914::SignalState::kNotFitted;
-    if (r.sig >= 0) {
-      st = v.sig_state[r.sig];
-    } else {
-      const dash::ValueView& rv = r.extra == 1 ? v.trans_temp : v.egt2;
-      if (rv.visible) {
-        st = rv.tone == dash::Tone::kFault
-                 ? p914::SignalState::kFault
-                 : (rv.has_value ? p914::SignalState::kOk : p914::SignalState::kStale);
-      }
-    }
+    const p914::SignalState st = v.sig_state[r.sig];
     switch (st) {
       case p914::SignalState::kOk: pillStyle(pill_[s], pill_text_[s], colour::kGreen, "OK"); break;
       case p914::SignalState::kStale: pillStyle(pill_[s], pill_text_[s], colour::kStale, "WAIT"); break;
@@ -197,11 +180,7 @@ bool StartupPage::firstIssue(const dash::DashView& v, int* page) const {
   }
   for (size_t i = 0; i < kSensors; ++i) {
     const SensorRow& r = shownRow(i);
-    const bool fault = r.sig >= 0
-                           ? v.sig_state[r.sig] == p914::SignalState::kFault
-                           : (r.extra == 1 ? v.trans_temp : v.egt2).tone == dash::Tone::kFault &&
-                                 (r.extra == 1 ? v.trans_temp : v.egt2).visible;
-    if (fault) {
+    if (v.sig_state[r.sig] == p914::SignalState::kFault) {
       *page = 1 + static_cast<int>((1 + i) / kRowsPerPage);
       return true;
     }

@@ -73,10 +73,10 @@ The values show up in the `[RX]` lines once a second (`0x100` for throttle and M
 
 ## 8. Try the thermocouples
 
-Wokwi has no thermocouple chip, so the project brings its own pretend MAX31855: the three small chips to the left of the board, from top to bottom **CHT1, CHT2, EGT1**. They start at 185 C, 195 C and 650 C.
+Wokwi has no thermocouple chip, so the project brings its own pretend MAX31855: the small chips to the left of the board, from top to bottom **CHT1, CHT2, EGT1**, with a fourth, **EGT 2**, further left beside EGT 1. They start at 185 C, 195 C, 650 C and 610 C.
 
-1. Switch them on (skip if you already typed `install all on`): type `install cht1 on`, `install cht2 on`, `install egt1 on`.
-2. Watch the `[RX] 0x103 x5 TEMPS cht1_c=185(ok) cht2_c=195(ok) egt1_c=650(ok)` line, or type `sensors`.
+1. Switch them on (skip if you already typed `install all on`): type `install cht1 on`, `install cht2 on`, `install egt1 on`, `install egt2 on`.
+2. Watch the `[RX] 0x103 x5 TEMPS cht1_c=185(ok) cht2_c=195(ok) egt1_c=650(ok)` line and the `[RX] 0x105 x5 TEMPS2 egt2_c=610(ok)` line, or type `sensors`.
 3. Click a chip while the simulation runs to get its sliders: **Probe temperature**, **Chip temperature** and **Fault** (0 none, 1 probe open, 2 shorted to ground, 3 shorted to the supply, 4 no answer).
 4. Set a Fault and, within about a second, that channel reads `--(fault)` in the 0x103 line, and `sensors` names the fault (`chip=open`, `short-gnd`, `short-vcc`, `no-response`). Set it back to 0 and the temperature returns at once.
 5. Push CHT1 above 350 C, or a chip's own temperature above 125 C: that is a fault too (the CHT value is still shown).
@@ -87,11 +87,11 @@ Every fourth second a `THERMO_DIAG` line shows one thermocouple's details. The p
 
 Wokwi has no ADS1115 either, so the project brings a pretend one: the chip below the thermocouples, to the left of the board. Instead of real senders it has sliders for the senders' resistance.
 
-1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on` and `install fuellevel on`.
-2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, or type `sensors`.
-3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)** and **Fault**.
+1. Switch them on (skip if you already typed `install all on` after this update): type `install oiltemp on`, `install fuellevel on` and `install transtemp on`.
+2. Watch the `[RX] 0x104` line: about **90 C** oil temperature and **50 %** fuel, and the `[RX] 0x105` line: about **80 C** transmission temperature (`trans_temp_c=80.0(ok)`), or type `sensors`.
+3. Click the chip while the simulation runs to get its sliders: **Oil temp sender (ohms)**, **Fuel sender (ohms)**, **Trans temp sender (ohms)** and **Fault**. The transmission sender uses the GM curve: 332 ohms is 80 C, 177 ohms is 100 C, 667 ohms is 60 C.
 4. Oil (default `bosch` sender): 186 ohms reads 100 C, 1175 ohms reads 40 C. Fuel (default `240-33` sender): 240 ohms is empty (0 %), 33 ohms full (100 %). The fuel value moves slowly on purpose (about 5 seconds to settle).
-5. Set **Fault** to 1-4 (oil or fuel sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: both show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
+5. Set **Fault** to 1-4 (oil or fuel sender open or shorted) or 6-7 (transmission sender open or shorted): within about half a second that value shows as a fault. 5 makes the chip stop answering: all three show a fault and `sensors` says "no answer from the ADS1115". Back to 0 and the values return at once.
 6. Try another sender type: type `sender` to list them, then `sender fuellevel 0-90`. Now 0 ohms is empty, 45 half and 90 full. Back with `sender fuellevel 240-33`.
 
 ## 10. Try the SD card logger

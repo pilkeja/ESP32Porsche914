@@ -142,6 +142,28 @@ bool decodeTemps(const CanFrame& in, Temps& out) {
 }
 
 // ---------------------------------------------------------------------------
+// 0x105
+// ---------------------------------------------------------------------------
+void packTemps2(const Temps2& in, CanFrame& out) {
+  startFrame(kIdTemps2, out);
+  putI16(&out.data[0], in.egt2_c);
+  putI16(&out.data[2], in.trans_temp_c_x10);
+  putU16(&out.data[4], kNaU16);  // reserved
+  out.data[6] = statusByte(in.egt2_state, in.trans_temp_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeTemps2(const CanFrame& in, Temps2& out) {
+  if (!matches(in, kIdTemps2)) return false;
+  out.egt2_c = getI16(&in.data[0]);
+  out.trans_temp_c_x10 = getI16(&in.data[2]);
+  out.egt2_state = statusAt(in.data[6], 0);
+  out.trans_temp_state = statusAt(in.data[6], 1);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 0x106 and 0x107
 // ---------------------------------------------------------------------------
 void packAir(const Air& in, CanFrame& out) {

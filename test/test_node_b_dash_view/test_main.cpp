@@ -225,6 +225,35 @@ void test_cht_tile_shows_the_problem_head() {
   TEST_ASSERT_EQUAL_STRING("370", v.cht.text);  // 188 C
 }
 
+void test_second_egt_and_trans_temp() {
+  Rig r;
+  cruise(r.b.car);
+  r.b.car.egt2 = 668;
+  r.b.car.trans_temp_c = 88.0f;
+  r.b.run(1000);
+  dash::DashView v = r.view();
+  TEST_ASSERT_TRUE(v.egt2.visible);
+  TEST_ASSERT_TRUE(v.trans_temp.visible);
+  TEST_ASSERT_EQUAL_STRING("1234", v.egt2.text);       // 668 C in F
+  TEST_ASSERT_EQUAL_STRING("190", v.trans_temp.text);  // 88 C in F
+  TEST_ASSERT_EQUAL(Tone::kNormal, v.egt2.tone);
+
+  // The bank that is over the limit takes the EGT alert tone, the other stays normal.
+  r.b.car.egt2 = 880;
+  r.b.run(2100);
+  v = r.view();
+  TEST_ASSERT_EQUAL(Tone::kWarning, v.egt2.tone);
+  TEST_ASSERT_EQUAL(Tone::kNormal, v.egt.tone);
+
+  // Not fitted: both tiles are hidden.
+  r.b.car.egt2_state = bench::kNf;
+  r.b.car.trans_temp_state = bench::kNf;
+  r.b.run(1000);
+  v = r.view();
+  TEST_ASSERT_FALSE(v.egt2.visible);
+  TEST_ASSERT_FALSE(v.trans_temp.visible);
+}
+
 void test_waiting_for_engine_node() {
   Rig r;
   r.b.car.engine_node_on = false;
@@ -283,6 +312,7 @@ int main() {
   RUN_TEST(test_speed_without_gps_node);
   RUN_TEST(test_charge_state);
   RUN_TEST(test_cht_tile_shows_the_problem_head);
+  RUN_TEST(test_second_egt_and_trans_temp);
   RUN_TEST(test_waiting_for_engine_node);
   RUN_TEST(test_nodes_on_diagnostics);
   RUN_TEST(test_knock_text);

@@ -41,6 +41,7 @@ Node B reads only what other nodes already send ([can_map.md](can_map.md)):
 | 0x101 | 10 Hz | Engine stopped, RPM glitches (diagnostics screen) |
 | 0x102 | 20 Hz | Oil pressure, fuel pressure, AFR |
 | 0x103 | 5 Hz | CHT1, CHT2, EGT1 |
+| 0x105 | 5 Hz | EGT CYL 3&4, transmission temperature |
 | 0x104 | 2 Hz | Battery voltage, fuel level, oil temperature |
 | 0x1F0 | 1 Hz | Node A sensor faults and health (diagnostics screen) |
 | 0x301 | 5 Hz | GPS speed, heading, satellites, fix type, immobilizer state (security icon) |
@@ -74,7 +75,7 @@ The look was redesigned to match these images (James, 2026-12-20; every screen s
 - **Peaks:** knock peak and event count per cylinder pair at the top, then engine peaks on one line per pair: RPM | speed, CHT | EGT (x2), oil pressure min | max. Max oil temperature was dropped for space.
 - **Diagnostics:** online nodes, security, fault log, GPS satellites, CAN counters. Reset reason and node state words are left off.
 - **Startup check (new, between the splash and Home):** pages through every node and sensor with a status pill (ON/OK green, WAIT grey, LOST/FAULT red, N/A grey for anything not fitted). It runs for 5 s in total (Settings > STARTUP CHECK TIME, 3 to 20 s, saved in NVS as `chk_s`) and then goes Home. A node LOST or a sensor FAULT keeps it on that page until a tap. It is not in the swipe loop (the loop is Home, Critical, Tuning, Peaks, Diagnostics). Touch stops the auto-run. Tap or swipe left = next page, swipe right = back, hold 2 s = skip to Home; the last page, and any problem page, say TAP TO CONTINUE, and the bottom line otherwise reads `1/3  TAP FOR NEXT`.
-- **Planned sensors, hidden for now:** trans temp and EGT CYL 3&4 have no CAN signal yet (the sensors thread adds them: frame 0x105). `dash_ui::kShowPlannedSensors` (`dash_ui.h`) is false, so the Sensors list, startup check and Peaks leave them out, and Critical hides them while their values are not visible. Flip it when the signals exist.
+- **Trans temp and EGT CYL 3&4:** read from Node A's frame 0x105 (`dash::Sig::kTransTemp` and `kEgt2`), so they have their own rows in the Sensors list, the startup check and (EGT) the Peaks screen. Critical hides a tile while its sensor is not fitted. The EGT alert follows the hotter of the two EGTs and the hotter tile takes the alert colour. There is no alert on the transmission temperature yet: the limits are not agreed (a gearbox warning at about 120 C and a critical at about 140 C are the likely numbers, to be confirmed).
 - **Startup picture:** fixed 3 s (`cfg::kSplashMs`). James's own picture (it has the Porsche crest) is never committed. Save it as `Graphics/porsche_splash.png` (the folder is gitignored); `tools/make_splash.py`, a pre-build script of `env:node_b`, scales it to 480x480 RGB565 into the gitignored `src/node_b/splash_image.c` (about 450 KB of flash, drawn straight from flash) and defines `P914_HAS_CUSTOM_SPLASH`. Without the file the build prints "Startup image: placeholder" and shows the plain "914" splash, which is what CI and the screen previews use.
 
 Open items: the gradient fan is a pre-painted 480x480 RGB565 buffer (about 460 KB) and the LVGL pool is 256 KB, so the board build still needs that buffer allocated in PSRAM (or a bigger pool); Settings > Fuel keeps its first look.
@@ -269,7 +270,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
 - `lib/p914_dash` (no Arduino or IDF headers), native-tested:
-  - `dash_store`: receive-side store. Decodes 0x100-0x104, 0x110, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
   - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
   - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
   - `security`: the security icon state.

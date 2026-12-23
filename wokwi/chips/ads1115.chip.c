@@ -1,7 +1,7 @@
 // ads1115.chip.c - Wokwi model of an ADS1115 16-bit ADC wired as Node A's
 // slow-sender board: a 1 k pull-up from the 3.3 V rail to each sender,
 // AIN0 = oil temperature sender, AIN1 = fuel level sender, AIN2 = the 3.3 V
-// pull-up rail itself, AIN3 = spare (0 V). Wokwi has no ADS1115 part, and
+// pull-up rail itself, AIN3 = transmission temperature sender. Wokwi has no ADS1115 part, and
 // its potentiometers cannot model a resistive sender, so the chip has
 // sliders for the sender resistances instead. Built to ads1115.chip.wasm;
 // see README.md here.
@@ -17,8 +17,11 @@
 //                           243 = about 90 C, 186 = 100 C, 1175 = 40 C
 //   Fuel sender (ohms), firmware default 240-33 preset:
 //                           240 = empty, 136 = half, 33 = full
+//   Trans temp sender (ohms), firmware default GM-style NTC preset:
+//                           332 = about 80 C, 177 = 100 C, 667 = 60 C
 //   Fault: 0 none, 1 oil sender open, 2 oil sender shorted, 3 fuel sender
-//          open, 4 fuel sender shorted, 5 chip does not answer
+//          open, 4 fuel sender shorted, 5 chip does not answer, 6 trans
+//          sender open, 7 trans sender shorted
 //
 // Not modelled: conversion time, differential inputs, the comparator,
 // noise and the chip's own errors.
@@ -31,6 +34,7 @@
 typedef struct {
   uint32_t attr_oil;
   uint32_t attr_fuel;
+  uint32_t attr_trans;
   uint32_t attr_fault;
   uint8_t pointer;
   uint8_t byte_index;  // bytes of this transfer so far
@@ -55,6 +59,7 @@ static float input_mv(chip_state_t *chip, uint32_t input) {
     case 0: return sender_mv(attr_read_float(chip->attr_oil), fault == 1, fault == 2);
     case 1: return sender_mv(attr_read_float(chip->attr_fuel), fault == 3, fault == 4);
     case 2: return RAIL_MV;
+    case 3: return sender_mv(attr_read_float(chip->attr_trans), fault == 6, fault == 7);
     default: return 0.0f;
   }
 }
@@ -121,6 +126,7 @@ void chip_init(void) {
   chip_state_t *chip = &chip_state;
   chip->attr_oil = attr_init_float("oilOhms", 243.0f);
   chip->attr_fuel = attr_init_float("fuelOhms", 136.0f);
+  chip->attr_trans = attr_init_float("transOhms", 332.0f);
   chip->attr_fault = attr_init("fault", 0);
   chip->pointer = 0;
   chip->byte_index = 0;

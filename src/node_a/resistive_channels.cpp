@@ -18,6 +18,11 @@ const ResistiveChannelDef kResistiveChannels[kResistiveChannelCount] = {
      cfg::kFuelLevelPresets,
      static_cast<uint8_t>(sizeof(cfg::kFuelLevelPresets) / sizeof(cfg::kFuelLevelPresets[0])),
      cfg::kFuelLevelDefaultPreset, nullptr, 0.0f, 0.0f},
+    {"transtemp", "C", cfg::kAdsInputTransTemp, SignalId::kTransTemp, sc::kTransTemp,
+     cfg::kTransTempPresets,
+     static_cast<uint8_t>(sizeof(cfg::kTransTempPresets) / sizeof(cfg::kTransTempPresets[0])),
+     cfg::kTransTempDefaultPreset, &cfg::kOilBetaBase, cfg::kOilBetaDefaultR25,
+     cfg::kOilBetaDefaultB},
 };
 
 const ResistiveChannelDef& resistiveChannel(ResistiveChannel ch) {

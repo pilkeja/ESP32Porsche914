@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **7** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **9** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature).
 
 **Coming in version 8:** the GPS messages (0x050, 0x300, 0x301) move to the new [[GPS Node|GPS-Node]] (Node F) with the same contents, and the security state moves out of 0x301 into its own message from Node C, 0x310.
 
@@ -34,6 +34,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x101 | A | 10 per second | RPM detail: raw RPM, ignition pulse timing, glitch count | Live |
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
+| 0x105 | A | 5 per second | Second exhaust temp (cylinders 3&4), transmission temperature | Built (sensors PR) |
 | 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
 | 0x106 | A | every 10 seconds | Air pressure, air temperature, humidity (for the log) | Built (air and fuel PR) |
 | 0x107 | A | when it changes, and every 30 seconds | The fuel blend you set on the dash (for the log) | Built (air and fuel PR) |
@@ -55,7 +56,7 @@ The whole bus is expected to run at about 6% of its capacity, so there is plenty
 - **Engine stopped:** if no ignition pulse arrives for a quarter of a second, RPM reads 0 and that's treated as normal, not a fault.
 - **Over-rev:** above 8500 RPM the value is still sent, but marked as a fault.
 - A receiver treats a value as stale after it misses three messages in a row.
-- **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2 and EGT in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
+- **Thermocouple details:** every fourth 0x1F0 message describes one thermocouple (CHT1, CHT2, EGT1 and EGT2 in turn): what is wrong with it if anything (open, shorted to ground, shorted to the supply, no answer), the converter chip's own temperature, and how many odd readings it has had since start-up.
 - **Installed sensors:** one of the 0x1F0 turns lists which sensors are switched on at Node A, which of those have a fault, and which have gone quiet. The dash uses it to hide sensors that aren't fitted.
 - **SD logger:** the node health turn of 0x1F0 says whether Node A's black box is logging, still starting, in trouble (card full or failing) or has no card. See [[SD Card Logging|SD-Card-Logging]].
 - **Switching sensors from the dash:** the dash sends Node A a "set installed" command with the sensors to switch on or off. Node A saves it and answers with its new list. It says no while the engine is turning, and it only takes this command from the dash. If no answer comes, the dash simply asks again (asking twice does no harm).

@@ -147,7 +147,8 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
   const Reading afr = store.read(Sig::kAfr, now_us);
   const Reading cht1 = store.read(Sig::kCht1, now_us);
   const Reading cht2 = store.read(Sig::kCht2, now_us);
-  const Reading egt = store.read(Sig::kEgt1, now_us);
+  const Reading egt1 = store.read(Sig::kEgt1, now_us);
+  const Reading egt2 = store.read(Sig::kEgt2, now_us);
   const Reading batt = store.read(Sig::kBatt, now_us);
   const Reading fuel_l = store.read(Sig::kFuelLevel, now_us);
   const Reading oil_t = store.read(Sig::kOilTemp, now_us);
@@ -205,10 +206,12 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
     apply(AlertId::kLeanUnderLoad, Cond::kInvalid, 0.0f, 0, now_us);
   }
 
-  // EGT
-  if (ok(egt)) {
-    apply(AlertId::kEgtHigh, high(egt.value, cfg_.egt_warn_c, cfg_.egt_warn_c - cfg_.egt_clear_c),
-          egt.value, cfg_.egt_hold_ms, now_us);
+  // EGT: the hotter of the two banks that read OK.
+  if (ok(egt1) || ok(egt2)) {
+    const float hot = ok(egt1) && ok(egt2) ? std::max(egt1.value, egt2.value)
+                                           : (ok(egt1) ? egt1.value : egt2.value);
+    apply(AlertId::kEgtHigh, high(hot, cfg_.egt_warn_c, cfg_.egt_warn_c - cfg_.egt_clear_c),
+          hot, cfg_.egt_hold_ms, now_us);
   } else {
     apply(AlertId::kEgtHigh, Cond::kInvalid, 0.0f, 0, now_us);
   }

@@ -11,7 +11,7 @@ Five main screens, so everything you need while driving is close at hand. Swipe 
 | # | Screen | Shows |
 |---|---|---|
 | 1 | Home | RPM gauge with the gradient sweep, MPH in the centre ring, fuel, oil temperature, cylinder head temperature and battery |
-| 2 | Critical | Oil pressure and temperature, fuel pressure, both cylinder head temperatures (cylinders 1&2 and 3&4) and exhaust temperature. Trans temp and the second exhaust temperature appear once those sensors are fitted. |
+| 2 | Critical | Oil pressure and temperature, fuel pressure, both cylinder head temperatures (cylinders 1&2 and 3&4) and exhaust temperature. Trans temp and the second exhaust temperature (cylinders 3&4) show up once those sensors are switched on. The exhaust warning watches whichever of the two exhaust temperatures is hotter. |
 | 3 | Engine tuning | Air/fuel ratio, manifold pressure and throttle position |
 | 4 | Peaks | Knock for each side of the engine at the top (a knock matters), then highest RPM, speed and temperatures and lowest and highest oil pressure. Hold 2 s to reset. |
 | 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |

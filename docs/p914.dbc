@@ -1,4 +1,4 @@
-VERSION "P914 protocol 8"
+VERSION "P914 protocol 9"
 
 
 NS_ :
@@ -53,6 +53,13 @@ BO_ 259 Temps: 8 NodeA
  SG_ Cht1State : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Cht2State : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Egt1State : 52|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 261 Temps2: 8 NodeA
+ SG_ Egt2C : 0|16@1- (1,0) [-32768|32766] "degC" NodeB,NodeC
+ SG_ TransTempC : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ Egt2State : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ TransTempState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
 BO_ 260 Slow: 8 NodeA
@@ -131,6 +138,10 @@ BO_ 496 NodeADiag: 8 NodeA
  SG_ Egt1ColdJunctionC m8 : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
  SG_ Egt1ChipFaults m8 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ Egt1BadReads m8 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
+ SG_ Egt2Faults m14 : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Egt2ColdJunctionC m14 : 16|16@1- (0.1,0) [-3276.8|3276.6] "degC" NodeB,NodeC
+ SG_ Egt2ChipFaults m14 : 32|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ Egt2BadReads m14 : 48|16@1+ (1,0) [0|65535] "" NodeB,NodeC
 
 BO_ 768 GpsPos: 8 NodeC
  SG_ LatDeg : 0|32@1- (1E-007,0) [-90|90] "deg" NodeA,NodeB
@@ -149,14 +160,14 @@ BO_ 1538 DashCommand: 8 NodeB
  SG_ TargetNode : 0|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
  SG_ CmdId M : 8|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
  SG_ ChangeMask m1 : 16|16@1+ (1,0) [0|8191] "" NodeA
- SG_ InstalledBits m1 : 32|16@1+ (1,0) [0|8191] "" NodeA
+ SG_ InstalledBits m1 : 32|16@1+ (1,0) [0|32767] "" NodeA
  SG_ Token m1 : 48|8@1+ (1,0) [0|255] "" NodeA
 
 BO_ 1665 NodeAReply: 8 NodeA
  SG_ ToNode : 0|8@1+ (1,0) [0|255] "" NodeB,NodeC,NodeD,NodeE
  SG_ CmdId M : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC,NodeD,NodeE
  SG_ Result : 16|8@1+ (1,0) [0|255] "" NodeB,NodeC,NodeD,NodeE
- SG_ InstalledMask m1 : 24|16@1+ (1,0) [0|8191] "" NodeB
+ SG_ InstalledMask m1 : 24|16@1+ (1,0) [0|32767] "" NodeB
  SG_ Token m1 : 40|8@1+ (1,0) [0|255] "" NodeB
 
 BO_ 1795 HeartbeatNodeC: 8 NodeC
@@ -204,10 +215,13 @@ CM_ BO_ 260 "Slow values, 2 Hz. Missing values are 0xFFFF / 0x7FFF with state 3 
 CM_ SG_ 260 BattMv "Battery voltage. 0xFFFF = not available.";
 CM_ SG_ 260 FuelLevelPct "Fuel level, 0 empty to 100 full (resistive float sender on the ADS1115, smoothed). 0xFFFF = not available.";
 CM_ SG_ 260 OilTempC "Oil temperature (NTC sender on the ADS1115). 0x7FFF = not available.";
-CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 0x7FFF with state 3 (not fitted); a probe fault is 0x7FFF with state 2 (fault), details in 0x1F0 index 6-8.";
+CM_ BO_ 259 "Temperatures, 5 Hz, MAX31855K on Type-K probes. Missing values are 0x7FFF with state 3 (not fitted); a probe fault is 0x7FFF with state 2 (fault), details in 0x1F0 index 6-8 (EGT 3&4 is in 0x105).";
 CM_ SG_ 259 Cht1C "Cylinder head temperature 1. 0x7FFF = not available.";
 CM_ SG_ 259 Cht2C "Cylinder head temperature 2. 0x7FFF = not available.";
-CM_ SG_ 259 Egt1C "Exhaust gas temperature 1. 0x7FFF = not available.";
+CM_ SG_ 259 Egt1C "Exhaust gas temperature 1 (cylinders 1&2). 0x7FFF = not available.";
+CM_ BO_ 261 "More temperatures, 5 Hz. EGT cylinders 3&4 from a MAX31855K on a Type-K probe, and the transmission temperature from an NTC sender on the ADS1115. Bytes 4-5 are reserved (0xFFFF). Missing values are 0x7FFF with state 3 (not fitted); a sensor fault is 0x7FFF with state 2 (fault). EGT2 details are in 0x1F0 index 14.";
+CM_ SG_ 261 Egt2C "Exhaust gas temperature 2 (cylinders 3&4). 0x7FFF = not available.";
+CM_ SG_ 261 TransTempC "Transmission temperature. 0x7FFF = not available.";
 CM_ BO_ 262 "Air from Node A's BME280, every 10 s. Logged for tuning, not shown on the dash. Pressure is the sensor's own (station) pressure, not corrected to sea level. Missing values are 0xFFFF / 0x7FFF with state 3 (not fitted). A BMP280 has no humidity: HumidityPct 0xFFFF with state 3.";
 CM_ SG_ 262 BaroHpa "Air pressure at the sensor. 0xFFFF = not available.";
 CM_ SG_ 262 AirTempC "Air temperature at the sensor. 0x7FFF = not available.";
@@ -225,7 +239,7 @@ CM_ BO_ 769 "GPS status and immobilizer state from Node C, 5 Hz. No status byte:
 CM_ SG_ 769 FixType "0 no fix, 2 2D, 3 3D, 255 not available.";
 CM_ SG_ 769 ImmobilizerMode "Immobilizer mode. The whole byte 0xFF (mode 7 with link bit) = not available.";
 CM_ SG_ 769 CellLinkUp "1 = cellular link up, so remote commands can reach Node C.";
-CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check, 0xFD = sensor setup, then one thermocouple record (6 CHT1, 7 CHT2, 8 EGT1 in turn).";
+CM_ BO_ 496 "Node A diagnostics, 1 Hz rotating, one record per frame. Index 0xFF = node health, 0xFE = board check, 0xFD = sensor setup, then one thermocouple record (6 CHT1, 7 CHT2, 8 EGT1, 14 EGT2 in turn).";
 CM_ SG_ 496 Cht1Faults "CHT1 fault bits (same as FaultFlags). 0 = OK.";
 CM_ SG_ 496 Cht1ColdJunctionC "CHT1 MAX31855 chip temperature. Raw 0x7FFF = not available.";
 CM_ SG_ 496 Cht1ChipFaults "CHT1 chip faults: 0 probe open, 1 short to GND, 2 short to VCC, 3 no SPI answer, 4 chip temperature out of range.";
@@ -238,7 +252,11 @@ CM_ SG_ 496 Egt1Faults "EGT1 fault bits (same as FaultFlags). 0 = OK.";
 CM_ SG_ 496 Egt1ColdJunctionC "EGT1 MAX31855 chip temperature. Raw 0x7FFF = not available.";
 CM_ SG_ 496 Egt1ChipFaults "EGT1 chip faults, same bits as Cht1ChipFaults.";
 CM_ SG_ 496 Egt1BadReads "EGT1 bad reads since boot, debounced glitches included. Saturates at 65535.";
-CM_ SG_ 496 InstalledMask "Sensor channels installed on Node A, one bit each: 0 RPM, 1 TPS, 2 MAP, 3 oil pressure, 4 fuel pressure, 5 AFR, 6 CHT1, 7 CHT2, 8 EGT1, 9 battery, 10 fuel level, 11 oil temp, 12 5 V sensor supply.";
+CM_ SG_ 496 Egt2Faults "EGT2 (cylinders 3&4) fault bits (same as FaultFlags). 0 = OK.";
+CM_ SG_ 496 Egt2ColdJunctionC "EGT2 MAX31855 chip temperature. Raw 0x7FFF = not available.";
+CM_ SG_ 496 Egt2ChipFaults "EGT2 chip faults, same bits as Cht1ChipFaults.";
+CM_ SG_ 496 Egt2BadReads "EGT2 bad reads since boot, debounced glitches included. Saturates at 65535.";
+CM_ SG_ 496 InstalledMask "Sensor channels installed on Node A, one bit each: 0 RPM, 1 TPS, 2 MAP, 3 oil pressure, 4 fuel pressure, 5 AFR, 6 CHT1, 7 CHT2, 8 EGT1, 9 battery, 10 fuel level, 11 oil temp, 12 5 V sensor supply, 13 transmission temp, 14 EGT2 (cylinders 3&4).";
 CM_ SG_ 496 FaultChannelMask "Installed channels whose state is fault (same bits as InstalledMask).";
 CM_ SG_ 496 StaleChannelMask "Installed channels with no fresh reading (same bits as InstalledMask).";
 CM_ SG_ 496 FaultFlags "Fault bits: 0 stale, 1 out of range, 2 open circuit, 3 short circuit, 4 not initialized, 5 comm error. 0 = OK.";
@@ -281,6 +299,7 @@ BA_ "GenMsgCycleTime" BO_ 257 100;
 BA_ "GenMsgCycleTime" BO_ 258 50;
 BA_ "GenMsgCycleTime" BO_ 259 200;
 BA_ "GenMsgCycleTime" BO_ 260 500;
+BA_ "GenMsgCycleTime" BO_ 261 200;
 BA_ "GenMsgCycleTime" BO_ 262 10000;
 BA_ "GenMsgCycleTime" BO_ 263 30000;
 BA_ "GenMsgCycleTime" BO_ 496 1000;
@@ -302,6 +321,8 @@ VAL_ 258 AfrState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Cht2State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 259 Egt1State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 261 Egt2State 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 261 TransTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 769 ImmobilizerMode 0 "Disarmed" 1 "Armed" 2 "Immobilized" 3 "Fault" 4 "BlockPending" 7 "NA" ;
 VAL_ 260 BattState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 260 FuelLevelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;

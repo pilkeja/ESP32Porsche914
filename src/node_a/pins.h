@@ -67,17 +67,18 @@ constexpr uint8_t kSensorSupplySense = 10;
 
 // ---------------------------------------------------------------------------
 // Thermocouple SPI bus (SPI2 / FSPI), one MAX31855K per Type-K probe. The
-// MAX31855 only sends, so MOSI is not used by it; it stays reserved for this
-// bus (a MAX31856 or another SPI part would need it). The SD card gets its own
-// bus on GPIO 39-42 (docs/architecture.md), so slow SD writes never delay a
-// temperature read.
+// MAX31855 only sends, so the bus has no MOSI pin: the SPI driver is started
+// without one, which frees GPIO 11 (the S3's default FSPI MOSI) for the fourth
+// chip select. A part that needs MOSI (a MAX31856, say) cannot join this bus.
+// The SD card gets its own bus on GPIO 39-42 (docs/architecture.md), so slow
+// SD writes never delay a temperature read.
 // ---------------------------------------------------------------------------
-constexpr uint8_t kThermoMosi = 11;
 constexpr uint8_t kThermoSck = 12;
 constexpr uint8_t kThermoMiso = 13;
 constexpr uint8_t kCsCht1 = 14;
 constexpr uint8_t kCsCht2 = 15;
 constexpr uint8_t kCsEgt1 = 16;
+constexpr uint8_t kCsEgt2 = 11;  // EGT cylinders 3&4 (was the unused MOSI pin)
 
 // ---------------------------------------------------------------------------
 // I2C bus (I2C0): ADS1115 16-bit ADC for the slow resistive senders (oil
@@ -193,7 +194,7 @@ static_assert(allAdc1(kBringUpAdcPins, sizeof(kBringUpAdcPins)), "Bring-up ADC p
 
 // Thermocouple bus: usable pins, no clash with analog, RPM or each other,
 // and every one tested by bring-up.
-constexpr uint8_t kThermoPins[] = {kThermoMosi, kThermoSck, kThermoMiso, kCsCht1, kCsCht2, kCsEgt1};
+constexpr uint8_t kThermoPins[] = {kThermoSck, kThermoMiso, kCsCht1, kCsCht2, kCsEgt1, kCsEgt2};
 static_assert(listIsUsable(kThermoPins, sizeof(kThermoPins)),
               "Thermocouple pins: reserved, LED, CAN or duplicate pin");
 static_assert(!contains(kThermoPins, sizeof(kThermoPins), kRpmIn), "Thermocouple pin clashes with RPM");

@@ -125,6 +125,8 @@ void cruise(bench::Car& c) {
   c.cht1 = 188;
   c.cht2 = 196;
   c.egt = 705;
+  c.egt2 = 668;
+  c.trans_temp_c = 88.0f;
   c.batt_v = 14.2f;
   c.fuel_pct = 72.0f;
   c.oil_temp_c = 98.0f;
@@ -234,20 +236,8 @@ void renderAll() {
 
   show(Screen::kHome, cruising.view());
   capture("02_home_rpm", "Home: RPM fan, MPH in the red ring, fuel, oil, CHT, battery");
-  {  // Trans temp and the second EGT have no CAN signal yet: made up here.
-    dash::DashView v = cruising.view();
-    auto fill = [](dash::ValueView& vv, const char* text, float fraction) {
-      vv.visible = true;
-      vv.has_value = true;
-      vv.tone = dash::Tone::kNormal;
-      std::snprintf(vv.text, sizeof(vv.text), "%s", text);
-      vv.fraction = fraction;
-    };
-    fill(v.trans_temp, "188", 0.42f);
-    fill(v.egt2, "1360", 0.62f);
-    show(Screen::kCritical, v);
-  }
-  capture("04_critical", "Critical: all normal (trans temp and EGT 3&4 use sample values; they stay hidden until those sensors exist)");
+  show(Screen::kCritical, cruising.view());
+  capture("04_critical", "Critical: all normal");
 
   {  // Oil temperature high (warning): amber tile and banner.
     Rig r;
@@ -258,11 +248,12 @@ void renderAll() {
     capture("05_critical_warning", "Critical: oil temp warning (amber tile and banner)");
   }
 
-  {  // Fuel pressure sensor fault and EGT not fitted.
+  {  // Fuel pressure sensor fault and both EGTs not fitted.
     Rig r;
     cruise(r.b.car);
     r.b.car.fuel_state = bench::kFault;
     r.b.car.egt_state = bench::kNf;
+    r.b.car.egt2_state = bench::kNf;
     r.run(3000);
     show(Screen::kCritical, r.view());
     capture("06_critical_fault", "Critical: fuel pressure in fault, EGT not fitted (tiles reflow)");
@@ -296,7 +287,9 @@ void renderAll() {
     r.b.car.egt_state = bench::kNf;
     r.run(2000);
     dash_ui::SensorSetup s;
-    s.installed = 0x0FFF & ~(1u << p914::sensor_channel::kEgt1);
+    s.installed = (0x0FFFu | (1u << p914::sensor_channel::kTransTemp) |
+                   (1u << p914::sensor_channel::kEgt2)) &
+                  ~(1u << p914::sensor_channel::kEgt1);
     s.fitted_nodes = kAllNodes;
     g_ui.setSensorSetup(s);
     show(Screen::kSensors, r.view());

@@ -10,9 +10,8 @@ namespace dash_ui {
 namespace detail {
 namespace {
 
-// Channel order is p914::sensor_channel, which matches dash::Sig for the
-// first 12 channels. The last two (trans temp, EGT cylinders 3&4) are planned
-// channels: no CAN signal behind them yet (see docs/node_b_ui.md).
+// Channel order is p914::sensor_channel (without the 5 V supply monitor), which
+// matches the first 14 dash::Sig values.
 const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL PRESS",
                                     "FUEL PRESS", "AFR",       "CHT CYL 1&2", "CHT CYL 3&4",
                                     "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
@@ -21,7 +20,7 @@ constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeCha
 const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
 
 // Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
-// (not shown), so the two planned channels use bits 13 and 14.
+// (not shown), so trans temp and EGT cylinders 3&4 use bits 13 and 14.
 uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }  // bit 12 = 5 V monitor
 
 lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
@@ -124,17 +123,11 @@ void SensorsPage::update(const dash::DashView& v) {
   // when not installed (helps when wiring in a new sensor).
   for (size_t i = 0; i < kChannels; ++i) {
     uint32_t c = colour::kText;
-    if (i < kSignalChannels) {
-      switch (v.sig_state[i]) {
-        case p914::SignalState::kOk: c = colour::kText; break;
-        case p914::SignalState::kStale:
-        case p914::SignalState::kFault: c = colour::kAmber; break;
-        case p914::SignalState::kNotFitted: c = colour::kStale; break;
-      }
-    } else {
-      const dash::ValueView& pv = i == kSignalChannels ? v.trans_temp : v.egt2;
-      if (!pv.visible) c = colour::kStale;
-      else if (!pv.has_value || pv.tone == dash::Tone::kFault) c = colour::kAmber;
+    switch (v.sig_state[i]) {
+      case p914::SignalState::kOk: c = colour::kText; break;
+      case p914::SignalState::kStale:
+      case p914::SignalState::kFault: c = colour::kAmber; break;
+      case p914::SignalState::kNotFitted: c = colour::kStale; break;
     }
     if (!lv_obj_is_checked(box_[i])) c = colour::kStale;
     setColour(box_[i], hex(c));

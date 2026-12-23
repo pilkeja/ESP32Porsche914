@@ -11,12 +11,11 @@ namespace detail {
 namespace {
 
 // Pairs across the screen: RPM | speed, CHT | EGT per cylinder pair, oil pressure
-// min | max, then oil temp. kNone: no peak behind it yet (EGT 3&4).
-constexpr int kNone = -1;
+// min | max.
 constexpr int kCellPeak[PeaksPage::kCells] = {
     static_cast<int>(dash::Peak::kMaxRpm),     static_cast<int>(dash::Peak::kMaxSpeed),
     static_cast<int>(dash::Peak::kMaxCht1),    static_cast<int>(dash::Peak::kMaxEgt),
-    static_cast<int>(dash::Peak::kMaxCht2),    kNone,
+    static_cast<int>(dash::Peak::kMaxCht2),    static_cast<int>(dash::Peak::kMaxEgt2),
     static_cast<int>(dash::Peak::kMinOil),     static_cast<int>(dash::Peak::kMaxOil)};
 const char* const kCellName[PeaksPage::kCells] = {
     "RPM",      "SPEED",    "CHT 1&2", "EGT 1&2",
@@ -64,14 +63,6 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
 void PeaksPage::update(const dash::DashView& v) {
   char txt[24];
   for (size_t i = 0; i < kCells; ++i) {
-    if (kCellPeak[i] == kNone) {  // EGT 3&4: no sensor yet, hidden until planned sensors are on
-      setVisible(cap_[i], kShowPlannedSensors);
-      setVisible(val_[i], kShowPlannedSensors);
-      if (!kShowPlannedSensors) continue;
-      setText(val_[i], v.egt2.visible ? "---" : "N/A");
-      setColour(val_[i], hex(colour::kStale));
-      continue;
-    }
     const dash::ValueView& p = v.peak[kCellPeak[i]];
     setVisible(cap_[i], p.visible);
     setVisible(val_[i], p.visible);

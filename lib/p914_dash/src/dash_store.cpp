@@ -13,6 +13,7 @@ constexpr uint32_t kPeriodRpmDetailMs = 100;   // 0x101
 constexpr uint32_t kPeriodFluidsMs = 50;       // 0x102
 constexpr uint32_t kPeriodTempsMs = 200;       // 0x103
 constexpr uint32_t kPeriodSlowMs = 500;        // 0x104
+constexpr uint32_t kPeriodTemps2Ms = 200;      // 0x105
 constexpr uint32_t kPeriodGpsStatusMs = 200;   // 0x301
 constexpr uint32_t kPeriodKnockMs = 50;        // 0x110
 
@@ -36,6 +37,8 @@ constexpr SigInfo kSigInfo[kSigCount] = {
     {"BATTERY", kPeriodSlowMs, p914::kNodeEngine, false},
     {"FUEL LEVEL", kPeriodSlowMs, p914::kNodeEngine, false},
     {"OIL TEMP", kPeriodSlowMs, p914::kNodeEngine, false},
+    {"TRANS TEMP", kPeriodTemps2Ms, p914::kNodeEngine, false},
+    {"EGT CYL 3&4", kPeriodTemps2Ms, p914::kNodeEngine, false},
     {"KNOCK 1-2", kPeriodKnockMs, p914::kNodeKnock, true},
     {"KNOCK 3-4", kPeriodKnockMs, p914::kNodeKnock, true},
 };
@@ -100,6 +103,13 @@ bool DashStore::onFrame(const p914::CanFrame& f, int64_t now_us) {
     put(Sig::kCht1, static_cast<float>(t.cht1_c), t.cht1_c != kNaI16, t.cht1_state, now_us);
     put(Sig::kCht2, static_cast<float>(t.cht2_c), t.cht2_c != kNaI16, t.cht2_state, now_us);
     put(Sig::kEgt1, static_cast<float>(t.egt1_c), t.egt1_c != kNaI16, t.egt1_state, now_us);
+    return true;
+  }
+  p914::Temps2 t2;
+  if (p914::decodeTemps2(f, t2)) {
+    put(Sig::kEgt2, static_cast<float>(t2.egt2_c), t2.egt2_c != kNaI16, t2.egt2_state, now_us);
+    put(Sig::kTransTemp, t2.trans_temp_c_x10 / 10.0f, t2.trans_temp_c_x10 != kNaI16,
+        t2.trans_temp_state, now_us);
     return true;
   }
   p914::Slow sl;

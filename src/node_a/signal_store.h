@@ -35,6 +35,9 @@ enum class SignalId : uint8_t {
   kBatteryMv,  // millivolts
   kFuelLevel,  // % full
   kOilTemp,    // deg C
+  // 0x105 more temperatures
+  kEgt2,       // deg C, exhaust gas cylinders 3&4
+  kTransTemp,  // deg C, transmission
   // 0x106 air (BME280)
   kBaroHpa,       // station pressure, hPa
   kAirTempC,      // deg C
@@ -45,12 +48,15 @@ enum class SignalId : uint8_t {
   kCht1ColdJunction,  // deg C, the MAX31855's own temperature
   kCht2ColdJunction,
   kEgt1ColdJunction,
+  kEgt2ColdJunction,
   kCht1ChipFaults,  // p914::thermo_fault bits
   kCht2ChipFaults,
   kEgt1ChipFaults,
+  kEgt2ChipFaults,
   kCht1BadReads,  // bad reads since boot, debounced ones included
   kCht2BadReads,
   kEgt1BadReads,
+  kEgt2BadReads,
   // Node health (heartbeat and 0x1F0 index 0xFF)
   kUptimeS,       // seconds since boot
   kNodeState,     // p914::NodeState

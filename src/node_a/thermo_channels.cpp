@@ -14,6 +14,8 @@ const ThermoChannelDef kThermoChannels[kThermoChannelCount] = {
      SignalId::kCht2ChipFaults, SignalId::kCht2BadReads, sc::kCht2, &cfg::kChtSensor},
     {"egt1", pins::kCsEgt1, SignalId::kEgt1, SignalId::kEgt1ColdJunction,
      SignalId::kEgt1ChipFaults, SignalId::kEgt1BadReads, sc::kEgt1, &cfg::kEgtSensor},
+    {"egt2", pins::kCsEgt2, SignalId::kEgt2, SignalId::kEgt2ColdJunction,
+     SignalId::kEgt2ChipFaults, SignalId::kEgt2BadReads, sc::kEgt2, &cfg::kEgtSensor},
 };
 
 const ThermoChannelDef& thermoChannel(ThermoChannel ch) {

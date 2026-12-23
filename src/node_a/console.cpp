@@ -43,7 +43,7 @@ enum class SecretInput : uint8_t { kNone, kWifiPass, kWebPass };
 SecretInput g_expect = SecretInput::kNone;
 
 constexpr const char* kNames =
-    "rpm supply tps map oil fuel afr batt cht1 cht2 egt1 oiltemp fuellevel";
+    "rpm supply tps map oil fuel afr batt cht1 cht2 egt1 egt2 oiltemp fuellevel transtemp";
 
 // One write per line (CR LF) so lines from other tasks cannot interleave.
 void say(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -162,12 +162,12 @@ bool parseUint(const char* s, unsigned long& out);
 void doSender(const char* name, const char* preset, const char* a, const char* b) {
   if (name == nullptr) {
     for (size_t i = 0; i < kResistiveChannelCount; ++i) printSender(i);
-    say("Change with: sender <oiltemp|fuellevel> <preset>  (beta: sender oiltemp beta <R25> <B>)");
+    say("Change with: sender <oiltemp|fuellevel|transtemp> <preset>  (beta: sender oiltemp beta <R25> <B>)");
     return;
   }
   const int r = findResistive(name);
   if (r < 0) {
-    say("Usage: sender <oiltemp|fuellevel> <preset>. Type 'sender' for the list.");
+    say("Usage: sender <oiltemp|fuellevel|transtemp> <preset>. Type 'sender' for the list.");
     return;
   }
   const ResistiveChannel ch = static_cast<ResistiveChannel>(r);
@@ -254,7 +254,7 @@ void printHelp() {
   say("  install <name|all> on|off    switch a sensor channel on or off (saved)");
   say("  cal <name> <offset> <scale>  value = curve x scale + offset (saved)");
   say("  cal <name> reset             offset 0, scale 1");
-  say("  sender [oiltemp|fuellevel [preset]]  oil temp / fuel sender type (saved)");
+  say("  sender [oiltemp|fuellevel|transtemp [preset]]  oil temp / fuel / trans temp sender type (saved)");
   say("  air                          air pressure / temperature sensor (BME280) status");
   say("  fuel                         fuel blend written into the logs");
   say("  fuel <pct1> <oct1> <oct2>    set it: pct1 percent of fuel 1 (octane oct1), rest fuel 2 (oct2)");

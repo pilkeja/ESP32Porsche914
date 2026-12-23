@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(8, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(9, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +374,67 @@ void test_temps_round_trip_negative() {
   TEST_ASSERT_EQUAL_INT16(-12, out.cht2_c);
   TEST_ASSERT_EQUAL_INT16(750, out.egt1_c);
   TEST_ASSERT_EQUAL_UINT8(255, out.seq);
+}
+
+void test_temps2_round_trip_and_layout() {
+  p914::Temps2 in;
+  in.egt2_c = 812;
+  in.trans_temp_c_x10 = -45;  // -4.5 C
+  in.egt2_state = SignalState::kOk;
+  in.trans_temp_state = SignalState::kFault;
+  in.seq = 77;
+
+  CanFrame f;
+  p914::packTemps2(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x105, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8(0x2C, f.data[0]);  // 812 = 0x032C
+  TEST_ASSERT_EQUAL_HEX8(0x03, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xD3, f.data[2]);  // -45 = 0xFFD3
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[4]);  // reserved, 0xFFFF
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[5]);
+  TEST_ASSERT_EQUAL_HEX8(0xF8, f.data[6]);  // egt2 OK (0), trans fault (2), 3rd and 4th n/f (3)
+  TEST_ASSERT_EQUAL_UINT8(77, f.data[7]);
+
+  p914::Temps2 out;
+  TEST_ASSERT_TRUE(p914::decodeTemps2(f, out));
+  TEST_ASSERT_EQUAL_INT16(812, out.egt2_c);
+  TEST_ASSERT_EQUAL_INT16(-45, out.trans_temp_c_x10);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.egt2_state);
+  TEST_ASSERT_EQUAL(SignalState::kFault, out.trans_temp_state);
+  TEST_ASSERT_EQUAL_UINT8(77, out.seq);
+}
+
+void test_temps2_defaults_and_rejects_other_frames() {
+  CanFrame f;
+  p914::packTemps2(p914::Temps2{}, f);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[0]);  // 0x7FFF little-endian
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[1]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[2]);
+  TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[3]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // both not fitted
+
+  p914::Temps2 t2;
+  p914::Temps t;
+  p914::packTemps(p914::Temps{}, f);
+  TEST_ASSERT_FALSE(p914::decodeTemps2(f, t2));  // 0x103 is not 0x105
+  p914::packTemps2(p914::Temps2{}, f);
+  TEST_ASSERT_FALSE(p914::decodeTemps(f, t));
+  f.dlc = 7;
+  TEST_ASSERT_FALSE(p914::decodeTemps2(f, t2));
+}
+
+void test_new_sensor_channels() {
+  namespace sc = p914::sensor_channel;
+  TEST_ASSERT_EQUAL_UINT8(13, sc::kTransTemp);
+  TEST_ASSERT_EQUAL_UINT8(14, sc::kEgt2);
+  TEST_ASSERT_EQUAL_UINT8(15, sc::kCount);
+  TEST_ASSERT_EQUAL_HEX16(0x2000, sc::mask(sc::kTransTemp));
+  TEST_ASSERT_EQUAL_HEX16(0x4000, sc::mask(sc::kEgt2));
+  TEST_ASSERT_EQUAL_HEX16(0x7FFF, p914::kAllSensorChannels);
+  TEST_ASSERT_TRUE(p914::isThermoDiagIndex(sc::kEgt2));
+  TEST_ASSERT_FALSE(p914::isThermoDiagIndex(sc::kTransTemp));  // a resistive channel
 }
 
 void test_slow_round_trip() {
@@ -520,6 +581,7 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x102, p914::kIdFluids);
   TEST_ASSERT_EQUAL_HEX16(0x103, p914::kIdTemps);
   TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
+  TEST_ASSERT_EQUAL_HEX16(0x105, p914::kIdTemps2);
   TEST_ASSERT_EQUAL_HEX16(0x106, p914::kIdAir);
   TEST_ASSERT_EQUAL_HEX16(0x107, p914::kIdFuel);
   TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
@@ -1023,6 +1085,9 @@ int main() {
   RUN_TEST(test_heartbeat_decode_node_range);
   RUN_TEST(test_fluids_round_trip);
   RUN_TEST(test_temps_round_trip_negative);
+  RUN_TEST(test_temps2_round_trip_and_layout);
+  RUN_TEST(test_temps2_defaults_and_rejects_other_frames);
+  RUN_TEST(test_new_sensor_channels);
   RUN_TEST(test_slow_round_trip);
   RUN_TEST(test_engine_frames_defaults_are_not_available);
   RUN_TEST(test_engine_frames_reject_other_ids);
