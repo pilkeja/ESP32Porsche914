@@ -16,7 +16,9 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
 | Air pressure, air temperature, humidity | A | BME280 chip on I2C, found by itself (no switch). Logged for tuning, not shown on the dash | 0x106 | Tuning data | Built (air and fuel PR), test in Wokwi; where to mount it is still to decide |
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
-| Exhaust gas temp | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
+| Exhaust gas temp, cylinders 1&2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
+| Exhaust gas temp, cylinders 3&4 | A | Second Type-K thermocouple on its own MAX31855K chip | 0x105 | M6 | Built (sensors PR), test in Wokwi |
+| Transmission temperature | A | GM-style temperature sender in the gearbox oil, read by the ADS1115 on I2C | 0x105 | M5 | Built (sensors PR), test in Wokwi |
 | GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
 | Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built (knock PR), test in Wokwi |
 | Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
@@ -49,7 +51,7 @@ The wideband controller holds its output at 0 V while it heats up its probe, so 
 
 ## How the thermocouples work
 
-Cylinder head and exhaust temperatures are far too hot for a normal sensor, so each one uses a **Type-K thermocouple**: two different metal wires joined at the tip that make a tiny voltage when heated. A small converter chip, the **MAX31855K**, sits at the other end of each probe, measures that voltage, corrects for its own temperature, and hands Node A a ready-made reading. All three chips share one bus (SPI), and each has its own "select" wire so Node A talks to one at a time.
+Cylinder head and exhaust temperatures are far too hot for a normal sensor, so each one uses a **Type-K thermocouple**: two different metal wires joined at the tip that make a tiny voltage when heated. A small converter chip, the **MAX31855K**, sits at the other end of each probe, measures that voltage, corrects for its own temperature, and hands Node A a ready-made reading. All four chips share one bus (SPI), and each has its own "select" wire so Node A talks to one at a time.
 
 Why this chip: it only needs to be read, never set up, and it tells us exactly what is wrong when a probe fails.
 
@@ -65,9 +67,9 @@ A broken probe is never shown as a temperature: the dash just sees "fault". The 
 
 Use **ungrounded** probes: a probe whose tip touches the metal body can't tell a short from a normal reading.
 
-## How oil temperature and fuel level work
+## How oil temperature, fuel level and transmission temperature work
 
-These two use the classic kind of sender that old gauges use: a part whose **resistance** changes. The oil temperature sender's resistance drops as the oil heats up (a typical 2-wire one is about 2500 ohms at 20 C and under 200 ohms at 100 C), and the fuel sender is a float on an arm that slides along a resistor (for example 240 ohms empty and 33 ohms full).
+These three use the classic kind of sender that old gauges use: a part whose **resistance** changes. The oil temperature sender's resistance drops as the oil heats up (a typical 2-wire one is about 2500 ohms at 20 C and under 200 ohms at 100 C), and the fuel sender is a float on an arm that slides along a resistor (for example 240 ohms empty and 33 ohms full).
 
 Node A can't measure resistance directly, so each sender gets a small fixed resistor feeding it from the 3.3 V supply. The voltage between the two then tells us the sender's resistance. A small, very precise converter chip, the **ADS1115**, measures those voltages and also measures the 3.3 V supply itself, so a slightly high or low supply doesn't change the answer. It talks to Node A over a two-wire bus called I2C (pins 17 and 18), which other sensors can share later.
 
@@ -77,6 +79,9 @@ Senders come in a few standard types, so Node A knows several and you pick yours
 |---|---|---|
 | Oil temperature | `bosch` (common 2-wire NTC), `gm` (GM-style 2-wire NTC), `vdo150` (VDO single-wire sender), `beta` (any NTC, from the two numbers on its data sheet: R25 and B) | `bosch` |
 | Fuel level | `240-33` (aftermarket: 240 ohms empty, 33 full), `0-90` (GM: 0 empty, 90 full), `10-180` (VDO / European) | `240-33` |
+| Transmission temperature | `gm` (GM-style 2-wire coolant sender, about 3500 ohms at 20 C and 177 at 100 C), `bosch`, `beta` (any NTC) | `gm` |
+
+The transmission sender is the same kind of part as a GM coolant temperature sensor (GM 12146312 or ACDelco 213-928, 3/8" NPT), screwed into the gearbox oil. Its readings follow a typical table, so check it once with a thermometer: ice water, room temperature and hot water give three points to trim it with the `cal` command. Which gearbox port it threads into is still to be found.
 
 Once you know your fuel sender, type `sender fuellevel 240-33` or `sender fuellevel 0-90`. For an oil sensor with a data sheet, `sender oiltemp beta 2000 3500` uses its R25 (2000 ohms) and B (3500). Changing the sender clears that sensor's calibration, because the old fix was for the old sender.
 
@@ -115,13 +120,13 @@ On the bench (and until the dash board is running) you set these up by typing in
 |---|---|
 | `help` | Lists the commands |
 | `sensors` | Shows every channel: on/off, pin voltage or chip reading, value, status and calibration |
-| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1, oiltemp, fuellevel; or `all`) |
+| `install oil on` | Switches a sensor on (names: rpm, supply, tps, map, oil, fuel, afr, batt, cht1, cht2, egt1, egt2, oiltemp, fuellevel, transtemp; or `all`) |
 | `install oil off` | Switches it off again |
 | `cal oil 2 1.0` | Adds 2 psi to oil pressure, scale unchanged |
 | `cal oil reset` | Back to no correction |
 | `cal egt1 -5 1.0` | Takes 5 C off the exhaust temperature |
 | `cal fuellevel -3 1.0` | Takes 3 % off the fuel level |
-| `sender` | Lists the oil temperature and fuel sender types and which one is chosen |
+| `sender` | Lists the oil temperature, fuel and transmission sender types and which one is chosen |
 | `sender fuellevel 0-90` | Picks the GM 0-90 ohm fuel sender |
 | `dash install oil on` | Bench test only: Node A pretends to be the dash and sends itself the dash's CAN command, so you can watch the whole round trip in Wokwi |
 

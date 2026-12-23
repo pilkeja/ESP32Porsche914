@@ -33,6 +33,7 @@ struct ResistiveChannelDef {
 enum class ResistiveChannel : uint8_t {
   kOilTemp,
   kFuelLevel,
+  kTransTemp,
   kCount
 };
 

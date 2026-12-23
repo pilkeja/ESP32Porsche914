@@ -87,9 +87,9 @@ Every task subscribes to the task watchdog and feeds it once per loop. Producers
 | 8 | TPS | ADC1 |
 | 9 | Battery voltage | ADC1, divider |
 | 10 | 5 V sensor supply monitor | ADC1, ratiometric correction |
-| 11 / 12 / 13 | SPI2 MOSI / SCK / MISO | Thermocouple bus (MISO pulled up; MOSI unused by the MAX31855) |
-| 14 / 15 / 16 | CS CHT1 / CHT2 / EGT1 | MAX31855K, one per probe |
-| 17 / 18 | I2C SDA / SCL | ADS1115 at 0x48 (fuel level, oil temp, 2 spare), MCP23008 at 0x20 (supply hold), BME280 at 0x76 (air pressure, temperature, humidity; found by itself, see "Air sensor and fuel blend"), future IMU |
+| 12 / 13 | SPI2 SCK / MISO | Thermocouple bus (MISO pulled up; no MOSI pin, the MAX31855 only sends) |
+| 14 / 15 / 16 / 11 | CS CHT1 / CHT2 / EGT1 / EGT2 | MAX31855K, one per probe. EGT2 (cylinders 3&4) uses GPIO 11, the old unused MOSI pin |
+| 17 / 18 | I2C SDA / SCL | ADS1115 at 0x48 (fuel level, oil temp, transmission temp, pull-up rail), MCP23008 at 0x20 (supply hold), BME280 at 0x76 (air pressure, temperature, humidity; found by itself, see "Air sensor and fuel blend"), future IMU |
 | 21 | RPM input | Digital only |
 | 39 / 40 / 41 / 42 | SPI3 SCK / MOSI / MISO / CS | SD card on its own bus |
 | 47 | Ignition sense | Opto output, low = key on: closes the log at key-off, garage key rule |
@@ -137,15 +137,16 @@ A fault resets the filter, so a recovered sender reads its true value at once.
 
 ### Thermocouples
 
-CHT1, CHT2 and EGT1 each use a Type-K probe on its own MAX31855K, all on the thermocouple SPI bus (SPI2: SCK 12, MISO 13, MOSI 11 kept for the bus; chip selects 14, 15, 16). One `ThermocoupleSensor` class (`src/node_a/sensors/thermocouple_sensor.*`) runs per row of `src/node_a/thermo_channels.cpp`; limits are `cfg::kChtSensor` / `cfg::kEgtSensor`; the maths is pure code in `lib/p914_thermo`. The bus is used only through `SpiBus` (`src/node_a/spi_bus.*`), which holds a mutex with a 5 ms timeout. The SD card has its own `SpiBus` on SPI3 (GPIO 39-42), so a slow card write never delays a temperature read.
+CHT1, CHT2, EGT1 (exhaust, cylinders 1&2) and EGT2 (exhaust, cylinders 3&4) each use a Type-K probe on its own MAX31855K, all on the thermocouple SPI bus (SPI2: SCK 12, MISO 13, no MOSI; chip selects 14, 15, 16 and 11). One `ThermocoupleSensor` class (`src/node_a/sensors/thermocouple_sensor.*`) runs per row of `src/node_a/thermo_channels.cpp`; limits are `cfg::kChtSensor` / `cfg::kEgtSensor`; the maths is pure code in `lib/p914_thermo`. The bus is used only through `SpiBus` (`src/node_a/spi_bus.*`), which holds a mutex with a 5 ms timeout. The SD card has its own `SpiBus` on SPI3 (GPIO 39-42), so a slow card write never delays a temperature read.
 
-Why the MAX31855K and not the MAX31856: it is read-only (one 32-bit read, nothing to configure, nothing to get wrong at boot), it reports open probe, short to GND and short to VCC as separate bits, and Type K is all we use. The MAX31856 would add other probe types and better filtering we do not need. MOSI stays assigned so a MAX31856 could still be fitted later with a driver change.
+Why the MAX31855K and not the MAX31856: it is read-only (one 32-bit read, nothing to configure, nothing to get wrong at boot), it reports open probe, short to GND and short to VCC as separate bits, and Type K is all we use. The MAX31856 would add other probe types and better filtering we do not need.  The bus has no MOSI pin (James approved using GPIO 11 for the fourth chip select, 2026-12-21, because this plan uses every free S3 pin), so a MAX31856 or any other SPI part that needs MOSI could no longer join this bus.
 
 | Channel | CS GPIO | Plausible range | Rate | Frame |
 |---|---|---|---|---|
 | CHT1 | 14 | -40 to 350 C | 5 Hz | 0x103 |
 | CHT2 | 15 | -40 to 350 C | 5 Hz | 0x103 |
 | EGT1 | 16 | -40 to 1100 C | 5 Hz | 0x103 |
+| EGT2 | 11 | -40 to 1100 C | 5 Hz | 0x105 |
 
 Each sample (5 Hz, because a read aborts the chip's 100 ms conversion) reads the 32-bit word, then:
 
@@ -159,13 +160,13 @@ A bad read is reported only after 3 in a row (0.6 s); until then the last good v
 
 In Wokwi each chip is a custom chip model (`wokwi/chips/max31855.chip.*`, Wokwi has no MAX31855 part) with sliders for probe temperature, chip temperature and fault. Only the real board can check: the MAX31855's real timing on our SPI settings, accuracy against a reference thermometer (and the linearity error of the chip at EGT temperatures, which `cal` can trim), noise from the ignition on the probe leads (watch `bad_reads`), and whether the real chip detects shorts with our probes and wiring.
 
-### Slow resistive senders (oil temperature, fuel level)
+### Slow resistive senders (oil temperature, fuel level, transmission temperature)
 
-Oil temperature and fuel level use plain resistive senders (a resistor to chassis ground that changes with temperature or float position), so they need no 5 V supply and no ADC1 pin. They are read by an **ADS1115** 16-bit ADC on the I2C bus (GPIO 17 SDA, 18 SCL, 400 kHz, address 0x48, 3.3 V), through the `I2cBus` wrapper (`src/node_a/i2c_bus.*`, mutex with a 5 ms timeout, 10 ms bus timeout). One `ResistiveSensor` (`src/node_a/sensors/resistive_sensor.*`) drives the chip for both rows of `src/node_a/resistive_channels.cpp`; the sender tables are `cfg::kOilTempSender` / `cfg::kFuelLevelSender`; the maths and the ADS1115 register maths are pure code in `lib/p914_resistive`.
+Oil temperature, fuel level and transmission temperature use plain resistive senders (a resistor to chassis ground that changes with temperature or float position), so they need no 5 V supply and no ADC1 pin. They are read by an **ADS1115** 16-bit ADC on the I2C bus (GPIO 17 SDA, 18 SCL, 400 kHz, address 0x48, 3.3 V), through the `I2cBus` wrapper (`src/node_a/i2c_bus.*`, mutex with a 5 ms timeout, 10 ms bus timeout). One `ResistiveSensor` (`src/node_a/sensors/resistive_sensor.*`) drives the chip for all three rows of `src/node_a/resistive_channels.cpp`; the sender tables are `cfg::kOilTempSender` / `cfg::kFuelLevelSender`; the maths and the ADS1115 register maths are pure code in `lib/p914_resistive`.
 
-Wiring: a 1 k 1 % pull-up from the 3.3 V rail to each sender. ADS1115 inputs: AIN0 oil temperature sender, AIN1 fuel level sender, AIN2 the 3.3 V pull-up rail itself (so the result is ratiometric: R = 1 k x V / (Vref - V)), AIN3 spare. Gain +-4.096 V (0.125 mV per count), single-shot at 128 samples/s. Use **dedicated** senders: a sender that also drives a dash gauge already carries the gauge's current, and our pull-up would shift both readings. Run the sender ground back to Node A's ground point if the reading is noisy or offset (a few tens of mV of ground shift matters at 11 ohms).
+Wiring: a 1 k 1 % pull-up from the 3.3 V rail to each sender. ADS1115 inputs: AIN0 oil temperature sender, AIN1 fuel level sender, AIN2 the 3.3 V pull-up rail itself (so the result is ratiometric: R = 1 k x V / (Vref - V)), AIN3 transmission temperature sender. Gain +-4.096 V (0.125 mV per count), single-shot at 128 samples/s. Use **dedicated** senders: a sender that also drives a dash gauge already carries the gauge's current, and our pull-up would shift both readings. Run the sender ground back to Node A's ground point if the reading is noisy or offset (a few tens of mV of ground shift matters at 11 ohms).
 
-The driver never waits: each 50 ms poll reads back the conversion it started last time (the config register must show it finished on the right input and gain, which also catches a chip that reset), then starts the next input: reference, oil temperature, fuel level in turn, so each is read every 150 ms. When neither channel is installed the chip is left alone.
+The driver never waits: each 50 ms poll reads back the conversion it started last time (the config register must show it finished on the right input and gain, which also catches a chip that reset), then starts the next input: reference, oil temperature, fuel level, transmission temperature in turn, so each is read every 200 ms. When no channel is installed the chip is left alone.
 
 | Channel | Input | Default sender | Table | Plausible range | Frame |
 |---|---|---|---|---|---|
@@ -173,8 +174,9 @@ The driver never waits: each 50 ms poll reads back the conversion it started las
 |---|---|---|---|---|
 | Oil temperature | AIN0 | `bosch` 2-wire NTC (2.5 k at 20 C, 186 ohm at 100 C); `gm` 2-wire NTC (3.5 k at 20 C, 177 ohm at 100 C); `vdo150` single-wire VDO 150 C (291.5 ohm at 40 C, 38.5 ohm at 100 C); `beta` any NTC from its data-sheet R25 and B | -30 to 160 C | 0x104 |
 | Fuel level | AIN1 | `240-33` aftermarket (240 ohm empty, 33 ohm full); `0-90` GM (0 ohm empty, 90 ohm full); `10-180` VDO / European | -10 to 110 %, clamped 0-100 % | 0x104 |
+| Transmission temperature | AIN3 | `gm` 2-wire NTC (3.5 k at 20 C, 177 ohm at 100 C); `bosch` 2-wire NTC; `beta` any NTC from its R25 and B | -30 to 160 C | 0x105 |
 
-James fits a 2-wire NTC for oil temperature (so `bosch` is the default; its second wire returns to Node A's ground, so no engine ground offset adds to it) and a 240-33 or 0-90 ohm fuel sender, not decided yet (so `240-33`, which keeps short detection, is the default). The oil tables are interpolated in log(ohms) and extrapolated beyond their ends; the `beta` preset builds a 13-point table from -40 to 200 C with R(T) = R25 x exp(B x (1/T - 1/298.15 K)) (R25 100 ohm-100 k, B 2000-6000), which the log interpolation follows to within 1 C. Fuel tables are linear (add points in `config.h` for an oddly shaped tank). Table points marked in `config.h` as following the curve are approximate.
+James fits a GM-style 2-wire coolant-temperature sender (GM 12146312 / ACDelco 213-928, 3/8 NPT) in the gearbox oil for the transmission temperature (2026-12-21), on the same 1 k pull-up; it shares the oil `gm` table, and the table values should be checked with three real points (ice water, room, hot water) and trimmed with `cal`. James fits a 2-wire NTC for oil temperature (so `bosch` is the default; its second wire returns to Node A's ground, so no engine ground offset adds to it) and a 240-33 or 0-90 ohm fuel sender, not decided yet (so `240-33`, which keeps short detection, is the default). The oil tables are interpolated in log(ohms) and extrapolated beyond their ends; the `beta` preset builds a 13-point table from -40 to 200 C with R(T) = R25 x exp(B x (1/T - 1/298.15 K)) (R25 100 ohm-100 k, B 2000-6000), which the log interpolation follows to within 1 C. Fuel tables are linear (add points in `config.h` for an oddly shaped tank). Table points marked in `config.h` as following the curve are approximate.
 
 Each preset has its own open and short limits: open above about twice its coldest or emptiest resistance (oil `bosch` 100 k, `gm` 150 k, `vdo150` 20 k, `beta` twice R(-40 C); fuel 400 ohm, or 200 ohm for `0-90`), short below a resistance the sender never reaches (oil 10 ohm, `vdo150` 3 ohm, `beta` half R(200 C); fuel 10 ohm for `240-33`, 3 ohm for `10-180`). The `0-90` fuel sender reads 0 ohm when empty, so a wire shorted to ground cannot be told from an empty tank: its short check is off and a short reads empty.
 
@@ -369,6 +371,7 @@ James has an INA226 module (I2C, bus voltage up to 36 V, shunt for up to about 2
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node B screens: `lib/p914_dash_ui` (LVGL 9.6.0: Home, Critical, Engine tuning, Peaks, Diagnostics, Settings > Sensors, alert ring and banner, security shield, splash, boot failure), `dash_view` display model and `peaks` in `lib/p914_dash` with native tests, `env:node_b_render` PNG previews in CI ([node_b_ui.md](node_b_ui.md#screen-previews)) | Built (dash screens change, M7); display and touch drivers wait for the Node B board self-test |
 | Air pressure / temperature / humidity (BME280 on I2C, 0x106) and fuel blend (0x107, dash Settings > Fuel, command 2 "set fuel", NVS key `fuel`) logged in the `.TXT` note and the `.LOG`; protocol 8 | Built (air and fuel change); real sensor, mounting spot and the dash on the real board to test |
+| EGT cylinders 3&4 (fourth MAX31855K, chip select GPIO 11, no MOSI pin) and transmission temperature (GM-style NTC on ADS1115 AIN3), frame 0x105, installed flags 13 and 14, settings version 5, dash feeds and EGT alert on the hotter bank; protocol 9 | Built (sensors change); real MAX31855K, probe, trans sender and gearbox port to test |
 | Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
 | Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (PR #16) |
 | Node C step 2: BN-220 GPS driver (UBX NAV-PVT, 115200 baud, 10 Hz), 0x050 time, 0x300 position, 0x301 speed, Wokwi GPS model | Built (step 2 change) |

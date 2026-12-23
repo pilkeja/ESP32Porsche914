@@ -72,6 +72,7 @@ constexpr uint32_t kFrameRpmDetailPeriodMs = 100;  // 0x101, 10 Hz
 constexpr uint32_t kFrameFluidsPeriodMs = 50;      // 0x102, 20 Hz
 constexpr uint32_t kFrameTempsPeriodMs = 200;      // 0x103, 5 Hz
 constexpr uint32_t kFrameSlowPeriodMs = 500;       // 0x104, 2 Hz
+constexpr uint32_t kFrameTemps2PeriodMs = 200;     // 0x105, 5 Hz
 constexpr uint32_t kFrameNodeDiagPeriodMs = 1000;  // 0x1F0, 1 Hz
 constexpr uint32_t kFrameAirPeriodMs = 10000;      // 0x106, every 10 s (logged, not shown)
 constexpr uint32_t kFrameFuelPeriodMs = 30000;     // 0x107, on change and every 30 s
@@ -320,6 +321,7 @@ constexpr thermo::ChannelConfig kEgtSensor = {-40.0f, 1100.0f, 0.3f, 3};
 
 static_assert(kThermoIntervalMs >= 100, "MAX31855 needs 100 ms per conversion");
 static_assert(kThermoIntervalMs <= kFrameTempsPeriodMs, "Thermocouples sampled slower than 0x103");
+static_assert(kThermoIntervalMs <= kFrameTemps2PeriodMs, "Thermocouples sampled slower than 0x105");
 static_assert(kThermoIntervalMs * 3 < kSignalMaxAgeSlowMs,
               "The fault debounce must finish before the signal goes stale");
 
@@ -357,6 +359,7 @@ static_assert(kAirPollMs >= kSensorTaskPeriodMs, "Air polls faster than the sens
 constexpr uint8_t kAdsInputOilTemp = 0;
 constexpr uint8_t kAdsInputFuelLevel = 1;
 constexpr uint8_t kAdsInputReference = 2;
+constexpr uint8_t kAdsInputTransTemp = 3;
 // +-4.096 V range: covers the 3.3 V rail; 0.125 mV per count.
 constexpr ads1115::Pga kAdsPga = ads1115::Pga::k4096mV;
 // 128 samples/s: one conversion takes about 8 ms, well inside one poll.
@@ -366,10 +369,10 @@ constexpr uint16_t kI2cTimeoutMs = 10;     // one transaction, then give up
 constexpr uint32_t kI2cLockTimeoutMs = 5;  // wait for another user of the bus
 
 // The driver reads one ADS1115 input per poll (reference, oil temperature,
-// fuel level in turn), so each input is read every 3 polls = 150 ms. That is
-// plenty for the 2 Hz 0x104 frame.
+// fuel level, transmission temperature in turn), so each input is read every
+// 4 polls = 200 ms. That is plenty for the 2 Hz 0x104 and 5 Hz 0x105 frames.
 constexpr uint32_t kSlowAdcIntervalMs = 50;
-constexpr uint32_t kSlowAdcInputs = 3;
+constexpr uint32_t kSlowAdcInputs = 4;
 
 // Pull-up resistor fitted on the board for each sender (1 % metal film).
 // 1 k keeps the sender current under 3.3 mA (no self-heating to speak of).
@@ -449,6 +452,22 @@ constexpr resistive::Preset kOilTempPresets[] = {
 // James fits a 2-wire NTC (2026-12-14); Bosch style is the common one.
 constexpr uint8_t kOilTempDefaultPreset = 0;
 
+// --- Transmission temperature (NTC on AIN3, same pull-up rail as the others).
+// James fits a GM-style 2-wire coolant-temperature sender (GM 12146312 /
+// ACDelco 213-928, 3/8 NPT) in the gearbox oil (2026-12-21): the same curve as
+// the oil temperature "gm" preset, so it shares that table. Gear oil on a
+// 914 runs about 60-120 C; plausible -30 to 160 C like the oil sender.
+constexpr resistive::ChannelConfig kTransGmSender = {
+    kOilGmTable, sizeof(kOilGmTable) / sizeof(kOilGmTable[0]), true, kSenderPullUpOhms,
+    150000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+
+constexpr resistive::Preset kTransTempPresets[] = {
+    {"gm", "2-wire NTC, GM style: 3.5k at 20 C, 177 ohm at 100 C", &kTransGmSender},
+    {"bosch", "2-wire NTC, Bosch style: 2.5k at 20 C, 186 ohm at 100 C", &kOilBoschSender},
+    {"beta", "any NTC by its R25 and B: sender transtemp beta <R25> <B>", nullptr},
+};
+constexpr uint8_t kTransTempDefaultPreset = 0;
+
 // --- Fuel level (float on a resistor; linear; 0 % empty, 100 % full).
 // The float sloshes, so a slow filter (time constant about 5 s).
 
@@ -485,11 +504,17 @@ static_assert(kOilTempDefaultPreset < sizeof(kOilTempPresets) / sizeof(kOilTempP
               "Oil temperature default preset out of range");
 static_assert(kFuelLevelDefaultPreset < sizeof(kFuelLevelPresets) / sizeof(kFuelLevelPresets[0]),
               "Fuel level default preset out of range");
+static_assert(kTransTempDefaultPreset < sizeof(kTransTempPresets) / sizeof(kTransTempPresets[0]),
+              "Transmission temperature default preset out of range");
 
 static_assert(kAdsInputOilTemp != kAdsInputFuelLevel && kAdsInputOilTemp != kAdsInputReference &&
-                  kAdsInputFuelLevel != kAdsInputReference,
+                  kAdsInputFuelLevel != kAdsInputReference &&
+                  kAdsInputTransTemp != kAdsInputOilTemp &&
+                  kAdsInputTransTemp != kAdsInputFuelLevel &&
+                  kAdsInputTransTemp != kAdsInputReference,
               "Each ADS1115 input does one job");
-static_assert(kAdsInputOilTemp < 4 && kAdsInputFuelLevel < 4 && kAdsInputReference < 4,
+static_assert(kAdsInputOilTemp < 4 && kAdsInputFuelLevel < 4 && kAdsInputReference < 4 &&
+                  kAdsInputTransTemp < 4,
               "The ADS1115 has inputs AIN0-AIN3");
 static_assert(kSlowAdcIntervalMs * 1000u > 8000u, "Poll slower than one 128 SPS conversion");
 static_assert(kSlowAdcIntervalMs * kSlowAdcInputs * 3u < kSignalMaxAgeVerySlowMs,
@@ -508,7 +533,7 @@ constexpr uint16_t kDefaultInstalledMask = p914::sensor_channel::mask(p914::sens
 // and the defaults load (src/node_a/settings.cpp migrates versions 1 to 3).
 // 2: thermocouple calibration added; 3: oil temperature and fuel level calibration;
 // 4: oil temperature and fuel level sender presets (and the oil NTC R25/B).
-constexpr uint8_t kSettingsVersion = 4;
+constexpr uint8_t kSettingsVersion = 5;
 
 // ---------------------------------------------------------------------------
 // CAN commands to Node A (src/node_a/can_commands.*): the dash's "set installed"

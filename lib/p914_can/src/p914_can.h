@@ -23,7 +23,9 @@ namespace p914 {
 // 6: 0x301 immobilizer mode 4 "block pending"
 // 7: command / reply layouts; command 1 "set installed" (0x602 -> Node A, reply 0x681)
 // 8: air (0x106) and fuel blend (0x107) frames; command 2 "set fuel" (0x602 -> Node A)
-constexpr uint8_t kProtocolVersion = 8;
+// 9: 0x105 EGT 3&4 and transmission temperature; sensor channels 13 (transmission
+//    temp) and 14 (EGT2); 0x1F0 thermocouple record for index 14
+constexpr uint8_t kProtocolVersion = 9;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -44,6 +46,7 @@ constexpr uint16_t kIdRpmDetail = 0x101;    // A, 10 Hz
 constexpr uint16_t kIdFluids = 0x102;       // A, 20 Hz: oil, fuel, afr
 constexpr uint16_t kIdTemps = 0x103;        // A, 5 Hz: cht1, cht2, egt1
 constexpr uint16_t kIdSlow = 0x104;         // A, 2 Hz: batt, fuel level, oil temp
+constexpr uint16_t kIdTemps2 = 0x105;       // A, 5 Hz: egt2 (cylinders 3&4), transmission temp
 constexpr uint16_t kIdAir = 0x106;          // A, every 10 s: air pressure, temperature, humidity
 constexpr uint16_t kIdFuel = 0x107;         // A, on change and every 30 s: fuel blend
 constexpr uint16_t kIdKnock = 0x110;        // E, 20 Hz: knock per bank
@@ -66,7 +69,8 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 // Every ID in use, including the per-node ranges, for the uniqueness check.
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
-    kIdTemps,            kIdSlow,             kIdAir,              kIdFuel,
+    kIdTemps,            kIdSlow,             kIdTemps2,           kIdAir,
+    kIdFuel,
     kIdKnock,            kIdKnockDetail,
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
@@ -248,6 +252,19 @@ struct Temps {
   SignalState cht1_state = SignalState::kNotFitted;
   SignalState cht2_state = SignalState::kNotFitted;
   SignalState egt1_state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x105 more temperatures, 5 Hz
+// [i16 egt2_c][i16 trans_temp_c_x10][u16 reserved 0xFFFF][u8 status: egt2, trans temp][u8 seq]
+// egt2 = exhaust gas, cylinders 3&4 (egt1 in 0x103 is cylinders 1&2).
+// ---------------------------------------------------------------------------
+struct Temps2 {
+  int16_t egt2_c = kNaI16;
+  int16_t trans_temp_c_x10 = kNaI16;
+  SignalState egt2_state = SignalState::kNotFitted;
+  SignalState trans_temp_state = SignalState::kNotFitted;
   uint8_t seq = 0;
 };
 
@@ -444,7 +461,9 @@ constexpr uint8_t kBattery = 9;
 constexpr uint8_t kFuelLevel = 10;
 constexpr uint8_t kOilTemp = 11;
 constexpr uint8_t kSensorSupply = 12;  // 5 V sensor supply monitor (not on the bus itself)
-constexpr uint8_t kCount = 13;
+constexpr uint8_t kTransTemp = 13;     // transmission temperature (0x105)
+constexpr uint8_t kEgt2 = 14;          // exhaust gas, cylinders 3&4 (0x105)
+constexpr uint8_t kCount = 15;
 
 constexpr uint16_t mask(uint8_t channel) {
   return channel < kCount ? static_cast<uint16_t>(1u << channel) : 0;
@@ -662,7 +681,7 @@ struct SensorSetup {
 };
 
 // ---------------------------------------------------------------------------
-// 0x1F0 index = sensor channel (0x06 CHT1, 0x07 CHT2, 0x08 EGT1): thermocouple
+// 0x1F0 index = sensor channel (0x06 CHT1, 0x07 CHT2, 0x08 EGT1, 0x0E EGT2): thermocouple
 // record, one channel per frame in the rotation.
 // [u8 index][u8 fault_flags][i16 cold_junction_c_x10]
 // [u8 chip_faults][u8 rsv 0][u16 bad_reads]
@@ -682,11 +701,11 @@ constexpr uint8_t kColdJunction = 1u << 4;
 
 constexpr bool isThermoDiagIndex(uint8_t index) {
   return index == sensor_channel::kCht1 || index == sensor_channel::kCht2 ||
-         index == sensor_channel::kEgt1;
+         index == sensor_channel::kEgt1 || index == sensor_channel::kEgt2;
 }
 
 struct ThermoDiag {
-  uint8_t channel = sensor_channel::kCht1;  // sensor_channel::kCht1 / kCht2 / kEgt1
+  uint8_t channel = sensor_channel::kCht1;  // sensor_channel::kCht1 / kCht2 / kEgt1 / kEgt2
   uint8_t fault_flags = fault::kNone;
   int16_t cold_junction_c_x10 = kNaI16;
   uint8_t chip_faults = 0;
@@ -730,6 +749,8 @@ bool decodeFluids(const CanFrame& in, Fluids& out);
 
 void packTemps(const Temps& in, CanFrame& out);
 bool decodeTemps(const CanFrame& in, Temps& out);
+void packTemps2(const Temps2& in, CanFrame& out);
+bool decodeTemps2(const CanFrame& in, Temps2& out);
 
 void packSlow(const Slow& in, CanFrame& out);
 bool decodeSlow(const CanFrame& in, Slow& out);

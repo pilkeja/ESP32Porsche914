@@ -102,6 +102,7 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::RpmDetail rd;
   p914::Fluids fl;
   p914::Temps tp;
+  p914::Temps2 t2;
   p914::Slow sl;
   p914::Air air;
   p914::Fuel fuel;
@@ -156,6 +157,11 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     line.addI16("cht2_c", tp.cht2_c, 1, tp.cht2_state);
     line.addI16("egt1_c", tp.egt1_c, 1, tp.egt1_state);
     line.add(" seq=%u", tp.seq);
+  } else if (p914::decodeTemps2(f, t2)) {
+    line.add(" TEMPS2");
+    line.addI16("egt2_c", t2.egt2_c, 1, t2.egt2_state);
+    line.addI16("trans_temp_c", t2.trans_temp_c_x10, 10, t2.trans_temp_state);
+    line.add(" seq=%u", t2.seq);
   } else if (p914::decodeSlow(f, sl)) {
     line.add(" SLOW");
     line.addU16("batt_mv", sl.batt_mv, 1, sl.batt_state);

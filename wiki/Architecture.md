@@ -50,7 +50,7 @@ These were agreed on 14 Dec 2026:
 3. **Sensors feed a SignalStore; a frame table builds the messages.**
 4. **Every value carries a status** (OK, stale, fault, not fitted), and a missing value is sent as a special "not available" number, never as 0.
 5. **SD logging lives on Node A** and records the whole bus.
-6. **Slow extra inputs** (fuel level, oil temperature) go through an ADS1115 converter on I2C (built in M5).
+6. **Slow extra inputs** (fuel level, oil temperature, transmission temperature) go through an ADS1115 converter on I2C (built in M5).
 7. **RPM is on GPIO 21** so all the analog-capable pins stay free for analog sensors.
 8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN and the boot pin for the shift light. Agreed 14 Dec 2026; the board's schematic gets checked before building. See [[Dash Display|Dash-Display]].
 9. **Knock sensing gets its own node (Node E)**, because Node A has no spare pins left. It is near-term work; suspension (Node D) comes much later.

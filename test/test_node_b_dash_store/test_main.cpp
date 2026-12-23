@@ -29,6 +29,27 @@ void test_values_arrive_in_metric_units() {
   TEST_ASSERT_EQUAL(SignalState::kOk, b.store.read(Sig::kCht1, b.now_us).state);
 }
 
+void test_temps2_frame_gives_egt2_and_trans_temp() {
+  Bench b;
+  b.car.egt2 = 640;
+  b.car.trans_temp_c = -4.5f;
+  b.run(100);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 640.0f, b.store.read(Sig::kEgt2, b.now_us).value);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, -4.5f, b.store.read(Sig::kTransTemp, b.now_us).value);
+  TEST_ASSERT_EQUAL(SignalState::kOk, b.store.read(Sig::kEgt2, b.now_us).state);
+  TEST_ASSERT_EQUAL(SignalState::kOk, b.store.read(Sig::kTransTemp, b.now_us).state);
+  TEST_ASSERT_EQUAL_STRING("TRANS TEMP", dash::sigName(Sig::kTransTemp));
+  TEST_ASSERT_EQUAL_STRING("EGT CYL 3&4", dash::sigName(Sig::kEgt2));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, dash::sigNode(Sig::kEgt2));
+
+  // Not fitted on Node A: both signals read as not fitted.
+  b.car.egt2_state = bench::kNf;
+  b.car.trans_temp_state = bench::kNf;
+  b.run(100);
+  TEST_ASSERT_FALSE(b.store.fitted(Sig::kEgt2));
+  TEST_ASSERT_FALSE(b.store.fitted(Sig::kTransTemp));
+}
+
 void test_never_received_is_not_fitted_and_hidden() {
   Bench b;
   const dash::Reading r = b.store.read(Sig::kOil, 0);
@@ -163,6 +184,7 @@ void test_units() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_values_arrive_in_metric_units);
+  RUN_TEST(test_temps2_frame_gives_egt2_and_trans_temp);
   RUN_TEST(test_never_received_is_not_fitted_and_hidden);
   RUN_TEST(test_sender_not_fitted_is_not_fitted);
   RUN_TEST(test_stale_after_three_missed_periods);

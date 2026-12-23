@@ -29,6 +29,8 @@ void Peaks::update(const DashStore& store, int64_t now_us) {
   if (okValue(cht2)) track(Peak::kMaxCht2, cht2.value, true);
   const Reading egt = store.read(Sig::kEgt1, now_us);
   if (okValue(egt)) track(Peak::kMaxEgt, egt.value, true);
+  const Reading egt2 = store.read(Sig::kEgt2, now_us);
+  if (okValue(egt2)) track(Peak::kMaxEgt2, egt2.value, true);
   const Reading oil_temp = store.read(Sig::kOilTemp, now_us);
   if (okValue(oil_temp)) track(Peak::kMaxOilTemp, oil_temp.value, true);
 

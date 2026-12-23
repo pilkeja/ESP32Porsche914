@@ -89,6 +89,18 @@ void packTemps(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame
   p914::packTemps(f, out);
 }
 
+void packTemps2(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading egt2 = s.get(SignalId::kEgt2, now_us);
+  const SignalReading trans = s.get(SignalId::kTransTemp, now_us);
+  p914::Temps2 f;
+  f.egt2_c = i16Of(egt2, 1.0f);
+  f.trans_temp_c_x10 = i16Of(trans, 10.0f);
+  f.egt2_state = egt2.state;
+  f.trans_temp_state = trans.state;
+  f.seq = seq;
+  p914::packTemps2(f, out);
+}
+
 void packSlow(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
   const SignalReading batt = s.get(SignalId::kBatteryMv, now_us);
   const SignalReading fuel = s.get(SignalId::kFuelLevel, now_us);
@@ -129,7 +141,7 @@ constexpr SignalId kChannelSignal[p914::sensor_channel::kCount] = {
     SignalId::kRpm,       SignalId::kTps,         SignalId::kMap,       SignalId::kOilPressure,
     SignalId::kFuelPressure, SignalId::kAfr,      SignalId::kCht1,      SignalId::kCht2,
     SignalId::kEgt1,      SignalId::kBatteryMv,   SignalId::kFuelLevel, SignalId::kOilTemp,
-    SignalId::kSensorSupplyMv,
+    SignalId::kSensorSupplyMv, SignalId::kTransTemp, SignalId::kEgt2,
 };
 static_assert(sizeof(kChannelSignal) / sizeof(kChannelSignal[0]) == p914::sensor_channel::kCount,
               "kChannelSignal needs one signal per sensor channel");
@@ -191,8 +203,8 @@ void packThermoDiag(const SignalStore& s, int64_t now_us, size_t which, p914::Ca
 
 // 0x1F0 rotates over four slots, one record per frame: node health (index
 // 0xFF), board check (0xFE), sensor setup (0xFD) and one thermocouple record
-// (index 6, 7, 8 in turn). So each of the first three repeats every 4 s and
-// each thermocouple record every 12 s. `count` is the frame's send counter
+// (index 6, 7, 8, 14 in turn). So each of the first three repeats every 4 s and
+// each thermocouple record every 16 s. `count` is the frame's send counter
 // (it wraps at 256, which only shifts the thermocouple turn once).
 void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::CanFrame& out) {
   switch (count % 4u) {
@@ -233,6 +245,7 @@ constexpr FrameDef kFrames[] = {
     {p914::kIdFluids, cfg::kFrameFluidsPeriodMs, &packFluids, "fluids", false},
     {p914::kIdTemps, cfg::kFrameTempsPeriodMs, &packTemps, "temps", false},
     {p914::kIdSlow, cfg::kFrameSlowPeriodMs, &packSlow, "slow", false},
+    {p914::kIdTemps2, cfg::kFrameTemps2PeriodMs, &packTemps2, "temps2", false},
     {p914::kIdAir, cfg::kFrameAirPeriodMs, &packAir, "air", false},
     {p914::kIdFuel, cfg::kFrameFuelPeriodMs, &packFuel, "fuel", false},
     {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},

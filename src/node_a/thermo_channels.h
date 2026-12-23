@@ -27,6 +27,7 @@ enum class ThermoChannel : uint8_t {
   kCht1,
   kCht2,
   kEgt1,
+  kEgt2,
   kCount
 };
 

@@ -55,6 +55,22 @@ void test_tracks_highest_values() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 105.0f, p.value(Peak::kMaxOilTemp));
 }
 
+void test_tracks_highest_egt2() {
+  Bench b;
+  dash::Peaks p;
+  b.car.egt2 = 650;
+  drive(b, p, 500);
+  b.car.egt2 = 820;
+  drive(b, p, 500);
+  b.car.egt2 = 700;
+  drive(b, p, 500);
+  TEST_ASSERT_EQUAL_FLOAT(820.0f, p.value(Peak::kMaxEgt2));
+  b.car.egt2_state = bench::kFault;  // a faulted reading never sets a peak
+  b.car.egt2 = 1000;
+  drive(b, p, 500);
+  TEST_ASSERT_EQUAL_FLOAT(820.0f, p.value(Peak::kMaxEgt2));
+}
+
 void test_min_oil_only_above_2000_rpm() {
   Bench b;
   dash::Peaks p;
@@ -129,6 +145,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_nothing_before_a_reading);
   RUN_TEST(test_tracks_highest_values);
+  RUN_TEST(test_tracks_highest_egt2);
   RUN_TEST(test_min_oil_only_above_2000_rpm);
   RUN_TEST(test_stale_or_fault_never_sets_a_peak);
   RUN_TEST(test_reset_clears);

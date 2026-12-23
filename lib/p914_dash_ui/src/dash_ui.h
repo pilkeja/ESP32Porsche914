@@ -28,12 +28,6 @@ namespace dash_ui {
 
 constexpr int32_t kScreenSize = 480;  // round 480x480 panel
 
-// Trans temp and EGT cylinders 3&4 are planned sensors with no CAN signal yet
-// (the sensors thread adds them). Keep false until they exist: the Sensors list,
-// the startup check and the Peaks screen then leave them out. Critical already
-// hides them on its own while their values are not visible.
-constexpr bool kShowPlannedSensors = false;
-
 // The six swipeable screens, in order, then the screens off the loop.
 enum class Screen : uint8_t {
   kHome,

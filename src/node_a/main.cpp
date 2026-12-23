@@ -99,7 +99,8 @@ SpiBus g_thermo_bus(FSPI, "thermo");
 ThermocoupleSensor g_cht1(ThermoChannel::kCht1, g_thermo_bus);
 ThermocoupleSensor g_cht2(ThermoChannel::kCht2, g_thermo_bus);
 ThermocoupleSensor g_egt1(ThermoChannel::kEgt1, g_thermo_bus);
-ThermocoupleSensor* const g_thermo[] = {&g_cht1, &g_cht2, &g_egt1};
+ThermocoupleSensor g_egt2(ThermoChannel::kEgt2, g_thermo_bus);
+ThermocoupleSensor* const g_thermo[] = {&g_cht1, &g_cht2, &g_egt1, &g_egt2};
 static_assert(sizeof(g_thermo) / sizeof(g_thermo[0]) == kThermoChannelCount,
               "One ThermocoupleSensor per thermocouple channel");
 
@@ -307,15 +308,15 @@ void setup() {
     for (AnalogSensor* a : g_analog) g_registry.add(a);
     // MISO pulled up: a missing MAX31855 then reads 0xFFFFFFFF (no response)
     // instead of a believable 0 C.
-    const bool spi_ok = g_thermo_bus.begin(pins::kThermoSck, pins::kThermoMiso, pins::kThermoMosi,
-                                           true);
-    Serial.printf("Thermocouples: SPI2 %s (SCK=GPIO%u MISO=GPIO%u MOSI=GPIO%u, %lu Hz), "
-                  "CS CHT1=GPIO%u CHT2=GPIO%u EGT1=GPIO%u\r\n",
+    // No MOSI pin (-1): the MAX31855 only sends, and GPIO 11 is the EGT2 chip select.
+    const bool spi_ok = g_thermo_bus.begin(pins::kThermoSck, pins::kThermoMiso, -1, true);
+    Serial.printf("Thermocouples: SPI2 %s (SCK=GPIO%u MISO=GPIO%u, no MOSI, %lu Hz), "
+                  "CS CHT1=GPIO%u CHT2=GPIO%u EGT1=GPIO%u EGT2=GPIO%u\r\n",
                   spi_ok ? "started" : "FAILED", pins::kThermoSck, pins::kThermoMiso,
-                  pins::kThermoMosi, static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1,
-                  pins::kCsCht2, pins::kCsEgt1);
+                  static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1, pins::kCsCht2,
+                  pins::kCsEgt1, pins::kCsEgt2);
     for (ThermocoupleSensor* t : g_thermo) g_registry.add(t);
-    Serial.printf("Oil temp / fuel level: I2C0 %s (SDA=GPIO%u SCL=GPIO%u, %lu Hz), ADS1115 at "
+    Serial.printf("Oil temp / fuel level / trans temp: I2C0 %s (SDA=GPIO%u SCL=GPIO%u, %lu Hz), ADS1115 at "
                   "0x%02X\r\n",
                   i2c_ok ? "started" : "FAILED", pins::kI2cSda, pins::kI2cScl,
                   static_cast<unsigned long>(cfg::kI2cHz), cfg::kAds1115Address);

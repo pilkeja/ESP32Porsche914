@@ -20,11 +20,19 @@
       "step": 1
     },
     {
+      "id": "transOhms",
+      "label": "Trans temp sender (ohms), GM preset: 332 = 80 C, 177 = 100 C, 667 = 60 C",
+      "type": "range",
+      "min": 5,
+      "max": 30000,
+      "step": 1
+    },
+    {
       "id": "fault",
-      "label": "Fault: 0 none, 1 oil open, 2 oil short, 3 fuel open, 4 fuel short, 5 no answer",
+      "label": "Fault: 0 none, 1 oil open, 2 oil short, 3 fuel open, 4 fuel short, 5 no answer, 6 trans open, 7 trans short",
       "type": "range",
       "min": 0,
-      "max": 5,
+      "max": 7,
       "step": 1
     }
   ]

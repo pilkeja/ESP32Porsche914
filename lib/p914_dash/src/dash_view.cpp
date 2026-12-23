@@ -22,6 +22,7 @@ constexpr Scale kScaleFuelLevel = {0.0f, 100.0f};
 constexpr Scale kScaleBattery = {10.0f, 16.0f};
 constexpr Scale kScaleOil = {0.0f, 80.0f};          // psi
 constexpr Scale kScaleOilTemp = {40.0f, 150.0f};    // C (104-302 F)
+constexpr Scale kScaleTransTemp = {40.0f, 150.0f};  // C (104-302 F)
 constexpr Scale kScaleFuelPress = {0.0f, 5.0f};     // psi, carb range
 constexpr Scale kScaleCht = {40.0f, 300.0f};        // C (104-572 F)
 constexpr Scale kScaleEgt = {200.0f, 1000.0f};      // C
@@ -272,7 +273,21 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
 
   const Reading egt = st.read(Sig::kEgt1, now_us);
   if (fromReading(egt, kScaleEgt, out.egt)) fmtInt(out.egt, tempOut(egt.value, u));
-  applyAlert(al, out.egt, AlertId::kEgtHigh, AlertId::kCount);
+  const Reading egt2 = st.read(Sig::kEgt2, now_us);
+  if (fromReading(egt2, kScaleEgt, out.egt2)) fmtInt(out.egt2, tempOut(egt2.value, u));
+  // One EGT alert for both banks: the bank that is hotter takes its tone.
+  const bool egt2_hotter = out.egt2.has_value && !(out.egt.has_value && egt.value >= egt2.value);
+  if (egt2_hotter) {
+    applyAlert(al, out.egt2, AlertId::kEgtHigh, AlertId::kCount);
+  } else {
+    applyAlert(al, out.egt, AlertId::kEgtHigh, AlertId::kCount);
+  }
+
+  // No alert on the transmission temperature yet: the limits are not agreed.
+  const Reading trans = st.read(Sig::kTransTemp, now_us);
+  if (fromReading(trans, kScaleTransTemp, out.trans_temp)) {
+    fmtInt(out.trans_temp, tempOut(trans.value, u));
+  }
 
   // --- Engine tuning ----------------------------------------------------
   const Reading afr = st.read(Sig::kAfr, now_us);
@@ -307,7 +322,7 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   } kPeakSig[] = {
       {Peak::kMaxRpm, Sig::kRpm},   {Peak::kMaxCht1, Sig::kCht1},   {Peak::kMaxCht2, Sig::kCht2},
       {Peak::kMaxEgt, Sig::kEgt1},  {Peak::kMinOil, Sig::kOil},     {Peak::kMaxOilTemp, Sig::kOilTemp},
-      {Peak::kMaxOil, Sig::kOil},
+      {Peak::kMaxOil, Sig::kOil},   {Peak::kMaxEgt2, Sig::kEgt2},
   };
   for (const auto& e : kPeakSig) {
     ValueView& v = out.peak[static_cast<size_t>(e.p)];

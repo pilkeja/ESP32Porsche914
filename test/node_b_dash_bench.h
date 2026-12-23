@@ -30,6 +30,8 @@ struct Car {
   float fuel_psi = 2.6f;
   float afr = 13.5f;
   int16_t cht1 = 150, cht2 = 150, egt = 600;
+  int16_t egt2 = 580;           // EGT cylinders 3&4 (0x105)
+  float trans_temp_c = 85.0f;   // transmission (0x105)
   float batt_v = 14.0f;
   float fuel_pct = 60.0f;
   float oil_temp_c = 90.0f;
@@ -37,6 +39,7 @@ struct Car {
   SignalState oil_state = kOk, fuel_state = kOk, afr_state = kOk;
   SignalState cht1_state = kOk, cht2_state = kOk, egt_state = kOk;
   SignalState batt_state = kOk, fuel_lvl_state = kOk, oil_temp_state = kOk;
+  SignalState egt2_state = kOk, trans_temp_state = kOk;
   bool engine_node_on = true;  // sends frames and heartbeats
   bool fluids_on = true;       // 0x102 sent (false = that frame goes silent)
   // Node C
@@ -109,6 +112,14 @@ struct Bench {
       t.cht2_state = car.cht2_state;
       t.egt1_state = car.egt_state;
       p914::packTemps(t, f);
+      send(f);
+
+      p914::Temps2 t2;
+      t2.egt2_c = car.egt2;
+      t2.trans_temp_c_x10 = p914::encodeI16(car.trans_temp_c, 10.0f);
+      t2.egt2_state = car.egt2_state;
+      t2.trans_temp_state = car.trans_temp_state;
+      p914::packTemps2(t2, f);
       send(f);
 
       p914::Slow s;

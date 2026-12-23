@@ -183,6 +183,22 @@ void test_oil_temp_levels() {
   TEST_ASSERT_FALSE(b.active(AlertId::kOilTempHigh));
 }
 
+void test_egt_alert_follows_the_hotter_bank() {
+  Bench b;
+  warm(b);
+  b.car.egt2 = 880;  // only EGT cylinders 3&4 is hot
+  b.run(2100);
+  TEST_ASSERT_TRUE(b.active(AlertId::kEgtHigh));
+  b.car.egt2 = 600;
+  b.run(500);
+  TEST_ASSERT_FALSE(b.active(AlertId::kEgtHigh));
+  // EGT 1&2 faulted: the other bank still raises it.
+  b.car.egt_state = bench::kFault;
+  b.car.egt2 = 880;
+  b.run(2100);
+  TEST_ASSERT_TRUE(b.active(AlertId::kEgtHigh));
+}
+
 void test_egt_high() {
   Bench b;
   warm(b);
@@ -521,6 +537,7 @@ int main() {
   RUN_TEST(test_cht_uses_the_ok_head);
   RUN_TEST(test_oil_temp_levels);
   RUN_TEST(test_egt_high);
+  RUN_TEST(test_egt_alert_follows_the_hotter_bank);
   RUN_TEST(test_lean_only_under_load);
   RUN_TEST(test_not_charging_needs_30_s_and_running);
   RUN_TEST(test_overcharging_is_critical_even_engine_off);

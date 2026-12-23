@@ -44,6 +44,15 @@ constexpr resistive::Point kBoschTable[] = {
 };
 constexpr resistive::ChannelConfig kBosch = {
     kBoschTable, 11, true, kPullUp, 100000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
+// GM-style coolant sender, used for the oil temperature preset "gm" and the
+// transmission temperature (config.h kTransGmSender).
+constexpr resistive::Point kGmTable[] = {
+    {50.0f, 150.0f},   {100.0f, 120.0f},  {177.0f, 100.0f},  {332.0f, 80.0f},
+    {667.0f, 60.0f},   {1459.0f, 40.0f},  {3520.0f, 20.0f},  {9420.0f, 0.0f},
+    {28680.0f, -20.0f}, {100700.0f, -40.0f},
+};
+constexpr resistive::ChannelConfig kTransGm = {
+    kGmTable, 10, true, kPullUp, 150000.0f, 10.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
 constexpr resistive::ChannelConfig kBetaBase = {
     nullptr, 0, true, kPullUp, 0.0f, 0.0f, -30.0f, 160.0f, -30.0f, 160.0f, 0.3f, 3};
 
@@ -274,6 +283,32 @@ void test_bosch_ntc_preset() {
   TEST_ASSERT_FLOAT_WITHIN(2.0f, -30.0f, r.value);
 }
 
+void test_transmission_temp_gm_sender() {
+  TEST_ASSERT_TRUE(resistive::tableValid(kTransGm));
+  // Gear oil range: cold start, warm, hot.
+  resistive::Processor p(kTransGm);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 100.0f, settle(p, 177.0f).value);
+  resistive::Processor warm(kTransGm);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 60.0f, settle(warm, 667.0f).value);
+  resistive::Processor cold(kTransGm);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 20.0f, settle(cold, 3520.0f).value);
+  // 130 C (about 75 ohm) is a reading; the sender voltage there is still far
+  // from the rail, so the ADS1115 sees a usable 0.2 V.
+  resistive::Processor hot(kTransGm);
+  const resistive::Result r = settle(hot, 75.0f);
+  TEST_ASSERT_EQUAL(SignalState::kOk, r.state);
+  TEST_ASSERT_FLOAT_WITHIN(4.0f, 135.0f, r.value);
+  TEST_ASSERT_TRUE(mvFor(75.0f) > 200.0f);
+  // About 70 ADS1115 counts per degree at 100 C (0.125 mV per count).
+  const float per_deg = (mvFor(177.0f) - mvFor(173.2f)) / 0.125f;  // 3.8 ohm per degree here
+  TEST_ASSERT_TRUE(per_deg > 60.0f);
+  // A wire off the sender is an open circuit, not a temperature.
+  resistive::Processor open(kTransGm);
+  resistive::Result o;
+  for (int i = 0; i < 10; ++i) o = open.update(3290.0f, kRef, kNoCal);
+  TEST_ASSERT_EQUAL(SignalState::kFault, o.state);
+}
+
 void test_beta_model() {
   TEST_ASSERT_TRUE(resistive::betaValid(2000.0f, 3500.0f));
   TEST_ASSERT_FALSE(resistive::betaValid(50.0f, 3500.0f));
@@ -338,6 +373,7 @@ int main() {
   RUN_TEST(test_fuel_240_33_preset);
   RUN_TEST(test_fuel_0_90_preset_has_no_short_fault);
   RUN_TEST(test_bosch_ntc_preset);
+  RUN_TEST(test_transmission_temp_gm_sender);
   RUN_TEST(test_beta_model);
   RUN_TEST(test_beta_config_reads_back_its_curve);
   RUN_TEST(test_configure_switches_sender);

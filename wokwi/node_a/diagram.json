@@ -187,21 +187,35 @@
       "id": "label_egt1",
       "top": 270,
       "left": -190,
-      "attrs": { "text": "EGT 1" }
+      "attrs": { "text": "EGT 1 (cylinders 1&2)" }
+    },
+    {
+      "type": "chip-max31855",
+      "id": "tc_egt2",
+      "top": 290,
+      "left": -340,
+      "attrs": { "temperature": "610", "coldJunction": "35", "fault": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_egt2",
+      "top": 270,
+      "left": -340,
+      "attrs": { "text": "EGT 2 (cylinders 3&4)" }
     },
     {
       "type": "chip-ads1115",
       "id": "ads_slow",
       "top": 380,
       "left": -190,
-      "attrs": { "oilOhms": "243", "fuelOhms": "136", "fault": "0" }
+      "attrs": { "oilOhms": "243", "fuelOhms": "136", "transOhms": "332", "fault": "0" }
     },
     {
       "type": "wokwi-text",
       "id": "label_ads",
       "top": 360,
       "left": -190,
-      "attrs": { "text": "ADS1115 - oil/fuel" }
+      "attrs": { "text": "ADS1115 - oil / fuel / trans temp" }
     },
     {
       "type": "wokwi-microsd-card",
@@ -311,6 +325,11 @@
     ["tc_egt1:CS", "esp:16", "orange", []],
     ["tc_egt1:VCC", "esp:3V3.1", "red", []],
     ["tc_egt1:GND", "esp:GND.1", "black", []],
+    ["tc_egt2:SCK", "esp:12", "green", []],
+    ["tc_egt2:SO", "esp:13", "blue", []],
+    ["tc_egt2:CS", "esp:11", "orange", []],
+    ["tc_egt2:VCC", "esp:3V3.1", "red", []],
+    ["tc_egt2:GND", "esp:GND.1", "black", []],
     ["ads_slow:SDA", "esp:17", "blue", []],
     ["ads_slow:SCL", "esp:18", "yellow", []],
     ["ads_slow:VCC", "esp:3V3.1", "red", []],

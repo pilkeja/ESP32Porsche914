@@ -11,22 +11,26 @@ namespace {
 // Inputs in the order they are read: the reference first, so each sender
 // is worked out with a fresh reference.
 constexpr uint8_t kCycle[cfg::kSlowAdcInputs] = {cfg::kAdsInputReference, cfg::kAdsInputOilTemp,
-                                                 cfg::kAdsInputFuelLevel};
+                                                 cfg::kAdsInputFuelLevel,
+                                                 cfg::kAdsInputTransTemp};
 
 bool refInRange(float mv) { return mv >= cfg::kSenderRefMinMv && mv <= cfg::kSenderRefMaxMv; }
 
 // Fixed table presets used until applySender() loads the chosen preset at the
 // first poll (and if a saved choice could not be built).
 const resistive::ChannelConfig& fallbackConfig(size_t i) {
-  return i == 0 ? cfg::kOilBoschSender : cfg::kFuel240Sender;
+  return i == 0 ? cfg::kOilBoschSender
+         : i == 1 ? cfg::kFuel240Sender
+                  : cfg::kTransGmSender;
 }
 
 }  // namespace
 
 ResistiveSensor::ResistiveSensor(I2cBus& bus)
     : bus_(bus), processors_{resistive::Processor(fallbackConfig(0)),
-                             resistive::Processor(fallbackConfig(1))} {
-  static_assert(kResistiveChannelCount == 2, "One processor per resistive channel");
+                             resistive::Processor(fallbackConfig(1)),
+                             resistive::Processor(fallbackConfig(2))} {
+  static_assert(kResistiveChannelCount == 3, "One processor per resistive channel");
 }
 
 void ResistiveSensor::applySender(size_t i) {

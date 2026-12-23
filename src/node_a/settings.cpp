@@ -11,8 +11,9 @@ namespace settings {
 namespace {
 
 // Stored as one NVS blob. `version` and the channel counts must match this
-// firmware, otherwise the defaults load (versions 1 to 3 are migrated, see
-// begin()).
+// firmware, otherwise the defaults load (versions 1 to 4 are migrated, see
+// begin()). The older layouts below keep the channel counts they were saved
+// with, so adding a channel never changes their size.
 struct Blob {
   uint8_t version = cfg::kSettingsVersion;
   uint8_t channels = static_cast<uint8_t>(kAnalogChannelCount);
@@ -25,6 +26,26 @@ struct Blob {
   SenderChoice sender[kResistiveChannelCount] = {};  // set to the defaults in begin()
 };
 
+// Channel counts of the older layouts (before EGT2 and the transmission temperature).
+constexpr size_t kOldThermoChannels = 3;
+constexpr size_t kOldResistiveChannels = 2;
+
+// Version 4 (before EGT CYL 3&4 and the transmission temperature): 3
+// thermocouples, 2 resistive channels. Migrated: everything is kept, the two
+// new channels start with the defaults and "not installed".
+struct BlobV4 {
+  uint8_t version;
+  uint8_t channels;
+  uint16_t installed_mask;
+  analog::Calibration cal[kAnalogChannelCount];
+  uint8_t thermo_channels;
+  thermo::Calibration thermo_cal[kOldThermoChannels];
+  uint8_t resistive_channels;
+  resistive::Calibration resistive_cal[kOldResistiveChannels];
+  SenderChoice sender[kOldResistiveChannels];
+};
+constexpr uint8_t kSettingsVersionV4 = 4;
+
 // Version 3 (oil temperature and fuel level change): no sender presets.
 struct BlobV3 {
   uint8_t version;
@@ -32,9 +53,9 @@ struct BlobV3 {
   uint16_t installed_mask;
   analog::Calibration cal[kAnalogChannelCount];
   uint8_t thermo_channels;
-  thermo::Calibration thermo_cal[kThermoChannelCount];
+  thermo::Calibration thermo_cal[kOldThermoChannels];
   uint8_t resistive_channels;
-  resistive::Calibration resistive_cal[kResistiveChannelCount];
+  resistive::Calibration resistive_cal[kOldResistiveChannels];
 };
 constexpr uint8_t kSettingsVersionV3 = 3;
 
@@ -46,7 +67,7 @@ struct BlobV2 {
   uint16_t installed_mask;
   analog::Calibration cal[kAnalogChannelCount];
   uint8_t thermo_channels;
-  thermo::Calibration thermo_cal[kThermoChannelCount];
+  thermo::Calibration thermo_cal[kOldThermoChannels];
 };
 constexpr uint8_t kSettingsVersionV2 = 2;
 
@@ -60,8 +81,10 @@ struct BlobV1 {
 };
 constexpr uint8_t kSettingsVersionV1 = 1;
 // begin() tells the versions apart by size first.
-static_assert(sizeof(Blob) != sizeof(BlobV3) && sizeof(Blob) != sizeof(BlobV2) &&
-                  sizeof(Blob) != sizeof(BlobV1) && sizeof(BlobV3) != sizeof(BlobV2) &&
+static_assert(sizeof(Blob) != sizeof(BlobV4) && sizeof(Blob) != sizeof(BlobV3) &&
+                  sizeof(Blob) != sizeof(BlobV2) && sizeof(Blob) != sizeof(BlobV1) &&
+                  sizeof(BlobV4) != sizeof(BlobV3) && sizeof(BlobV4) != sizeof(BlobV2) &&
+                  sizeof(BlobV4) != sizeof(BlobV1) && sizeof(BlobV3) != sizeof(BlobV2) &&
                   sizeof(BlobV3) != sizeof(BlobV1) && sizeof(BlobV2) != sizeof(BlobV1),
               "Settings blob versions must differ in size");
 
@@ -107,8 +130,10 @@ void adopt(Blob& b, uint16_t installed_mask, const analog::Calibration* cal) {
   }
 }
 
-void adoptThermo(Blob& b, const thermo::Calibration* cal) {
-  for (size_t i = 0; i < kThermoChannelCount; ++i) {
+// `count` is how many channels the stored layout has (the first ones, in
+// ThermoChannel order).
+void adoptThermo(Blob& b, const thermo::Calibration* cal, size_t count) {
+  for (size_t i = 0; i < count && i < kThermoChannelCount; ++i) {
     if (thermo::calibrationValid(cal[i])) b.thermo_cal[i] = cal[i];
   }
 }
@@ -143,7 +168,7 @@ void begin() {
           stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount) &&
           stored.resistive_channels == static_cast<uint8_t>(kResistiveChannelCount)) {
         adopt(b, stored.installed_mask, stored.cal);
-        adoptThermo(b, stored.thermo_cal);
+        adoptThermo(b, stored.thermo_cal, kThermoChannelCount);
         for (size_t i = 0; i < kResistiveChannelCount; ++i) {
           const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
           // A sender that is no longer valid falls back to the default, and
@@ -156,16 +181,36 @@ void begin() {
         }
         g_loaded = true;
       }
+    } else if (len == sizeof(BlobV4)) {
+      BlobV4 stored;
+      if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
+          stored.version == kSettingsVersionV4 &&
+          stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
+          stored.thermo_channels == static_cast<uint8_t>(kOldThermoChannels) &&
+          stored.resistive_channels == static_cast<uint8_t>(kOldResistiveChannels)) {
+        adopt(b, stored.installed_mask, stored.cal);
+        adoptThermo(b, stored.thermo_cal, kOldThermoChannels);
+        for (size_t i = 0; i < kOldResistiveChannels; ++i) {
+          const ResistiveChannel ch = static_cast<ResistiveChannel>(i);
+          if (!senderValid(ch, stored.sender[i])) continue;
+          b.sender[i] = stored.sender[i];
+          if (calibrationValid(ch, b.sender[i], stored.resistive_cal[i])) {
+            b.resistive_cal[i] = stored.resistive_cal[i];
+          }
+        }
+        g_loaded = true;
+        migrated = true;
+      }
     } else if (len == sizeof(BlobV3)) {
       BlobV3 stored;
       if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
           stored.version == kSettingsVersionV3 &&
           stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
-          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount)) {
+          stored.thermo_channels == static_cast<uint8_t>(kOldThermoChannels)) {
         // Sender presets: defaults. The old oil and fuel calibration was made
         // for the VDO curves, so it is dropped as well.
         adopt(b, stored.installed_mask, stored.cal);
-        adoptThermo(b, stored.thermo_cal);
+        adoptThermo(b, stored.thermo_cal, kOldThermoChannels);
         g_loaded = true;
         migrated = true;
       }
@@ -174,9 +219,9 @@ void begin() {
       if (prefs.getBytes(cfg::kNvsKeySettings, &stored, sizeof(stored)) == sizeof(stored) &&
           stored.version == kSettingsVersionV2 &&
           stored.channels == static_cast<uint8_t>(kAnalogChannelCount) &&
-          stored.thermo_channels == static_cast<uint8_t>(kThermoChannelCount)) {
+          stored.thermo_channels == static_cast<uint8_t>(kOldThermoChannels)) {
         adopt(b, stored.installed_mask, stored.cal);  // resistive senders: defaults
-        adoptThermo(b, stored.thermo_cal);
+        adoptThermo(b, stored.thermo_cal, kOldThermoChannels);
         g_loaded = true;
         migrated = true;
       }
