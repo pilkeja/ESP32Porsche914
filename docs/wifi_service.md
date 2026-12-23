@@ -71,9 +71,13 @@ The telemetry nodes run from switched ignition today, so with the key off they a
 - Node C keeps its own supply (it must watch the car while parked).
 - Load during a session: Node A with Wi-Fi about 0.5-1 W, the dash at full brightness about 1-2 W: under 0.5 Ah from the battery for an hour.
 
+> **Update 2026-12-22 (James):** in the car the held rail (Nodes A, B, E, F) follows James's **latched relay**: no timer relay, no MCP23008 latch and no CD4060B as described here; see [supply_board.md](supply_board.md). A garage session is: latch on, ignition and fuel off. Nothing cuts the rail automatically, so the firmware's own session limits are the only time limit. Ignition sense on GPIO 47 (the ignition switch) is still needed. The firmware's hold output stays until a later change.
+
 ### As built (step 3)
 
 **Circuit (proposed, to build and check on the bench after the board self-test):**
+
+*Only the ignition sense bullet below is still built for the car. The telemetry rail, hold relay drive and hardware time limit bullets are the earlier custom design, replaced by the latched-relay feed (update above).*
 
 - **Ignition sense (GPIO 47):** switched ignition (+12 V with the key on, the same line that feeds the telemetry supply today) through 2.2 kΩ, a reverse diode (1N4148 across the LED) and the LED of a PC817-class optocoupler. The transistor side pulls GPIO 47 low against a 10 kΩ pull-up to 3.3 V: **low = key on**. Same circuit as Node C's ignition input, so a load-dump spike or reversed wire never reaches the ESP32. The firmware also enables the internal pull-up, so a board with nothing connected reads "key off".
 - **Telemetry rail:** a diode-OR feeds the held 12 V rail (12V-T), which goes on a fused wire pair to a small automotive buck converter at each of Nodes A, B, E and F (see [supply_board.md](supply_board.md); no 5 V is carried between boxes): path 1 from switched ignition, path 2 from permanent battery +12 V (fused) through the contact of a small 12 V automotive relay, the **hold relay**. Key on powers the rail through path 1 whatever the firmware does. The path 1 diode also makes sure the held rail can **never feed back into the ignition line**, so the coil and the Ignitor stay unpowered with the key off (the reason sessions are key-off at all).

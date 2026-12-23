@@ -74,7 +74,7 @@ The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used onl
 
 ### Power
 
-Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an automotive buck converter with the same load-dump and reverse-polarity protection as the other nodes. The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
+Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through a 5 V buck-boost module (6-36 V in, so it rides through cranking without a reset), behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
 
 ### Pin plan (agreed by James, 2026-12-18)
 

@@ -1,95 +1,94 @@
-# Supply board
+# Power supply for the nodes (off-the-shelf, no board)
 
-Proposed 2026-12-20, approved by James the same day; reworked 2026-12-22 (one fused 12 V feed and one local buck converter per node, star ground only). **Draft: nothing here is built or bench-tested, and the ratings are proposals until the converter's datasheet is checked.** The circuit itself (diode-OR, hold relay, MCP23008, CD4060B timer, ignition sense) is specified in [wifi_service.md](wifi_service.md) "Latched telemetry supply"; this page adds the distribution, grounding, protection, fusing and part ratings around it. If they disagree, wifi_service.md wins. Perfboard size: 12 x 8 cm ([hardware_layouts.md](hardware_layouts.md)), to be re-checked now the board only distributes 12 V.
+Agreed with James 2026-12-22 (revised the same evening: the held side follows his latched relay, no timer). It replaces the custom supply perfboard described in the first version of this page (diode-OR, hold relay driven from an MCP23008, CD4060B timer, per-node fuses): James found that far more than he wants to build. **Draft: nothing here is built or bench-tested.** Ratings marked "from the listing title" were not checked against a datasheet.
 
 ## What it does
 
-Takes the car's 12 V, protects it, and sends it on a **fused wire pair to each node**. Each node turns it into 5 V with its **own small buck converter**, right next to the node. The board keeps the held 12 V rail (12V-T) up after key-off long enough to close the log (and for a garage Wi-Fi session). Node C gets its own permanent, always-on feed. Nothing on this board is read from CAN, and nothing received over CAN can switch it.
+Gives every node its own small buck converter, powers Nodes A, B, E and F whenever the car's **latched relay** is on (so the garage Wi-Fi session works with the ignition off, and Node A can close the SD log before power goes), and keeps Node C powered all the time while the negative battery disconnect is closed (it must watch the car while parked). Nothing on this list is read from CAN, and nothing received over CAN can switch it.
 
-**Why no shared 5 V rail:** the nodes are in different places. A 5 V wire run over metres loses voltage under load (about 0.4 V for 3 A over 4 m out and 4 m back in 1 mm2 wire, an estimate), picks up ignition noise, and a short on it can draw a large current before a fuse reacts. The same power at 12 V draws less than half the current, so the drop is small, a fuse at the board protects the whole run, and the buck next to the node cleans up what the engine bay adds.
+**How the car is started and parked (James):** close the mechanical negative battery disconnect (powers the always-on side), press the momentary switch that latches the latched relay (powers the ignition circuit and the other circuits), then the separate ignition switch, the separate fuel switch, the starter. For a garage Wi-Fi session: disconnect closed, latch on, ignition and fuel off. Parking: ignition off, wait a few seconds for the log file to close, unlatch, then open the disconnect. The disconnect is never opened during Wi-Fi work.
 
 ## Block diagram (text)
 
 ```
-Battery +12 V (permanent) -- F2 5 A --+-- D2 ---- hold relay contact --+
-                                      |                               |
-                                      +-- D3 -- relay coil -- MOSFET  |
-                                      |                               +-- TVS1 -- rail 12V-T --+-- FA 2 A -- twisted pair --> buck at Node A
-Switched ignition +12 V -- F1 5 A -- D1 ------------------------------+                         +-- FB 3 A -- twisted pair --> buck at Node B (dash + strip)
-                         |                                                                       +-- FE 1 A -- twisted pair --> buck at Node E (knock)
-                         +-- 2.2k + 1N4148 + PC817 LED                                           +-- FF 1 A -- twisted pair --> buck at Node F (GPS)
-                                                                                                 +-- ignition sense (opto) -> Node A GPIO 47
-                                                                                                 +-- CD4060B reset (key on = cleared)
-Battery +12 V (permanent) -- F3 3 A -- TVS2 -- twisted pair --> buck at Node C (own supply, always on)
-Ground: every wire pair's return, battery negative and the engine/transmission cable land on ONE star point (see Grounding).
+Master disconnect (itself fused upstream)
+   |
+Always-on circuit, existing 7.5 A fuse, 18 AWG from here on
+   |-- reverse-polarity diode across 12 V and ground (right after the fuse)
+   |-- 18 V TVS across 12 V and ground (same place)
+   |-- splice
+        |-- Node C: 5 V buck-boost (6-36 V in) -> Node C           (always on)
+        (the latched relay is existing: ignition circuit and other circuits hang on it)
+Latched relay output, tapped before the ignition switch, through its own fuse (fuse block), 18 AWG
+   |-- DROK buck-boost, set to 12.0 V
+         |-- 4-way block
+               |-- twisted pair -> small buck -> Node A
+               |-- twisted pair -> small buck -> Node B
+               |-- twisted pair -> small buck -> Node E
+               |-- twisted pair -> small buck -> Node F
+Ignition switch (separate) goes only to: Node A ignition sense (GPIO 47), Node C ignition input.
+Ground: every return wire -> ground bar (the star point) -> 2 AWG to the transmission, and the battery negative (car side of the negative disconnect).
 ```
 
-If Nodes E and F share one box (still undecided, [hardware_layouts.md](hardware_layouts.md)), they share one branch (2 A) and one buck.
+If Nodes E and F share one box ([hardware_layouts.md](hardware_layouts.md)), they share one pair and one buck.
 
-## Branches
+## Parts and why
 
-| Branch | Fuse (proposed) | Local buck | Notes |
-|---|---|---|---|
-| Node A (engine) | FA 2 A | 5 V, 2 A or more | Wi-Fi sessions peak near 1 W; the I2C expander and ignition sense stay on this board |
-| Node B (dash, shift-light strip) | FB 3 A | 5 V, 3 A or more | The 28-LED strip is fed from this buck ([node_b_ui.md](node_b_ui.md)); FB also protects the strip, so the old 2 A strip fuse F4 is dropped. The 10 A buck James has fits here |
-| Node E (knock) | FE 1 A | 5 V, 1 A or more | |
-| Node F (GPS) | FF 1 A | 5 V, 1 A or more | Held rail, so time and position are there whenever logging is ([node_f_gps.md](node_f_gps.md)) |
-| Node C (security) | F3 3 A | 5 V, 3 A or more | Permanent feed; the modem pulls current peaks. Entry point into the LILYGO board still open (C14 in [node_c.md](node_c.md)) |
+| Part | What it does | Notes |
+|---|---|---|
+| Existing 7.5 A always-on fuse | Protects the 18 AWG wire of the always-on side (Node C). 10 A is the most 18 AWG should have; real load is about 1.5 A at 12 V (about 15 W peak, mostly the shift-light strip) | The master disconnect is fused upstream of this circuit; opening it also powers down Node C |
+| Fuse for the latched-relay feed (from the fuse block, 5 A or less for 18 AWG) | Protects the held 12 V wire to the DROK. Real load is about 1.5 A at 12 V (about 15 W peak, mostly the shift-light strip) | Tap the latched relay output **before** the ignition switch, so the ignition switch stays separate |
+| Reverse-polarity diode, e.g. 6A10 (6 A, 1000 V) | Wired backwards across 12 V and ground. A reversed supply makes it conduct and blow the fuse in milliseconds, before anything else sees it | No voltage drop in normal use |
+| 18 V TVS, through-hole unidirectional, e.g. 5KP18A | Clamps alternator load-dump spikes to about 29 V, under the DROK's 30 V input limit | A 24 V jump-start would make it conduct: jump-start from a 12 V source only. Surface-mount parts (SM8S) do not fit screw terminals |
+| DROK buck-boost, 5.5-30 V in, 0.5-30 V out, 4 A / 35 W (from the listing title) | Keeps the held 12 V steady through the dip while cranking, and trims spikes | Fed from the latched relay output, so it draws nothing while the latch is off. Set 12.0 V with a meter before connecting anything, then lock the adjustment knobs (vibration). 35 W is about 2.9 A at 12 V, about twice the load. Check its listing for short-circuit protection; the 7.5 A fuse protects the wire either way |
+| 4-way distribution block | Splits the held 12 V to Nodes A, B, E, F | |
+| Small 12 V to 5 V buck at each of A, B, E, F | The node's 5 V, next to the node | Ordinary part is fine: its input is the steady 12 V. 100 nF plus 47-100 uF on its input and 220 uF 16 V on its output (the 2200 uF 16 V parts are 5 V side only) |
+| 5 V buck-boost (6-36 V in) at Node C | So Node C survives cranking and does not reset (a reset during cranking can release the immobilizer block, [node_c.md](node_c.md)) | Entry point into the LILYGO board is still open (C14) |
+| Ground bar | The star point | See Grounding |
 
-The branch fuses are sized for the wire and the node, not for the sum: F1 and F2 (5 A) cover the whole board, and the real total is far below that. All fuses are proposals, to be trimmed once real currents are measured.
+**Wire:** 18 AWG (1 mm2) twisted pairs for every run up to about 5 m. Run each node's CAN pair in the same bundle as its 12 V pair.
 
-**Wire:** one twisted pair per branch, 1 mm2 (18 AWG) for runs up to about 5 m (0.75 mm2 only under 2 m). Run each node's CAN pair in the same bundle as its 12 V pair so the loop between them stays small.
+## Ignition sense (Node A GPIO 47)
 
-**At each node:** an automotive buck that takes 12 V (up to 24 V) and survives at least 40 V transients, 100 nF plus 47-100 uF 50 V on its input, 220 uF 16 V on its 5 V output (the 2200 uF 16 V parts James has are 5 V side only). A node's 5 V and ground never go to another box.
+Node A still needs to know ignition on and off (log closing, garage Wi-Fi rules, [wifi_service.md](wifi_service.md)). Use one of James's PC817 modules with an extra **4.7 k resistor in series with the ignition wire** and a 1N4148 across the module's input, reversed. With the module's own resistor (about 1 k) that gives roughly 2 mA at 12 V. Modules differ, so check the one you use before wiring. The output side pulls GPIO 47 low against Node A's 10 k pull-up to 3.3 V: low = key on. Node C has its own ignition input ([node_c.md](node_c.md)). The ignition tap for both (Node A, Node C) comes from a fused switched circuit that stays live while cranking.
 
 ## Grounding
 
-- **Star ground, no exceptions.** One star point, near the supply board. Battery negative, every branch's return wire, and the cable from the engine all land there. No node, box, bracket or screw is bonded to the chassis, and the chassis is never a return path.
+- **Star ground, no exceptions.** One star point, the ground bar. Battery negative, every node's return wire and the cable from the engine all land there. No node, box, bracket or screw is bonded to the chassis, and the chassis is never a return path.
 - **Engine and transmission are deliberate ground points.** Large straps join the engine to the transmission, and one 2 AWG cable runs from the transmission to the star point (James 2026-12-22). Senders that ground through their body (oil and fuel pressure, oil temperature, fuel level) therefore return to the star point through that cable.
-- **Expect a shift while cranking.** The starter's return current also flows through the engine and that cable, so the engine block sits a few tens to a couple of hundred millivolts above the star point for a moment (an estimate, not measured). Readings from body-grounded senders can jump while cranking. Check on the car; the senders' ground reference matters most for the low-resistance ones ([architecture.md](architecture.md#slow-resistive-senders-oil-temperature-fuel-level)).
-- **CAN needs a common reference:** each node's ground return is that reference, which is why the CAN pair rides with the 12 V pair. Keep each node's box insulated from the chassis so there is no second ground path.
-- **Reverse-polarity and fuse rules** below still apply to every branch.
+- **Expect a shift while cranking.** The starter's return current also flows through the engine and that cable, so the engine block sits a few tens to a couple of hundred millivolts above the star point for a moment (an estimate, not measured). Readings from body-grounded senders can jump while cranking. Check on the car; it matters most for the low-resistance senders ([architecture.md](architecture.md#slow-resistive-senders-oil-temperature-fuel-level)).
+- **CAN needs a common reference:** each node's ground return is that reference, which is why the CAN pair rides with the 12 V pair.
 
 ## Thermocouple probes and wiring
 
 Both EGT and CHT use **ungrounded (insulated-junction) Type-K probes**. The engine is a ground point, so a probe whose tip is bonded to its washer or sheath pulls a MAX31855K input to ground; the chip then reports a short to GND, or reads wrongly. Sharing the same star ground does not fix that: the chip checks its input voltage, and Analog Devices says its thermocouple chips are not intended for a grounded tip and gives no accuracy guarantee (their note is for the MAX31856, the MAX31855 datasheet does not discuss it; not bench-tested here).
 
-- **CHT:** an ungrounded spark plug gasket (washer) probe under each plug, still read at the same place. Check the plug size first (14 mm is typical; confirm for the 914 engine).
+- **CHT:** an ungrounded spark plug gasket (washer) probe under each plug. Check the plug size first (14 mm is typical; confirm for the 914 engine).
 - **EGT:** a sheathed ungrounded probe in the exhaust, not a grounded or exposed-junction one.
 - **Check before fitting:** with a meter, there must be no connection between either lead and the washer or sheath. Many listings do not say which kind they sell, so ask the seller.
 - **Wiring:** Type-K extension wire (shielded twisted pair) all the way to the MAX31855K, no copper joints; shield tied to the chip's ground at the chip end only, never at the probe or the engine; ferrites on the leads and 10 nF across T+/T- at the chip ([architecture.md](architecture.md#electrical-notes)); keep the leads away from the coil and HT wires.
 
-## Protection
+## What this gives up compared with the custom board
 
-- **Reverse polarity:** the three Schottky diodes D1 to D3 do it. D1 sits in the ignition path, D2 in the held (battery) path, D3 feeds the relay coil. A reversed battery or ignition lead is blocked and blows its fuse at worst. D1 also stops the held rail feeding back into the ignition line (coil and Ignitor stay unpowered with the key off). Node C's feed has no diode of its own, so TVS2 and F3 protect it; a reversed lead there blows F3 (to review when the board is drawn).
-- **Surge (alternator load dump):** TVS1 on the common 12 V rail, TVS2 on Node C's feed. Unidirectional, 24 V standoff. Proposed part: SM8S24A (clamps near 39 V at full surge). **Check first:** each node's buck must have a maximum input voltage above the clamp (the 40 V transient figure above covers this; confirm in the chosen buck's datasheet). If it is a 32 V part, use a 22 V TVS (SM8S22A, clamps near 36 V) or add an input pre-filter.
-- **Fuses:** F1 5 A (ignition path), F2 5 A (permanent path), F3 3 A (Node C), FA 2 A, FB 3 A, FE 1 A, FF 1 A (the branches). Blade or inline holders, as close to the source as the wiring allows.
-- **Capacitors:** 5 V side only for the 2200 uF 16 V parts (a load dump would destroy them on 12 V). 100 nF beside every chip.
-
-## Part ratings (proposed)
-
-| Ref | Part | Rating |
-|---|---|---|
-| D1, D2, D3 | Schottky power diode, e.g. SB560 | 5 A, 60 V (matches the 5 A fuses) |
-| TVS1, TVS2 | SM8S24A, unidirectional | 24 V standoff; see check above |
-| F1, F2, F3, FA, FB, FE, FF | fuse and holder | 5 A, 5 A, 3 A, 2 A, 3 A, 1 A, 1 A |
-| Flyback | 1N4007, across the hold relay coil | 1 A, 1000 V |
-| Bucks (A, B, C, E, F) | 12/24 V to 5 V automotive converter | 1-3 A as in the branch table, 40 V input transients; the 10 A one James has fits Node B |
-| Hold relay | small 12 V automotive relay | contact 10 A or more |
+- **No automatic cut-off.** With the latch on, the nodes stay powered until you unlatch or open the negative disconnect; there is no 75-minute backstop. Node A cannot release the rail early either. The firmware's own Wi-Fi session limits (60 minutes, 15 minutes with no device) still apply to the radio.
+- **No MCP23008 hold output and no CD4060B.** The rail simply follows the latch. Node A's firmware still tries the MCP23008 at boot, so check on the first bench run that it does not report a power fault.
+- **No per-node fuses.** A short in one node's wire blows the single fuse for the latched-relay feed and takes every node down. Acceptable for short 18 AWG runs and tiny loads.
+- **Parked drain:** with the disconnect open nothing draws; with it closed and the latch off only Node C and the always-on side do.
+- **Disconnect on the negative leg:** the ground bar must sit on the car side of it, and a laptop on USB must not ground a node while the disconnect is open.
 
 ## Bring-up order (when parts arrive)
 
 1. Board self-test passed on Node A first (hardware gate in CLAUDE.md).
-2. Build the board with **no nodes plugged in**. Feed 12 V from a bench supply with a current limit.
-3. Check with a meter: ignition lead on gives 12 V on 12V-T and on each branch output; ignition off drops it at once (hold off); reversed supply draws no current; a branch fuse blows if its pair is shorted.
-4. Check each node's buck alone on the bench: 5 V out with no node attached.
-5. Plug in Node A, set up the hold via the MCP23008, and check the rail stays up after key-off and the CD4060B releases it near 75 minutes (trim on the bench, never under 65).
-6. Only then connect Nodes B, E, F and C, one at a time.
+2. Bench supply with a 1 A current limit; no nodes connected.
+3. Reverse-polarity check: feed the diode through a 1 A fuse the wrong way round; the fuse must blow.
+4. Latched-relay feed: latch on, the DROK input has 12 V; latch off, it drops. Then check Node A shows ignition off with the ignition switch off and the latch on (garage session condition).
+5. DROK: set 12.0 V with the meter (no load), then check 12 V holds with 6 V, 9 V and 14 V in. Lock the knobs.
+6. Each node's buck on the bench alone: 5 V out with no node attached.
+7. Connect Node A first, then B, E, F, and Node C on its own always-on path, one at a time.
 
 ## Open
 
-- Converter model (and its maximum input voltage), final TVS part.
-- Real currents per node, to trim the branch fuses.
-- Node placement (all in different places is assumed), and whether E and F share a box.
-- Node C reverse-polarity diode, and where 5 V enters the LILYGO board.
+- Node C's 5 V buck-boost model and its entry point into the LILYGO board.
+- Where the 18 V TVS and reverse diode sit so they also cover the latched-relay branch (they are drawn on the always-on branch; add a second TVS at the DROK input if the latched circuit is not behind them).
+- Whether E and F share a box.
 - Starter-current shift of the engine ground during cranking: measure on the car.
