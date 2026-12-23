@@ -23,9 +23,11 @@ The spare board is a new board for the hardware gate: if it has not passed `node
 | `pulses N` | Pulses per revolution, 1-12 (default 2, must match `cfg::kRpmPulsesPerRev`) |
 | `status`, `help` | Print the output, or the list above |
 
-Frequency is rpm x pulses / 60, rounded to a whole Hz (3000 rpm = 100 Hz, 7500 rpm = 250 Hz, 1000 rpm = 33 Hz). Anything the generator prints is limited to one status line a second while running.
+Frequency is rpm x pulses / 60 (3000 rpm = 100 Hz, 7500 rpm = 250 Hz); the status line shows it rounded to a whole Hz. A hardware timer flips the pin every half period, in whole microseconds, and a speed change only stretches or shortens the half period in progress, so a sweep has no broken pulses. Anything the generator prints is limited to one status line a second while running.
 
 ## What each test should show
+
+The Node A column is what Node A measures and sends. It prints its own frames only in bench mode (`kCanSelfTestLoopback` true); in live mode, with the dash on the bus, read the result on the dash.
 
 | Test | Node A | Node B |
 |---|---|---|

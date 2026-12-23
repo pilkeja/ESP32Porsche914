@@ -18,6 +18,10 @@ constexpr uint32_t kMaxRpm = 30000;
 // `pulses_per_rev` pulses per revolution. 0 rpm gives 0 Hz (no pulses).
 uint32_t rpmToHz(uint32_t rpm, uint32_t pulses_per_rev);
 
+// Half of one pulse period in microseconds (rounded): the time between two
+// flips of the output pin. 0 when there are no pulses.
+uint32_t halfPeriodUs(uint32_t rpm, uint32_t pulses_per_rev);
+
 // The canned sweep: ramp up, hold at the top, ramp down, then stop.
 struct SweepProfile {
   uint32_t start_rpm;

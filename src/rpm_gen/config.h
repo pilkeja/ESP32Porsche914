@@ -10,15 +10,12 @@ namespace cfg {
 // Pulses per revolution. Must match kRpmPulsesPerRev in src/node_a/config.h.
 constexpr uint32_t kDefaultPulsesPerRev = 2;
 
-// LEDC output: 8-bit duty, 50 % = a square pulse train.
-constexpr uint8_t kPwmResolutionBits = 8;
-constexpr uint32_t kPwmDutyHalf = 1u << (kPwmResolutionBits - 1);
-// First LEDC frequency, only used to claim the pin before any rpm is set.
-constexpr uint32_t kPwmInitHz = 1000;
+// Pulse timer tick: 1 MHz, so the half periods are in microseconds.
+constexpr uint32_t kPulseTimerHz = 1000000;
 
 // Main loop period, and how often the sweep updates the frequency.
 constexpr uint32_t kLoopPeriodMs = 20;
-constexpr uint32_t kSweepStepMs = 50;
+constexpr uint32_t kSweepStepMs = 20;
 // Status line while running: at most once a second.
 constexpr uint32_t kStatusPeriodMs = 1000;
 

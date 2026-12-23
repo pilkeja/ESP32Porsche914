@@ -1,6 +1,6 @@
 # Bench RPM Test
 
-You can test the whole RPM path without an engine. A spare ESP32-S3 board (the "generator") makes the same pulses an engine's ignition would. You type an RPM into it, and you watch Node A measure it and Node B show it on the dial and the shift light.
+You can test the whole RPM path without an engine. A spare ESP32-S3 board (the "generator") makes the same pulses an engine's ignition would. You type an RPM into it, and Node A measures it and Node B shows it on the dial and the shift light. Watch the dash: with the real CAN link running, Node A does not print its own RPM.
 
 ## What you need
 

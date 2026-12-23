@@ -39,6 +39,12 @@ uint32_t rpmToHz(uint32_t rpm, uint32_t pulses_per_rev) {
   return static_cast<uint32_t>((num + 30) / 60);
 }
 
+uint32_t halfPeriodUs(uint32_t rpm, uint32_t pulses_per_rev) {
+  const uint64_t pulses_per_min = static_cast<uint64_t>(rpm) * pulses_per_rev;
+  if (pulses_per_min == 0) return 0;
+  return static_cast<uint32_t>((30000000ull + pulses_per_min / 2) / pulses_per_min);
+}
+
 uint32_t sweepDurationMs(const SweepProfile& p) { return p.up_ms + p.hold_ms + p.down_ms; }
 
 bool sweepRpm(const SweepProfile& p, uint32_t t_ms, uint32_t& rpm) {
