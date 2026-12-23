@@ -30,13 +30,13 @@
 
 ## Firmware
 
-- Envs `gps_node` and `gps_node_wokwi`, sources in `src/node_f/`, both in the CI matrix. It shares the CAN driver and the board self-test with Node A, like Node E.
+- Envs `node_f` and `node_f_wokwi`, sources in `src/node_f/`, both in the CI matrix. It shares the CAN driver and the board self-test with Node A, like Node E.
 - The GPS driver moves from Node C unchanged in its logic (see [GPS driver](#gps-driver-moved-from-node-c) below).
 - Same runtime rules as every node: `vTaskDelayUntil`, task watchdog, no heap after setup, rate-limited serial (`[GPS] ...` every 5 s), CAN bus-off backoff with a cap.
 - Boot check `board_checks::runBootCheck()`; a failed check keeps Node F out of live operation (heartbeat state 3, no GPS frames).
 - Wokwi: the existing BN-220 chip model (`wokwi/chips/bn220.chip.*`) on GPIO 17 / 18 of an ESP32-S3 DevKit, plus the CAN TX-RX jumper.
 
-## GPS driver (moved from Node F)
+## GPS driver (moved from Node C)
 
 - At boot, Node F tries 115200 baud first (the BN-220 may still be configured after an ESP32-only reset), then 9600. At whichever answers, it sends the UBX setup: port 115200, rate 100 ms (10 Hz), the binary UBX-NAV-PVT message on, NMEA off. Each message must be acknowledged (UBX-ACK); missing acks are retried 3 times, then the GPS is marked faulty and reported as such.
 - **UBX-NAV-PVT**, not NMEA, because one checksummed message carries the fix type, satellites, position, speed, heading, UTC time and accuracy estimates. If the receiver turns out not to support NAV-PVT, the fallback is NMEA RMC + GGA at the same rate.
