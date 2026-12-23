@@ -13,6 +13,7 @@
 #include "knock_view.h"
 #include "needle_glide.h"
 #include "peaks.h"
+#include "periodic.h"
 #include "security.h"
 #include "shift_light.h"
 #include "units.h"
