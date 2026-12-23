@@ -63,7 +63,7 @@ That means: the engine message 0x100 arrived 50 times in the last second with RP
 
 ## 6. Try a different RPM
 
-Stop the simulator, click the clock generator in the diagram and change its frequency. RPM = frequency x 30 (two sparks per turn on a four-cylinder), so 200 Hz should read 6000.
+Stop the simulator, click the clock generator in the diagram and change its frequency. RPM = frequency x 30 (two sparks per turn on a four-cylinder), so 200 Hz should read 6000. To test a real board the same way, see [[Bench RPM Test|Bench-RPM-Test]].
 
 ## 7. Try the analog sensors
 

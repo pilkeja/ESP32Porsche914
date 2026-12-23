@@ -1,0 +1,7 @@
+# Wokwi config for the bench RPM generator (PlatformIO env rpm_gen).
+# In VS Code: F1 > "Wokwi: Select Config File" > wokwi/rpm_gen/wokwi.toml.
+# Paths are relative to this file.
+[wokwi]
+version = 1
+firmware = "../../.pio/build/rpm_gen/firmware.merged.bin"
+elf = "../../.pio/build/rpm_gen/firmware.elf"
