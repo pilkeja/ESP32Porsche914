@@ -24,7 +24,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | SN74AHCT125N | 1 | 5 | - (4 spare) |
 | PC817 optocoupler | 4 | modules on hand | Check they are the 3-5 V type |
-| MCP23008, DIP | 0 | 0 | not needed in the car with the timer relay (Wokwi bench only); firmware setting pending |
+| MCP23008, DIP | 0 | 0 | not needed in the car (the held rail follows the latched relay); Wokwi bench only |
 | 6N137 optocoupler | 2 | 0 | 2 |
 | Schmitt trigger chip | 2 | 0 | 2, part to choose |
 | TPIC8101 + SOIC-20 adapter | 1 | 0 | 1 |
@@ -43,11 +43,11 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output (A, B, E, F and Node C's) |
 | TVS surge clamp, 18 V, through-hole (e.g. 5KP18A) | 1 | 0 | 1, across 12 V and ground right after the fuse |
 | Reverse-polarity diode (e.g. 6A10, 6 A 1000 V) | 1 | 0 | 1, across 12 V and ground, wired backwards |
-| Flyback diode | 1 | 0 | 1, 1N4007 for Node C's kill relay. Also use a 1N4007 in series with the timer relay trigger: 2 in all. Recheck before ordering |
+| Flyback diode | 1 | 0 | 1, 1N4007 for Node C's kill relay. Recheck before ordering |
 | 1N4148 diode | 4 | 0 | 4 |
 | Schottky clamp diode | 8 | 0 | 8 |
 | Fuse for the 18 AWG feed | 1 | existing 7.5 A always-on fuse | 0 (add a fuse tap only if the circuit is not 7.5 A or less) |
-| Timer relay, 12 V off-delay (about 75 min), 10 A contacts | 1 | 0 | 1. Chosen: Valefod DC 6-30 V programmable timer relay module (Amazon 2-pack, mode P4 = trigger delay-off, up to 999 min, relay 10 A at 30 V DC). Alternative: InPower VCM-04-03HA (about $103). See supply_board.md |
+| Fuse for the latched-relay feed (5 A or less, 18 AWG), from the existing fuse block | 1 | 0 | 1, see supply_board.md. No timer relay any more (dropped 2026-12-22) |
 | 4-way distribution block, splice connector, ground bar | 1 each | 0 | 1 each (the ground bar is the star point) |
 | 4.7 k resistor | 1 | 0 | 1 (Node A ignition sense: in series with the ignition wire to the PC817 module). Also a 1N4148 across the module's input |
 | 1 mm2 (18 AWG) wire, red and black | about 5 m per node | 0 | enough for one twisted 12 V pair per node, run back to the star ground |

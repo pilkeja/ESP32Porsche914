@@ -11,7 +11,7 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 
 - **Wi-Fi is off whenever the car can be driven.** It only comes on in a *garage session* that you start yourself, and only once the key is off and the engine is stopped. Node A checks this with its own wires (the ignition sense and RPM inputs), not with messages from other nodes. Turning the key on ends the session instantly and switches the radio off.
 - **Wi-Fi can't change how the car runs.** Nothing on the Wi-Fi page can touch the ignition, the fuel or the immobilizer.
-- **Why key off and not just engine off:** PerTronix warns that leaving the key on with the engine stopped can overheat the coil and damage the Ignitor. A garage session can last up to an hour, so it runs with the key off. A small "latched" power supply keeps the telemetry nodes awake for the session and then switches them off by itself.
+- **Why key off and not just engine off:** PerTronix warns that leaving the key on with the engine stopped can overheat the coil and damage the Ignitor. A garage session can last up to an hour, so it runs with the key off. In the car the telemetry nodes run from your latched relay, so for a session you latch on and leave the ignition and fuel switches off; you switch them off yourself when done.
 
 ## How a garage session would work
 
