@@ -20,6 +20,16 @@ void test_rpm_to_hz() {
   TEST_ASSERT_EQUAL_UINT32(1000, rpmgen::rpmToHz(30000, 2));
 }
 
+void test_half_period() {
+  TEST_ASSERT_EQUAL_UINT32(0, rpmgen::halfPeriodUs(0, 2));
+  TEST_ASSERT_EQUAL_UINT32(0, rpmgen::halfPeriodUs(3000, 0));
+  TEST_ASSERT_EQUAL_UINT32(150000, rpmgen::halfPeriodUs(100, 2));
+  TEST_ASSERT_EQUAL_UINT32(15000, rpmgen::halfPeriodUs(1000, 2));
+  TEST_ASSERT_EQUAL_UINT32(5000, rpmgen::halfPeriodUs(3000, 2));
+  TEST_ASSERT_EQUAL_UINT32(500, rpmgen::halfPeriodUs(30000, 2));
+  TEST_ASSERT_EQUAL_UINT32(83, rpmgen::halfPeriodUs(30000, 12));
+}
+
 void test_sweep_profile() {
   const rpmgen::SweepProfile p = {800, 7700, 10000, 1500, 10000};
   uint32_t rpm = 0;
@@ -80,6 +90,7 @@ void test_parse_rejects_bad_input() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_rpm_to_hz);
+  RUN_TEST(test_half_period);
   RUN_TEST(test_sweep_profile);
   RUN_TEST(test_sweep_never_leaves_range);
   RUN_TEST(test_parse_commands);

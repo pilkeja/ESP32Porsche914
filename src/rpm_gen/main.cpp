@@ -6,8 +6,11 @@
 // (3.3 V square wave) to Node A GPIO 21. Commands over USB serial: type "help".
 //
 // One task (the Arduino loop) runs every cfg::kLoopPeriodMs with
-// vTaskDelayUntil and feeds the task watchdog.
+// vTaskDelayUntil and feeds the task watchdog. A hardware timer flips the pin
+// every half period; a new speed only changes the length of the half period in
+// progress, so a sweep never cuts a pulse and restarts it.
 #include <Arduino.h>
+#include <driver/gpio.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 
@@ -32,19 +35,49 @@ size_t g_line_len = 0;
 bool g_line_overflow = false;
 TickType_t g_last_wake = 0;
 
+hw_timer_t* g_timer = nullptr;
+bool g_timer_running = false;
+portMUX_TYPE g_pin_mux = portMUX_INITIALIZER_UNLOCKED;
+bool g_pin_enabled = false;  // guarded by g_pin_mux
+bool g_pin_high = false;     // guarded by g_pin_mux
+
+void ARDUINO_ISR_ATTR onHalfPeriodIsr() {
+  portENTER_CRITICAL_ISR(&g_pin_mux);
+  if (g_pin_enabled) {
+    g_pin_high = !g_pin_high;
+    gpio_set_level(static_cast<gpio_num_t>(rpm_gen_pins::kPulseOut), g_pin_high ? 1 : 0);
+  }
+  portEXIT_CRITICAL_ISR(&g_pin_mux);
+}
+
+// Pulses on, or off with the pin held low.
+void enablePin(bool on) {
+  portENTER_CRITICAL(&g_pin_mux);
+  g_pin_enabled = on;
+  if (!on) {
+    g_pin_high = false;
+    gpio_set_level(static_cast<gpio_num_t>(rpm_gen_pins::kPulseOut), 0);
+  }
+  portEXIT_CRITICAL(&g_pin_mux);
+}
+
 void applyOutput() {
-  g_hz = rpmgen::rpmToHz(g_rpm, g_pulses_per_rev);
-  if (g_hz == 0) {
-    ledcWrite(rpm_gen_pins::kPulseOut, 0);  // steady low: no pulses
-    return;
-  }
-  if (ledcChangeFrequency(rpm_gen_pins::kPulseOut, g_hz, cfg::kPwmResolutionBits) == 0) {
-    Serial.printf("ERROR: cannot make %u Hz\r\n", static_cast<unsigned>(g_hz));
+  const uint32_t half_us = g_timer == nullptr ? 0 : rpmgen::halfPeriodUs(g_rpm, g_pulses_per_rev);
+  if (half_us == 0) {
     g_hz = 0;
-    ledcWrite(rpm_gen_pins::kPulseOut, 0);
+    enablePin(false);  // steady low: no pulses
+    if (g_timer_running) timerStop(g_timer);
+    g_timer_running = false;
     return;
   }
-  ledcWrite(rpm_gen_pins::kPulseOut, cfg::kPwmDutyHalf);
+  g_hz = rpmgen::rpmToHz(g_rpm, g_pulses_per_rev);
+  timerAlarm(g_timer, half_us, true, 0);
+  if (!g_timer_running) {
+    enablePin(true);
+    timerWrite(g_timer, 0);
+    timerStart(g_timer);
+    g_timer_running = true;
+  }
 }
 
 void setRpm(uint32_t rpm) {
@@ -136,18 +169,22 @@ void stepSweep(int64_t now_us) {
     printStatus();
     return;
   }
-  if (rpmgen::rpmToHz(rpm, g_pulses_per_rev) != g_hz) setRpm(rpm);
-  g_rpm = rpm;
+  if (rpm != g_rpm) setRpm(rpm);
 }
 
 }  // namespace
 
 void setup() {
   Serial.begin(115200);
-  if (!ledcAttach(rpm_gen_pins::kPulseOut, cfg::kPwmInitHz, cfg::kPwmResolutionBits)) {
-    Serial.print("ERROR: cannot start the pulse output\r\n");
+  pinMode(rpm_gen_pins::kPulseOut, OUTPUT);
+  digitalWrite(rpm_gen_pins::kPulseOut, LOW);
+  g_timer = timerBegin(cfg::kPulseTimerHz);
+  if (g_timer == nullptr) {
+    Serial.print("ERROR: cannot start the pulse timer\r\n");
+  } else {
+    timerStop(g_timer);  // timerBegin starts it; it runs only while there are pulses
+    timerAttachInterrupt(g_timer, &onHalfPeriodIsr);
   }
-  ledcWrite(rpm_gen_pins::kPulseOut, 0);
   if (esp_task_wdt_add(nullptr) != ESP_OK) {
     Serial.print("WARNING: loop task not on the watchdog\r\n");
   }
