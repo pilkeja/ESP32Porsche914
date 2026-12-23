@@ -145,7 +145,7 @@ constexpr uint16_t kLongPressMs = 2000;   // spec: long-press is 2 s
 // The UI task runs once per picture of the panel (vsync, about 65 Hz), so every
 // picture gets one even needle step. Without a vsync it still runs this often.
 constexpr uint32_t kVsyncTimeoutMs = 25;
-constexpr uint32_t kViewPeriodMs = 50;    // alerts, peaks and screen values, 20 Hz
+constexpr uint32_t kViewPeriodMs = 50;    // alerts, peaks and screen values, 20 Hz on average
 constexpr float kNeedleGlideMs = 60.0f;   // needle smoothing time constant (dash::NeedleGlide)
 constexpr uint32_t kStatusPrintMs = 5000; // serial status line
 constexpr uint32_t kUiTaskStack = 16384;

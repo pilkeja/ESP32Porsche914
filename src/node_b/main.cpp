@@ -296,7 +296,7 @@ void uiTask(void*) {
   }
   const int64_t splash_end_us = esp_timer_get_time() + static_cast<int64_t>(cfg::kSplashMs) * 1000;
   bool splash = true;
-  int64_t next_view_us = 0;
+  dash::Periodic view_timer(cfg::kViewPeriodMs);
   for (;;) {
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(cfg::kVsyncTimeoutMs));
     esp_task_wdt_reset();
@@ -308,10 +308,7 @@ void uiTask(void*) {
     if (!g_blocked) {
       serviceFuel();
       refreshNeedle();
-      if (now_us >= next_view_us) {
-        next_view_us = now_us + static_cast<int64_t>(cfg::kViewPeriodMs) * 1000;
-        refreshView();
-      }
+      if (view_timer.due(now_us)) refreshView();
     }
     lv_timer_handler();
     lv_refr_now(nullptr);  // draw this pass's changes now, not at LVGL's next refresh timer
