@@ -13,6 +13,7 @@
 - [[Knock Sensing|Knock-Sensing]]
 - [[Wi-Fi and Updates|Wi-Fi-and-Updates]]
 - [[Testing in Wokwi|Testing-in-Wokwi]]
+- [[Bench RPM Test|Bench-RPM-Test]]
 - [[Building and Flashing|Building-and-Flashing]]
   - [[Node A|Build-Node-A]]
   - [[Node B|Build-Node-B]]
