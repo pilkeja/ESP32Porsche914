@@ -84,7 +84,7 @@ Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the 
 | GPIO | Connected to | Status |
 |---|---|---|
 | 21 / 22 | CAN receive / transmit | In use (step 1) |
-| 19 / 32 | GPS: data from the BN-220 / setup commands to it | In use (step 2) |
+| 19 / 32 | Old GPS pins from the first security board. Retired: the BN-220 now belongs to Node F (see [[GPS Node\|GPS-Node]]) | Moved |
 | 23 | Kill relay driver (off at start-up, with a pull-down resistor) | In use (step 3): on only to block a restart |
 | 34 | Relay feedback: is the ignition circuit really live? | In use (step 3) |
 | 33 | Ignition key on/off | In use (step 3) |
