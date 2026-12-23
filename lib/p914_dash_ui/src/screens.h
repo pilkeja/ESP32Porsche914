@@ -84,12 +84,23 @@ class HomePage : public Page {
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
   const char* title() const override { return ""; }
+  void moveNeedle(float fill);
 
  private:
   static constexpr int kRows = 4;  // fuel, oil temp, CHT, battery
   static void drawDial(lv_layer_t* layer, const lv_area_t& area, void* ctx);
-  void paintBand();
-  lv_draw_buf_t* band_ = nullptr;  // gradient fan picture, 480x480 RGB565
+  static void dialCovers(lv_event_t* e);
+  void paintGradient(lv_draw_buf_t* face);
+  void paintFace(lv_draw_buf_t* face, bool lit);
+  void paintFaces();
+  void compose(const lv_area_t& box);
+  void composeAll();
+  void sweepNeedle(float from_fill, float to_fill);
+  // Pictures of the dial, 480x480 RGB565, allocated once at boot.
+  lv_draw_buf_t* lit_ = nullptr;    // finished face with the whole gradient lit
+  lv_draw_buf_t* unlit_ = nullptr;  // the same face with the dark track
+  lv_draw_buf_t* frame_ = nullptr;  // what is on screen: both faces and the needle
+  lv_obj_t* canvas_ = nullptr;
   lv_obj_t* dial_ = nullptr;
   float fill_ = 0.0f;       // needle position, 0..1 of the face
   bool live_ = false;
@@ -288,6 +299,7 @@ class Overlay {
   lv_obj_t* ring_ = nullptr;
   bool ring_on_ = false;
   bool ring_lit_ = false;
+  Screen styled_for_ = Screen::kCount;  // screen the tab, banner and dots are laid out for
   lv_obj_t* takeover_ = nullptr;
   lv_obj_t* take_title_ = nullptr;
   lv_obj_t* take_value_ = nullptr;

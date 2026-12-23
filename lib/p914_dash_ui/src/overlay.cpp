@@ -8,6 +8,15 @@
 
 namespace dash_ui {
 namespace detail {
+namespace {
+
+void setBgColour(lv_obj_t* obj, lv_color_t c) {
+  if (!lv_color_eq(lv_obj_get_style_bg_color(obj, LV_PART_MAIN), c)) {
+    lv_obj_set_style_bg_color(obj, c, 0);
+  }
+}
+
+}  // namespace
 
 void Overlay::drawRing(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
   const Overlay& o = *static_cast<const Overlay*>(ctx);
@@ -127,14 +136,23 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
   // Title tab (not on Home, where the shield stands alone over the dial).
   setText(tab_title_, title);
   setVisible(tab_title_, !home);
-  lv_obj_set_style_bg_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-  lv_obj_set_style_border_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-  lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 124 : 16);
+  // Setting a style redraws the object even if the value is the same, so the
+  // per-screen look is applied only when the screen changes.
+  if (screen != styled_for_) {
+    styled_for_ = screen;
+    lv_obj_set_style_bg_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_opa(tab_, home ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_align(tab_, LV_ALIGN_TOP_MID, 0, home ? 124 : 16);
+    lv_obj_align(banner_, LV_ALIGN_TOP_MID, 0, home ? 84 : 66);
+    lv_obj_set_width(banner_, home ? 250 : 300);
+    for (size_t i = 0; i < static_cast<size_t>(Screen::kLoopCount); ++i) {
+      lv_obj_set_style_bg_color(
+          dot_[i], hex(i == static_cast<size_t>(screen) ? colour::kText : colour::kDim), 0);
+    }
+  }
   shield_.set(v.security.icon);
 
   // Banner: newest warning, else "waiting for engine node".
-  lv_obj_align(banner_, LV_ALIGN_TOP_MID, 0, home ? 84 : 66);
-  lv_obj_set_width(banner_, home ? 250 : 300);
   if (v.alert.has_warning) {
     const unsigned more = v.alert.has_critical ? 0u : v.alert.others;
     if (v.banner_value[0] != '\0' && more > 0) {
@@ -147,12 +165,12 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
       std::snprintf(txt, sizeof(txt), "%s", v.banner);
     }
     setText(banner_text_, txt);
-    lv_obj_set_style_bg_color(banner_, hex(colour::kAmber), 0);
+    setBgColour(banner_, hex(colour::kAmber));
     setColour(banner_text_, hex(0x000000));
     setVisible(banner_, !flashing);
   } else if (v.waiting_engine) {
     setText(banner_text_, "WAITING FOR ENGINE NODE");
-    lv_obj_set_style_bg_color(banner_, hex(colour::kTab), 0);
+    setBgColour(banner_, hex(colour::kTab));
     setColour(banner_text_, hex(colour::kLabel));
     setVisible(banner_, !flashing);
   } else {
@@ -162,10 +180,6 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
   // Page dots: hidden off the loop and while the ring is up.
   const bool in_loop = screen < Screen::kLoopCount;
   setVisible(dots_, in_loop && !ring);
-  for (size_t i = 0; i < static_cast<size_t>(Screen::kLoopCount); ++i) {
-    lv_obj_set_style_bg_color(dot_[i],
-                              hex(i == static_cast<size_t>(screen) ? colour::kText : colour::kDim), 0);
-  }
 }
 
 }  // namespace detail

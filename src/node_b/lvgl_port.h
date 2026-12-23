@@ -19,4 +19,13 @@ namespace lvgl_port {
 // nullptr if the draw buffer could not be allocated.
 lv_display_t* begin(I2cBus& bus, bool touch);
 
+// Screen drawing since the last call: frames drawn, and the time each took from
+// the first draw call to the last copied block. Safe from any task.
+struct DrawStats {
+  uint32_t frames = 0;
+  uint32_t total_us = 0;
+  uint32_t max_us = 0;
+};
+DrawStats takeDrawStats();
+
 }  // namespace lvgl_port
