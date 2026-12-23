@@ -56,6 +56,9 @@ void fillRect(int x0, int y0, int x1, int y1, uint16_t colour);  // inclusive
 void colourBars();  // red, green, blue, white bands, top to bottom
 // Copy an RGB565 block (x1..x2, y1..y2 inclusive, rows packed) into the
 // frame buffer. Returns false if the display is not running.
+// Wake `task` (task notification) each time the panel starts a new picture,
+// about 65 times a second. Call after displayBegin().
+bool notifyOnVsync(TaskHandle_t task);
 bool drawBitmap(int x1, int y1, int x2, int y2, const void* pixels);
 
 // Backlight on GPIO 6, 0-100 %.

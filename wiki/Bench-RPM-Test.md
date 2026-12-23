@@ -7,6 +7,7 @@ You can test the whole RPM path without an engine. A spare ESP32-S3 board (the "
 - The spare ESP32-S3 board, flashed with **env:rpm_gen**.
 - One jumper wire from the generator's **GPIO 4** to Node A's **GPIO 21**, and a second wire joining the two boards' **GND**.
 - Node A and Node B already talking over CAN (the bench link you have working).
+- All the boards plugged into the **same computer**. A USB wall charger on Node A made the dial jump around with the generator stopped.
 
 ## What it does
 

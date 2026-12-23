@@ -295,7 +295,7 @@ void HomePage::sweepNeedle(float from_fill, float to_fill) {
 }
 
 void HomePage::moveNeedle(float fill) {
-  if (!live_ || std::fabs(fill - fill_) <= 0.0005f) return;
+  if (!live_ || std::fabs(fill - fill_) <= 0.0002f) return;
   sweepNeedle(fill_, fill);
 }
 

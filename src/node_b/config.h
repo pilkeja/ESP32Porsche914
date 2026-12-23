@@ -142,9 +142,10 @@ constexpr uint32_t kSplashMs = 3000;  // fixed 3 s (James 2026-12-20)
 // in lib/p914_dash_ui/conf/lv_conf.h) is allocated once in PSRAM.
 constexpr uint32_t kLvglDrawLines = 40;
 constexpr uint16_t kLongPressMs = 2000;   // spec: long-press is 2 s
-constexpr uint32_t kUiPeriodMs = 10;      // LVGL timer handler
+// The UI task runs once per picture of the panel (vsync, about 65 Hz), so every
+// picture gets one even needle step. Without a vsync it still runs this often.
+constexpr uint32_t kVsyncTimeoutMs = 25;
 constexpr uint32_t kViewPeriodMs = 50;    // alerts, peaks and screen values, 20 Hz
-constexpr uint32_t kNeedlePeriodMs = 20;  // RPM needle, 50 Hz (the rate of 0x100)
 constexpr float kNeedleGlideMs = 60.0f;   // needle smoothing time constant (dash::NeedleGlide)
 constexpr uint32_t kStatusPrintMs = 5000; // serial status line
 constexpr uint32_t kUiTaskStack = 16384;
