@@ -148,6 +148,10 @@ void DashUi::update(const dash::DashView& view) {
   g_overlay.update(last_, current_, page(current_).title());
 }
 
+void DashUi::moveNeedle(float fraction) {
+  if (current_ == Screen::kHome) g_home.moveNeedle(fraction);
+}
+
 void DashUi::show(Screen s) {
   if (s >= Screen::kCount) return;
   for (size_t i = 0; i < static_cast<size_t>(Screen::kCount); ++i) {

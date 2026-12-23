@@ -84,6 +84,10 @@ class DashUi {
   // Copy the view onto the widgets. Call each UI frame (30 fps).
   void update(const dash::DashView& view);
 
+  // Move only the RPM needle, between two update() calls (0..1 of the face).
+  // Does nothing off the Home screen or without an RPM reading.
+  void moveNeedle(float fraction);
+
   void show(Screen s);
   Screen current() const { return current_; }
   // Startup check list: number of pages, and which page is in view.

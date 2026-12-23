@@ -21,7 +21,7 @@
 #define LV_USE_LODEPNG 1
 #else
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
-#define LV_MEM_SIZE (256U * 1024U)
+#define LV_MEM_SIZE (1792U * 1024U) /* the Home dial's three pictures are 450 KiB each */
 #define LV_MEM_POOL_INCLUDE "lv_pool.h"
 #define LV_MEM_POOL_ALLOC p914LvPoolAlloc
 #endif
@@ -30,7 +30,7 @@
 #define LV_USE_OS LV_OS_NONE
 
 /* 30 fps target. */
-#define LV_DEF_REFR_PERIOD 33
+#define LV_DEF_REFR_PERIOD 20
 
 #define LV_USE_LOG 0
 #define LV_USE_ASSERT_NULL 1

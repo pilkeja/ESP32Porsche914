@@ -170,6 +170,7 @@ void drawText(lv_layer_t* layer, const char* text, const lv_font_t* font, lv_col
   lv_draw_label_dsc_t d;
   lv_draw_label_dsc_init(&d);
   d.text = text;
+  d.text_local = 1;  // drawn later: LVGL keeps its own copy, the caller's buffer may change
   d.font = font;
   d.color = c;
   d.align = LV_TEXT_ALIGN_CENTER;

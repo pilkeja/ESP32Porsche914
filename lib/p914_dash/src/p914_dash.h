@@ -11,6 +11,7 @@
 #include "fuel_setter.h"
 #include "installed_setter.h"
 #include "knock_view.h"
+#include "needle_glide.h"
 #include "peaks.h"
 #include "security.h"
 #include "shift_light.h"

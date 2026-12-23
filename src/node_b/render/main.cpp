@@ -385,6 +385,58 @@ void contactSheet() {
 
 }  // namespace
 
+// The board redraws only the slice of the dial the needle moved over. Move the
+// needle in small and large steps with the board's 40-line partial buffer and
+// compare each result with a full redraw: a difference would be a needle trail.
+bool partialDialMatches() {
+  constexpr uint32_t kBoardLines = 40;
+  lv_display_set_buffers(g_disp, g_draw_buf, nullptr, kSize * kBoardLines * 2,
+                         LV_DISPLAY_RENDER_MODE_PARTIAL);
+  Rig r;
+  cruise(r.b.car);
+  r.run(1000);
+  dash::DashView v = r.view();
+  g_ui.show(dash_ui::Screen::kHome);
+  static uint16_t partial[kSize * kSize];
+  bool ok = true;
+  int checked = 0;
+  auto moveTo = [&](float fraction) {
+    v.rpm.fraction = fraction;
+    g_ui.update(v);
+    g_tick_ms += 40;
+    lv_refr_now(g_disp);
+    if (checked > 0 && std::memcmp(partial, g_frame, sizeof(partial)) == 0) {
+      ok = false;  // something covers the dial, so the check would prove nothing
+      std::fprintf(stderr, "needle move to %.3f changed nothing on screen\n",
+                   static_cast<double>(fraction));
+    }
+    std::memcpy(partial, g_frame, sizeof(partial));
+    // Losing and regaining the reading rebuilds the whole dial picture. A plain
+    // redraw would only copy the same picture again, trails included.
+    v.rpm.has_value = false;
+    g_ui.update(v);
+    v.rpm.has_value = true;
+    g_ui.update(v);
+    lv_obj_invalidate(lv_display_get_screen_active(g_disp));
+    lv_refr_now(g_disp);
+    int wrong = 0;
+    for (int i = 0; i < kSize * kSize; ++i) wrong += partial[i] != g_frame[i] ? 1 : 0;
+    if (wrong > 0) {
+      ok = false;
+      std::fprintf(stderr, "partial dial redraw to %.3f: %d wrong pixels\n",
+                   static_cast<double>(fraction), wrong);
+    }
+    ++checked;
+  };
+  moveTo(0.0f);
+  for (int i = 1; i <= 200; ++i) moveTo(static_cast<float>(i) / 200.0f);
+  for (const float f : {0.2f, 0.9f, 0.05f, 1.0f, 0.0f, 0.5f, 0.51f, 0.35f}) moveTo(f);
+  lv_display_set_buffers(g_disp, g_draw_buf, nullptr, sizeof(g_draw_buf),
+                         LV_DISPLAY_RENDER_MODE_FULL);
+  std::printf("Partial dial redraw: %d needle moves %s\n", checked, ok ? "match" : "DO NOT match");
+  return ok;
+}
+
 int main(int argc, char** argv) {
   if (argc > 1) g_out_dir = argv[1];
 
@@ -397,8 +449,10 @@ int main(int argc, char** argv) {
   lv_display_set_flush_cb(g_disp, flush);
 
   g_ui.create(g_disp);
+  // Before the shots: the last one, the boot failure screen, covers the dial.
+  const bool dial_ok = partialDialMatches();
   std::printf("Rendering Node B dash screens to %s/\n", g_out_dir.c_str());
   renderAll();
   contactSheet();
-  return 0;
+  return dial_ok ? 0 : 1;
 }

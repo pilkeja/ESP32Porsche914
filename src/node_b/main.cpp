@@ -86,6 +86,7 @@ dash::Peaks g_peaks;
 dash::ViewSettings g_settings;
 dash::DashView g_view;
 dash_ui::DashUi g_ui;
+dash::NeedleGlide g_needle(cfg::kNeedleGlideMs);
 bool g_buzzer_on = false;
 
 // Fuel blend entry (Settings > Fuel): the "set fuel" command to Node A. The
@@ -266,11 +267,25 @@ void refreshView() {
   g_led_alerts = g_view.alert;
   g_led_alerts_us = now_us;
   portEXIT_CRITICAL(&g_led_mux);
+  if (g_view.rpm.has_value) g_view.rpm.fraction = g_needle.position();
   g_ui.update(g_view);
 
   if (g_view.alert.buzzer_on != g_buzzer_on && dash_hw::buzzer(g_i2c, g_view.alert.buzzer_on)) {
     g_buzzer_on = g_view.alert.buzzer_on;
   }
+}
+
+// The needle runs faster than the rest of the view: the newest RPM straight
+// from the store, smoothed.
+void refreshNeedle() {
+  const int64_t now_us = esp_timer_get_time();
+  portENTER_CRITICAL(&g_store_mux);
+  const dash::Reading rpm = g_store.read(dash::Sig::kRpm, now_us);
+  portEXIT_CRITICAL(&g_store_mux);
+  const bool live = (rpm.state == p914::SignalState::kOk || rpm.state == p914::SignalState::kFault) &&
+                    !isnan(rpm.value);
+  const float fraction = live ? constrain(rpm.value / g_settings.gauge_max_rpm, 0.0f, 1.0f) : 0.0f;
+  g_ui.moveNeedle(g_needle.update(live, fraction, now_us));
 }
 
 void uiTask(void*) {
@@ -280,6 +295,7 @@ void uiTask(void*) {
   const int64_t splash_end_us = esp_timer_get_time() + static_cast<int64_t>(cfg::kSplashMs) * 1000;
   bool splash = true;
   uint32_t view_ms = 0;
+  uint32_t needle_ms = 0;
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
     esp_task_wdt_reset();
@@ -288,6 +304,11 @@ void uiTask(void*) {
       g_ui.hideSplash();
     }
     if (!g_blocked) serviceFuel();
+    needle_ms += cfg::kUiPeriodMs;
+    if (!g_blocked && needle_ms >= cfg::kNeedlePeriodMs) {
+      needle_ms = 0;
+      refreshNeedle();
+    }
     view_ms += cfg::kUiPeriodMs;
     if (!g_blocked && view_ms >= cfg::kViewPeriodMs) {
       view_ms = 0;
@@ -409,6 +430,11 @@ void healthTask(void*) {
     engine_heard = g_store.heartbeatSeen(p914::kNodeEngine);
     portEXIT_CRITICAL(&g_store_mux);
     const can_bus::Counters c = can_bus::counters();
+    const lvgl_port::DrawStats d = lvgl_port::takeDrawStats();
+    Serial.printf("[DRAW] %lu frames in %lu s, avg %.1f ms, max %.1f ms\r\n",
+                  static_cast<unsigned long>(d.frames),
+                  static_cast<unsigned long>(cfg::kStatusPrintMs / 1000),
+                  d.frames > 0 ? d.total_us / 1000.0 / d.frames : 0.0, d.max_us / 1000.0);
     Serial.printf("[DASH] screen=%s engine node=%s | CAN %s rx=%lu tx=%lu tx_fail=%lu "
                   "bus_err=%lu TEC=%lu REC=%lu\r\n",
                   screenName(g_ui.current()), engine_heard ? "heard" : "not heard",
