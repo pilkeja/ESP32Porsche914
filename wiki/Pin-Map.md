@@ -79,24 +79,24 @@ For the self-test on a bare board, three jumper wires connect 47 to 48, 17 to 18
 
 ## Node C on the first board (T-SIM7000G, retired)
 
-Node C is the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Steps 1 to 3 were built on it, and it is no longer in the code. Several pins were already wired on that board, so ours fitted around them.
+The first Node C board was the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Steps 1 to 3 were built on it, and it is no longer in the code. Several pins were already wired on that board, so ours fitted around them. **None of this applies to the current board.**
 
-| GPIO | Connected to | Status |
+| GPIO | Was connected to | On the retired board |
 |---|---|---|
-| 21 / 22 | CAN receive / transmit | In use (step 1) |
+| 21 / 22 | CAN receive / transmit | Used in step 1 |
 | 19 / 32 | Old GPS pins from the first security board. Retired: the BN-220 now belongs to Node F (see [[GPS Node\|GPS-Node]]) | Moved |
-| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | In use (step 3): on only to block a restart |
-| 34 | Relay feedback: is the ignition circuit really live? | In use (step 3) |
-| 33 | Ignition key on/off | In use (step 3) |
-| 18 | Hidden release button | In use (step 3) |
-| 39 | Car 12 V monitor | Planned (step 4, with the low-battery rule) |
+| 23 | Kill relay driver (off at start-up, with a pull-down resistor) | Used in step 3: on only to block a restart |
+| 34 | Relay feedback: is the ignition circuit really live? | Used in step 3 |
+| 33 | Ignition key on/off | Used in step 3 |
+| 18 | Hidden release button | Used in step 3 |
+| 39 | Car 12 V monitor | Was planned for step 4; not built on this board |
 | 4, 25, 26, 27 | The modem (power key, sleep, serial) | Wired on the board |
 | 2, 13, 14, 15 | microSD card | Wired on the board, unused |
 | 12 | Blue LED | Wired on the board |
 
-Off-limits on Node C: 1 and 3 (USB serial), 6-11 (flash), 16 and 17 (PSRAM), and the start-up pins 0, 2, 5, 12, 15 (the board already uses 2, 12 and 15). Pins 34-39 can only read, never drive.
+Off-limits on that board: 1 and 3 (USB serial), 6-11 (flash), 16 and 17 (PSRAM), and the start-up pins 0, 2, 5, 12, 15 (the board already uses 2, 12 and 15). Pins 34-39 could only read, never drive.
 
-For the Node C self-test, three jumper wires connect 22 to 21, 23 to 34 and 32 to 39 on a bare board, so the self-test can check each of those pins.
+Its self-test used three jumper wires on a bare board: 22 to 21, 23 to 34 and 32 to 39.
 In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN messages, and a clock generator on GPIO 21 pretends to be the ignition at 100 pulses per second, which reads as 3000 RPM. A slider on each analog pin (1, 2, 6, 7, 8, 9, 10) stands in for each sensor, and three pretend MAX31855 chips on the thermocouple bus stand in for the CHT and EGT probes.
 
 # Pin map (Node B, dash)
