@@ -150,6 +150,10 @@ A WS2812B strip run from 5 V wants a data "high" of at least 3.5 V, so GPIO 9 go
 
 Firmware: `src/node_c/shift_light_task.*` renders `dash::ShiftRemote` (`lib/p914_dash`, native tests) every 10 ms and `shift_leds.*` sends it with one RMT channel. It starts only after a passed board check. `leds test` on the USB console plays one sweep without a dash.
 
+**Bench test passed 2026-12-24:** the sweep ran correctly on the real strip through the driver board, from a fused 5 V supply, with a temporary build capped at 300 mA (`max_current_ma`). Not yet tried: the normal 2 A cap, and RPM or alerts from the dash over CAN.
+
+With no relay circuit fitted, GPIO 18 floats (it relies on its external pull-up), so the console can show the fault "circuit live with key off". The relay stays off.
+
 ## How the immobilizer works
 
 ### Modes

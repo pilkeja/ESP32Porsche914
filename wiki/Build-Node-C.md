@@ -2,7 +2,7 @@
 
 Node C is the security board: the remote immobilizer and, later, texting the car. The general steps and the buttons are on [[Building and Flashing|Building-and-Flashing]]. This page has the Node C details. What Node C does is on [[Security and GPS|Security-and-GPS]].
 
-> **New board.** Node C now builds for the **LILYGO T-SIM7080G** (an ESP32-S3), with the pins agreed on 18 Dec 2026 ([[Pin Map|Pin-Map]]). The self-test (Step 1) passed on the real board on 24 Dec 2026. Steps 2 and 3 are still to be tried on it. Don't flash these envs onto the old T-SIM7000G.
+> **New board.** Node C now builds for the **LILYGO T-SIM7080G** (an ESP32-S3), with the pins agreed on 18 Dec 2026 ([[Pin Map|Pin-Map]]). The self-test (Step 1) passed on the real board on 24 Dec 2026. The LED sweep (Step 3) worked on the real strip the same day, using a test build with the brightness turned down. The normal build is still to be tried. Don't flash these envs onto the old T-SIM7000G.
 
 ## The board
 
@@ -52,7 +52,7 @@ A `[FAIL]` line names what to check. Usually it's one of the three jumpers. Two 
 2. **✓** Build, then **→** Upload.
 3. **🔌** Monitor, then press reset.
 
-Look for `Board check: PASS`. Type **`help`** and press Enter for the commands, for example **`immob status`**.
+Look for `Board check: PASS`. With no relay circuit connected you may see an immobilizer fault, `circuit live with key off`. That's expected on a bare board, and the relay stays off. Type **`help`** and press Enter for the commands, for example **`immob status`**.
 
 ## Step 3: the shift-light LEDs
 
