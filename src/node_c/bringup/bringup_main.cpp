@@ -7,7 +7,7 @@
 // 18650, nothing on the pins), the LTE antenna fitted, plus three jumper wires:
 //   GPIO47 -> GPIO48  (CAN TX -> RX)
 //   GPIO17 -> GPIO18  (relay drive -> relay feedback)
-//   GPIO2  -> GPIO1   (ignition pin -> 12 V monitor ADC)
+//   GPIO11 -> GPIO10  (ignition pin -> 12 V monitor ADC)
 //
 // It runs every board check once, prints a PASS/FAIL report, and on a real
 // board writes the result to NVS: the Node C firmware will not run live on a
@@ -82,7 +82,7 @@ void setup() {
                    "A simulator pass is never recorded.");
   } else {
     Serial.println("Set-up: bare T-SIM7080G, USB only, LTE antenna on, plus jumpers GPIO47->48, "
-                   "GPIO17->18 and GPIO2->1.");
+                   "GPIO17->18 and GPIO11->10.");
   }
 
   esp_task_wdt_add(nullptr);
@@ -105,7 +105,7 @@ void setup() {
   } else {
     board_checks::gpio(r);
   }
-  board_checks::adc(r);  // jumper GPIO2 -> GPIO1, also modelled in Wokwi
+  board_checks::adc(r);  // jumper GPIO11 -> GPIO10, also modelled in Wokwi
 
   Serial.println("--- CAN ---");
   board_checks::canLoopback(r);

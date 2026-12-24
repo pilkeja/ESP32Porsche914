@@ -57,8 +57,15 @@ constexpr uint8_t kSdClk = 38;        // microSD, unused for now (docs/node_c.md
 constexpr uint8_t kSdCmd = 39;
 constexpr uint8_t kSdData = 40;
 
+// Camera control bus (I2C): 2k pull-ups R12 and R14 to the AXP2101 rail ALDO2
+// (LILYGO schematic V1.0, sheet 1), also with no camera fitted. Bring-up found
+// GPIO 2 stuck high on 2026-12-24, so neither pin can be a sense input.
+constexpr uint8_t kCamSda = 2;
+constexpr uint8_t kCamScl = 1;
+
 constexpr uint8_t kBoardPins[] = {kModemRx, kModemTx, kModemPwrKey, kModemDtr, kModemRi, kPmuSda,
-                                  kPmuScl,  kPmuIrq,  kSdClk,       kSdCmd,    kSdData};
+                                  kPmuScl,  kPmuIrq,  kSdClk,       kSdCmd,    kSdData,
+                                  kCamSda,  kCamScl};
 
 // ---------------------------------------------------------------------------
 // CAN / TWAI (SN65HVD230 transceiver, powered from the DC1 header pin, 3.3 V).
@@ -73,10 +80,10 @@ constexpr uint8_t kCanRx = 48;
 // ---------------------------------------------------------------------------
 constexpr uint8_t kRelayDrive = 17;     // opto + MOSFET low-side driver, high = relay on
 constexpr uint8_t kRelayFeedback = 18;  // opto on the relay load side, external pull-up
-constexpr uint8_t kIgnitionSense = 2;   // opto on switched ignition, external pull-up, low = key on
+constexpr uint8_t kIgnitionSense = 11;  // opto on switched ignition, external pull-up, low = key on
                                         // (an RTC pin: it can wake Node C from sleep)
 constexpr uint8_t kReleaseButton = 21;  // hidden release button, internal pull-up, low = pressed
-constexpr uint8_t kCar12vSense = 1;     // car 12 V through a ~47k/10k divider and clamp (ADC1)
+constexpr uint8_t kCar12vSense = 10;    // car 12 V through a ~47k/10k divider and clamp (ADC1)
 constexpr uint8_t kStatusLed = 14;      // optional status LED (spare pin)
 
 // ---------------------------------------------------------------------------
@@ -93,7 +100,7 @@ constexpr uint8_t kNodePins[] = {kCanTx,         kCanRx,         kRelayDrive,  k
 // Bring-up self-test (bare board: USB plus three jumpers, docs/node_c.md):
 //   GPIO 47-48  CAN TX -> RX                    (CAN loopback check)
 //   GPIO 17-18  relay drive -> relay feedback   (gpio check, jumper part)
-//   GPIO 2-1    ignition pin -> 12 V ADC        (adc check)
+//   GPIO 11-10  ignition pin -> 12 V ADC        (adc check)
 // ---------------------------------------------------------------------------
 // Pins with internal pulls, tested for working pulls and shorts to each
 // other. CAN pins are left out (the jumper would look like a short), and so

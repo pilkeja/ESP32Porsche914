@@ -38,7 +38,7 @@ void nvsFromBoot(selftest::Report& r, const BootInfo& boot);
 // Bare board: internal pulls and shorts on every pull-capable planned pin,
 // plus the relay drive -> relay feedback jumper (GPIO 17-18).
 void gpio(selftest::Report& r);
-// Bare board: GPIO 1 (12 V monitor, ADC1) follows GPIO 2 through its jumper.
+// Bare board: GPIO 10 (12 V monitor, ADC1) follows GPIO 11 through its jumper.
 void adc(selftest::Report& r);
 void canLoopback(selftest::Report& r);
 void canBus(selftest::Report& r);
