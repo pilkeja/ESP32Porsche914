@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(9, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(10, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -583,6 +583,7 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x104, p914::kIdSlow);
   TEST_ASSERT_EQUAL_HEX16(0x105, p914::kIdTemps2);
   TEST_ASSERT_EQUAL_HEX16(0x106, p914::kIdAir);
+  TEST_ASSERT_EQUAL_HEX16(0x400, p914::kIdShiftLight);
   TEST_ASSERT_EQUAL_HEX16(0x107, p914::kIdFuel);
   TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
   TEST_ASSERT_EQUAL_HEX16(0x111, p914::kIdKnockDetail);
@@ -918,6 +919,32 @@ void test_cmd_result_names() {
 // ---------------------------------------------------------------------------
 // 0x106 air, 0x107 fuel, command 2 set fuel
 // ---------------------------------------------------------------------------
+void test_shift_light_round_trip_and_layout() {
+  p914::ShiftLightState in;
+  in.enabled = false;
+  in.alert_override = true;
+  in.alert_red = true;
+  in.brightness_pct = 40;
+  in.seq = 7;
+  p914::CanFrame f;
+  p914::packShiftLight(in, f);
+  TEST_ASSERT_EQUAL_HEX16(0x400, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  const uint8_t expected[8] = {0x06, 40, 0, 0, 0, 0, 0, 7};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+
+  p914::ShiftLightState out;
+  TEST_ASSERT_TRUE(p914::decodeShiftLight(f, out));
+  TEST_ASSERT_FALSE(out.enabled);
+  TEST_ASSERT_TRUE(out.alert_override);
+  TEST_ASSERT_TRUE(out.alert_red);
+  TEST_ASSERT_EQUAL_UINT8(40, out.brightness_pct);
+  TEST_ASSERT_EQUAL_UINT8(7, out.seq);
+
+  f.id = p914::kIdAir;
+  TEST_ASSERT_FALSE(p914::decodeShiftLight(f, out));
+}
+
 void test_air_round_trip_and_layout() {
   p914::Air a;
   a.baro_hpa_x10 = 10132;     // 1013.2 hPa
@@ -1111,6 +1138,7 @@ int main() {
   RUN_TEST(test_check_set_installed_rules);
   RUN_TEST(test_apply_set_installed);
   RUN_TEST(test_cmd_result_names);
+  RUN_TEST(test_shift_light_round_trip_and_layout);
   RUN_TEST(test_air_round_trip_and_layout);
   RUN_TEST(test_air_defaults_are_not_available);
   RUN_TEST(test_fuel_round_trip_and_layout);

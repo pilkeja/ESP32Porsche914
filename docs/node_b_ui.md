@@ -2,7 +2,7 @@
 
 Approved by James on 2026-12-14. This is the design for Node B, the dash display. The CAN layouts it reads are in [can_map.md](can_map.md); the system design is in [architecture.md](architecture.md).
 
-Node B is a read-only cockpit display. It listens to CAN, draws swipeable gauge screens on the 480x480 round touch screen, drives a 28-LED WS2812B shift light, and raises alerts. It never sends anything that can affect the engine.
+Node B is a read-only cockpit display. It listens to CAN, draws swipeable gauge screens on the 480x480 round touch screen, controls the 28-LED shift light (Node C drives the strip), and raises alerts. It never sends anything that can affect the engine.
 
 Wokwi cannot simulate this board, so display code on hardware waits for the board self-test (CLAUDE.md hardware gate). The pure logic (`lib/p914_dash`: alert rules, shift-light pattern, security icon, unit conversion, staleness) is built and unit-tested on `native` first.
 
@@ -11,7 +11,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | Topic | Decision |
 | --- | --- |
 | Board | Keep the Waveshare ESP32-S3-Touch-LCD-2.8C |
-| Node B pins | Node B exception to the reserved-pin rule: CAN TX/RX on GPIO 19/20, LED data on GPIO 0. Schematic check done 2026-12-15 (see "Board bring-up") |
+| Node B pins | Node B exception to the reserved-pin rule: CAN TX/RX on GPIO 19/20 (GPIO 0 is no longer used: its capacitor blocks LED data). Schematic check done 2026-12-15 (see "Board bring-up") |
 | GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
@@ -29,7 +29,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 
 [Waveshare ESP32-S3-Touch-LCD-2.8C](https://docs.waveshare.com/ESP32-S3-Touch-LCD-2.8C): 480x480 round touch LCD on an RGB parallel bus, 16 MB flash, 8 MB PSRAM, TCA9554 I/O expander, TF card slot, QMI8658 IMU, PCF85063 RTC, buzzer, Li-ion charger. Touch, RTC, IMU and the expander share one I2C bus (GPIO 7/15).
 
-**Pin problem (architecture decision 8):** the LCD and SD card use nearly every GPIO. Waveshare lists only these as user pins: GPIO 0, 19/20 and 43/44. All five are on our reserved list (strapping, USB, UART0 console). Node B needs at least 3 pins: CAN TX, CAN RX and LED data. The fix is CAN on 19/20 (giving up native USB, flashing and console through the board's USB-UART port on 43/44) and LED data on GPIO 0 through the SN74AHCT125N buffer, which does not pull GPIO 0 low at boot. James approved this Node B exception to the reserved-pin rule on 2026-12-14. The schematic check is done (2026-12-15, "Board bring-up" below): 19/20 are free for CAN as long as nothing is plugged into the native USB-C port, and flashing and the console go through the UART USB-C port. GPS pins are not available on this board.
+**Pin problem (architecture decision 8):** the LCD and SD card use nearly every GPIO. Waveshare lists only these as user pins: GPIO 0, 19/20 and 43/44. All five are on our reserved list (strapping, USB, UART0 console). Node B needs CAN TX and CAN RX. The fix is CAN on 19/20 (giving up native USB, flashing and console through the board's USB-UART port on 43/44). LED data was first planned on GPIO 0, but the schematic has a 1 uF capacitor (C23) from GPIO 0 to ground, which blocks a WS2812B signal, so Node C drives the strip (2026-12-24). James approved this Node B exception to the reserved-pin rule on 2026-12-14. The schematic check is done (2026-12-15, "Board bring-up" below): 19/20 are free for CAN as long as nothing is plugged into the native USB-C port, and flashing and the console go through the UART USB-C port. GPS pins are not available on this board.
 
 ### Data sources
 
@@ -123,7 +123,7 @@ Settings > Fuel (a FUEL button on Settings, so only when the car is stopped) set
 
 ## Shift light
 
-The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18.4 in) is a bar graph that fills from both ends towards the middle as RPM rises. It runs in its own 100 Hz task straight from 0x100 (50 Hz), so it never waits on screen drawing.
+The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18.4 in) is a bar graph that fills from both ends towards the middle as RPM rises. **Node C drives it** (see [node_c.md](node_c.md) "Shift light" for the wiring): it takes the RPM straight from 0x100 (50 Hz), and the dash sends the switch, brightness and alert flash in 0x400 at 20 Hz.
 
 | RPM band | LEDs |
 | --- | --- |
@@ -133,31 +133,9 @@ The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18
 | 7500 and above | Strip full, no flash |
 
 - RPM stale, faulted, or engine stopped: LEDs off.
-- At boot, one 1 s sweep shows every LED works.
-- Two brightness levels (day, night), set in settings or by the RTC clock. Brightness is capped so the strip draws under 300 mA.
+- When the dash starts talking (power-on), one 1 s sweep shows every LED works.
 - Settings screen: a shift light switch (off = no RPM fill) and a brightness slider from 5 % to 100 % (100 % = the full brightness the 2 A strip supply allows). Both apply live and are saved in Node B's NVS (`led_on`, `led_pct`) when the finger comes off the slider or the switch is flipped.
 - A critical alert always flashes the strip red at full brightness, even when the switch is off.
-
-### Shift light wiring
-
-The ESP32-S3 outputs 3.3 V, but a WS2812B strip run from 5 V wants a data "high" of at least 0.7 x 5 V = 3.5 V, so the data line goes through one gate of a **SN74AHCT125N** (DIP-14, powered from 5 V, accepts 3.3 V inputs). GPIO 0 drives only the gate's input, so the gate cannot pull GPIO 0 low at reset (the BOOT-button strapping rule above).
-
-| From | To |
-| --- | --- |
-| Node B header **IO0** (GPIO 0) | 74AHCT125 pin 2 (1A) |
-| 74AHCT125 pin 3 (1Y) | 330 ohm resistor, then strip **DIN** |
-| 74AHCT125 pin 1 (1OE, active low) | GND |
-| 74AHCT125 pin 14 (VCC) | +5 V, with a 100 nF ceramic capacitor from pin 14 to pin 7 right at the chip |
-| 74AHCT125 pin 7 (GND) | GND |
-| Unused gates: pins 4, 10, 13 (OE) and 5, 9, 12 (A inputs) | GND (inputs must never float) |
-| Strip **+5V** | +5 V from the buck converter (not from the board), with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND at the strip end |
-| Strip **GND** | GND, joined to Node B's GND pin on the header and the buck converter's GND |
-
-- The strip is 28 LEDs (cut a longer strip at the copper pads between two LEDs; keep the end with the DIN pad), data flows in one direction: connect to the end marked **DIN** (arrow pointing away from it). The strip is capped in firmware at 2 A (`ShiftConfig::max_current_ma`; 28 LEDs at full white draw about 1.7 A, full red about 0.6 A), so use a 2 A fuse on the +5 V feed and 18 AWG wire for it, from the buck converter.
-- Common ground is the one wire people forget: without it the strip flickers or shows random colours.
-- Bring-up (`node_b_bringup`) already checks that GPIO 0 reads high; do the check with the strip and chip disconnected first, then fit them and flash `node_b`.
-
-Firmware: `src/node_b/shift_leds.*` sends the frame from `dash::shiftLight()` with one RMT channel on GPIO 0 (10 MHz tick, WS2812B timings in `config.h`). The `shift_light` task runs every 10 ms, plays the 1 s start-up sweep, then the RPM pattern or the red critical flash. The alert state it needs is copied from the UI task at 20 Hz; if that copy is older than 0.5 s the red override is dropped and the RPM pattern shows. Day and night brightness and the shift RPM from settings are not built yet: the defaults in `ShiftConfig` apply.
 
 ## Alerts and takeovers
 
@@ -307,13 +285,13 @@ Hardware gate (CLAUDE.md): flash `env:node_b_bringup` (`src/node_b/bringup/`) fi
 **Schematic check (2026-12-15)**, from Waveshare's board page and its demo code:
 
 - The board has two USB-C ports. "UART" goes through a CH343P USB-serial chip to UART0 (GPIO 43/44) with automatic download, so it flashes and carries the console (Windows: "USB-Enhanced-SERIAL CH343"). The other port is the ESP32-S3's native USB on GPIO 19/20, the same two pins as D-/D+ on the 12-pin header. Node B uses 19/20 for CAN, so the native port is never used and nothing may be plugged into it in the car. Builds set `ARDUINO_USB_CDC_ON_BOOT=0`.
-- GPIO 0 is on the header ("IO0") and on the BOOT button. LED data on GPIO 0 goes through the 74AHCT125, which must not pull it low at reset (held low at reset = download mode).
+- GPIO 0 is on the header ("IO0") and on the BOOT button, with 1 uF (C23) to ground and the auto-program transistor on it. Leave it unwired.
 - The LCD bus uses board-fixed pins that are on our general reserved list: 3, 45 and 46 (strapping) and 38 and 48. That is the board's wiring, not our choice; `src/node_b/pins.h` lists them all.
 - I/O expander TCA9554 (0x20): EXIO1 LCD reset, EXIO2 touch reset, EXIO3 LCD chip select, EXIO4 TF card D3, EXIO8 buzzer. Touch GT911 (0x5D, INT on GPIO 16), RTC PCF85063 (0x51), IMU QMI8658 (0x6B), all on I2C GPIO 15/7. Battery ADC on GPIO 4 through a 1/3 divider. The ST7701 set-up link (3-wire, 9-bit) shares GPIO 1/2 with the TF card and is used only at boot.
 
 **Set-up:** bare board, USB-C in the UART port, one jumper wire D- (GPIO 19) to D+ (GPIO 20) on the 12-pin header.
 
-**What it checks:** the same chip, flash, PSRAM, RAM, NVS, CAN loopback (through the jumper), CAN bus and reset-history checks as Node A; GPIO 19 and 20 following each other through the jumper both ways and GPIO 0 reading high; the battery ADC giving a reading below the rail. Then the dash parts, which are not among the 16 CAN board-check bits: all four I2C chips answer, the display starts, the backlight fades in over red, green, blue and white bands (look), the buzzer beeps twice (listen), the GT911 gives its product ID, and a tap on a yellow square in the middle of the screen (30 s; no tap is a warning). The result goes to NVS (`bringup_ver`). Afterwards the screen stays green for a pass or red for a fail, and draws a dot wherever it is touched; the summary line repeats every 10 s.
+**What it checks:** the same chip, flash, PSRAM, RAM, NVS, CAN loopback (through the jumper), CAN bus and reset-history checks as Node A; GPIO 19 and 20 following each other through the jumper both ways and GPIO 0 (the BOOT button) reading high; the battery ADC giving a reading below the rail. Then the dash parts, which are not among the 16 CAN board-check bits: all four I2C chips answer, the display starts, the backlight fades in over red, green, blue and white bands (look), the buzzer beeps twice (listen), the GT911 gives its product ID, and a tap on a yellow square in the middle of the screen (30 s; no tap is a warning). The result goes to NVS (`bringup_ver`). Afterwards the screen stays green for a pass or red for a fail, and draws a dot wherever it is touched; the summary line repeats every 10 s.
 
 Backlight and buzzer cannot be measured by the board: their PASS line says what to look or listen for, and the person running it judges.
 
@@ -327,7 +305,7 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Needle:** moves once per picture of the panel (vsync, about 65 Hz) to the newest 0x100 in the store, smoothed by `dash::NeedleGlide` (60 ms time constant, `cfg::kNeedleGlideMs`). Only the needle is smoothed; alerts, peaks and the shift light use the raw reading.
 - **Tasks:** `ui` (priority 2, woken by the panel's vsync through `dash_hw::notifyOnVsync()`, not by `vTaskDelayUntil`, so every picture gets one even needle step; without a vsync it runs every `cfg::kVsyncTimeoutMs`. Each pass moves the needle, runs the LVGL timers and draws at once; every 50 ms on average (`dash::Periodic`: on the third or fourth vsync, so lateness does not add up) it copies the store under its spinlock, runs the alerts, knock bars and peaks, builds the view, updates the screens and drives the buzzer), `can_rx` (5, decodes frames into the store), `can_health` (3, 50 ms: bus-off recovery with backoff and a cap, status line every 5 s), `heartbeat` (1, 0x702 at 1 Hz). Step 1 folds the alerts task into the UI task.
 - **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings (refused while the engine runs), whose SENSORS button opens Settings > Sensors.
-- **Shift light:** the `shift_light` task drives the strip on GPIO 0 (see "Shift light wiring"). Start-up prints `Shift light: started (28 LEDs on GPIO0)`.
+- **Shift light:** the dash sends 0x400 to Node C with every view update (20 Hz): switch, brightness and alert flash. It drives no LEDs itself.
 - **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
 
 **On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical, Engine tuning and Peaks have nothing fitted to show, so swiping skips them. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.

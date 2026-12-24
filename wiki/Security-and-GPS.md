@@ -18,6 +18,8 @@
 
 It works on its own: if Node C is missing, every other node carries on, and the car drives normally.
 
+It also drives the **shift-light strip**, using the RPM from the CAN bus. That is display only and has no part in the immobilizer.
+
 ## The safety promise
 
 The immobilizer is built around one rule: **it never stops a running or moving car.**

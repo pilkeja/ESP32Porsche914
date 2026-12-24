@@ -98,6 +98,23 @@ constexpr size_t kConsoleLineMax = 64;
 constexpr uint8_t kImmobilizerStateNa = 0xFF;
 
 // ---------------------------------------------------------------------------
+// Shift light (src/node_c/shift_leds.*, task in main.cpp). WS2812B timing at a
+// 10 MHz RMT tick (100 ns): a 1 bit is 0.8 us high + 0.45 us low, a 0 bit is
+// 0.4 us high + 0.85 us low; the line then stays low 60 us to latch.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kLedRmtTickHz = 10000000;
+constexpr uint16_t kLedT0hTicks = 4;
+constexpr uint16_t kLedT0lTicks = 8;
+constexpr uint16_t kLedT1hTicks = 8;
+constexpr uint16_t kLedT1lTicks = 5;
+constexpr uint16_t kLedLatchTicks = 600;
+constexpr uint32_t kLedWriteTimeoutMs = 5;
+constexpr uint32_t kShiftPeriodMs = 10;       // 100 Hz
+constexpr uint32_t kShiftTaskStack = 4096;
+constexpr uint32_t kShiftTaskPrio = 2;        // far below the immobilizer
+constexpr uint32_t kShiftErrorPrintMs = 5000;  // at most one failure line per this
+
+// ---------------------------------------------------------------------------
 // NVS (own namespace on this board; same keys as Node A)
 // ---------------------------------------------------------------------------
 constexpr const char* kNvsNamespace = "p914c";
@@ -115,8 +132,9 @@ constexpr const char* kNvsKeyButtonCode = "btn_code";   // auth::SecretRecord (s
 constexpr bool kLiveMode = !kCanSelfTestLoopback;
 constexpr bool kRequireBringUpPass = kLiveMode;
 
-constexpr uint8_t kBringUpVersion = 1;
-constexpr uint8_t kBringUpMinVersion = 1;
+// 2: GPIO 9 (shift light data) added to the pull test.
+constexpr uint8_t kBringUpVersion = 2;
+constexpr uint8_t kBringUpMinVersion = 2;
 
 // T-SIM7080G: ESP32-S3-WROOM-1 with 16 MB flash and 8 MB Octal PSRAM (the
 // sizes James's bench probe expected on 2026-12-18).

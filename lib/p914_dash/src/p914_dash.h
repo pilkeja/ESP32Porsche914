@@ -16,4 +16,5 @@
 #include "periodic.h"
 #include "security.h"
 #include "shift_light.h"
+#include "shift_remote.h"
 #include "units.h"

@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "immobilizer_task.h"
+#include "shift_light_task.h"
 
 namespace console {
 
@@ -37,6 +38,7 @@ void printHelp() {
   Serial.println("  immob status | arm | disarm | kill | release | clear");
   Serial.println("  button set    - set the hidden button tap code (asked on the next line)");
   Serial.println("  button clear  - remove the tap code");
+  Serial.println("  leds test     - one sweep on the shift light strip");
 }
 
 void setButtonCode(char* code) {
@@ -66,6 +68,11 @@ void handleLine(char* line) {
   if (a == nullptr) return;
   if (strcasecmp(a, "help") == 0) {
     printHelp();
+    return;
+  }
+  if (strcasecmp(a, "leds") == 0 && b != nullptr && strcasecmp(b, "test") == 0) {
+    Serial.println(shift_light_task::test() ? "[CONSOLE] shift light sweep"
+                                            : "[CONSOLE] the shift light is not running");
     return;
   }
   if (strcasecmp(a, "immob") == 0 && b != nullptr) {

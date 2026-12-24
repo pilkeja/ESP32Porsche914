@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 9 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 10 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0; 10: shift light frame 0x400 from the dash to Node C). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 **Planned (protocol 8, not built yet):** 0x050, 0x300 and 0x301 move to a new GPS node, Node F (node 6, heartbeat 0x706), with the same layouts; byte 6 of 0x301 becomes reserved, and Node C sends its immobilizer state in a new 0x310. **Interim (2026-12-18, step 6):** Node C no longer sends 0x050 and 0x300 (it has no GPS), and its 0x301 carries only `immobilizer_state` with every GPS field "not available"; nobody sends 0x050 and 0x300 until Node F is built. The tables below stay as they are until the protocol 8 change, which updates this file, `p914.dbc` and `lib/p914_can` together. See [node_f_gps.md](node_f_gps.md#can-protocol-8-with-the-gps-moves-to-node-f-change).
 
@@ -21,7 +21,7 @@ Protocol version 9 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 | Node | ID | Sends |
 |---|---|---|
 | A: Engine bay | 1 | 0x100-0x10F, 0x120-0x1FF, 0x681, heartbeat 0x701 |
-| B: Dash | 2 | 0x602, 0x682, heartbeat 0x702 |
+| B: Dash | 2 | 0x400, 0x602, 0x682, heartbeat 0x702 |
 | C: Cellular / GPS | 3 | 0x050, 0x300-0x3FF, 0x603, 0x683, heartbeat 0x703 |
 | D: Chassis (future) | 4 | 0x200-0x2FF, 0x604, 0x684, heartbeat 0x704 |
 | E: Knock monitor | 5 | 0x110-0x11F, 0x605 (reserved), 0x685, heartbeat 0x705 |
@@ -45,6 +45,7 @@ Protocol version 9 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup 
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
 | 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
 | 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
+| 0x400 | B | 20 Hz | [u8 flags: bit0 RPM lights on, bit1 alert takes over, bit2 alert flash red][u8 brightness_pct][5 x u8 rsv 0][u8 seq] |
 | 0x600 + node | B, C, D, E | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
 | 0x680 + node | A, B, C, D, E | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
 | 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
@@ -62,10 +63,11 @@ A node acts only on a command whose `target_node` is itself and reads only a rep
 
 Reply `result`: 0 ok, 1 unknown command, 2 bad parameter, 3 not allowed (this sender may not send it), 4 engine running, 5 busy (send it again shortly), 6 save failed.
 
-Estimated load: about 233 frames/s, roughly 30 kbit/s or about 6% of the bus (about 130 bits per frame with bit stuffing).
+Estimated load: about 253 frames/s, roughly 33 kbit/s or about 7% of the bus (about 130 bits per frame with bit stuffing).
 
 ## Field details
 
+- **0x400 shift light (dash to Node C):** Node C drives the strip. It takes the RPM from 0x100 itself (bar off when the value is older than 100 ms, not OK, or 0); 0x400 carries what only the dash knows. A critical alert flashes at full brightness whatever the other fields say. Without a 0x400 for 500 ms the alert flash is dropped and the RPM bar carries on with the last settings. When the frames resume after more than 2 s of silence, Node C plays the 1 s start-up sweep (the dash and strip are powered together, Node C always).
 - **0x106 air (BME280 on Node A, logged for tuning, not shown on the dash):** `baro_hpa_x10` is the sensor's own (station) pressure, not corrected to sea level; `air_temp_c_x10` is signed; `humidity_pct_x10` is 0xFFFF with state 3 on a BMP280 (no humidity). There is no "installed" flag: Node A finds the chip on I2C (0x76, then 0x77) at boot and every 10 s after, and a chip that was never found is state 3 (not fitted), never a fault. Once found, 3 failed reads in a row are state 2 (fault, last values kept, comm error in the node's fault flags); readings outside 300-1100 hPa or -40..85 C are state 2 with out-of-range. Status slots: 0 baro, 1 temp, 2 humidity (the fourth slot is not fitted, as in every status byte).
 - **0x107 fuel blend:** `fuel1_pct` percent of fuel 1 (0-100), the rest is fuel 2; both octane numbers 80-120; `est_octane_x10` is the straight-line mix, an estimate (real blends are not exactly linear). Status slot 0: 0 = set from the dash (or the console), 3 = never set, in which case every field is not available (0xFF, 0xFF, 0xFF, 0xFFFF) and the log says "not set" instead of guessing. Node A sends it at once when the blend changes, then every 30 s, so every log file carries it (also each new file after a size rotation). The blend is kept in NVS under its own key (`fuel`), not in the settings blob.
 - **Set fuel (command 2):** sent by the dash Settings > Fuel screen. Absolute values, so the dash resends it after 0.5 s without an answer, or after busy, up to 4 times. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `fuel1_pct` is above 100 or an octane number is outside 80-120; engine running while the engine turns (fuel changes at a fill-up, not on the move); busy when it comes less than 250 ms after the previous accepted change (an NVS wear guard, shared with set installed); save failed when NVS could not be written (nothing changed). The reply carries the blend Node A holds after the command, so a refused command still tells the dash what is saved. Console bench test (self-test loopback only): `dash fuel <pct1> <oct1> <oct2>`.

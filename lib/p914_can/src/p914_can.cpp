@@ -187,6 +187,27 @@ bool decodeAir(const CanFrame& in, Air& out) {
   return true;
 }
 
+void packShiftLight(const ShiftLightState& in, CanFrame& out) {
+  startFrame(kIdShiftLight, out);
+  uint8_t flags = 0;
+  if (in.enabled) flags |= shift_flags::kEnabled;
+  if (in.alert_override) flags |= shift_flags::kAlertOverride;
+  if (in.alert_red) flags |= shift_flags::kAlertRed;
+  out.data[0] = flags;
+  out.data[1] = in.brightness_pct;
+  out.data[7] = in.seq;  // bytes 2-6 stay 0 (reserved)
+}
+
+bool decodeShiftLight(const CanFrame& in, ShiftLightState& out) {
+  if (!matches(in, kIdShiftLight)) return false;
+  out.enabled = (in.data[0] & shift_flags::kEnabled) != 0;
+  out.alert_override = (in.data[0] & shift_flags::kAlertOverride) != 0;
+  out.alert_red = (in.data[0] & shift_flags::kAlertRed) != 0;
+  out.brightness_pct = in.data[1];
+  out.seq = in.data[7];
+  return true;
+}
+
 void packFuel(const Fuel& in, CanFrame& out) {
   startFrame(kIdFuel, out);
   out.data[0] = in.fuel1_pct;

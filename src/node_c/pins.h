@@ -79,8 +79,15 @@ constexpr uint8_t kReleaseButton = 21;  // hidden release button, internal pull-
 constexpr uint8_t kCar12vSense = 1;     // car 12 V through a ~47k/10k divider and clamp (ADC1)
 constexpr uint8_t kStatusLed = 14;      // optional status LED (spare pin)
 
-constexpr uint8_t kNodePins[] = {kCanTx,         kCanRx,         kRelayDrive,   kRelayFeedback,
-                                 kIgnitionSense, kReleaseButton, kCar12vSense,  kStatusLed};
+// ---------------------------------------------------------------------------
+// Shift light strip data, to the 74AHCT125 level shifter (docs/node_c.md
+// "Shift light"). Shared with the empty camera connector, like 8-14.
+// ---------------------------------------------------------------------------
+constexpr uint8_t kShiftLedData = 9;
+
+constexpr uint8_t kNodePins[] = {kCanTx,         kCanRx,         kRelayDrive,  kRelayFeedback,
+                                 kIgnitionSense, kReleaseButton, kCar12vSense, kStatusLed,
+                                 kShiftLedData};
 
 // ---------------------------------------------------------------------------
 // Bring-up self-test (bare board: USB plus three jumpers, docs/node_c.md):
@@ -91,7 +98,8 @@ constexpr uint8_t kNodePins[] = {kCanTx,         kCanRx,         kRelayDrive,   
 // Pins with internal pulls, tested for working pulls and shorts to each
 // other. CAN pins are left out (the jumper would look like a short), and so
 // are the inputs of the jumpers (they are tested through the jumper).
-constexpr uint8_t kBringUpGpioPins[] = {kRelayDrive, kIgnitionSense, kReleaseButton, kStatusLed};
+constexpr uint8_t kBringUpGpioPins[] = {kRelayDrive, kIgnitionSense, kReleaseButton, kStatusLed,
+                                        kShiftLedData};
 // Jumper pairs {output, input}: the input must follow the output.
 constexpr uint8_t kBringUpJumpers[][2] = {{kRelayDrive, kRelayFeedback},
                                           {kIgnitionSense, kCar12vSense}};

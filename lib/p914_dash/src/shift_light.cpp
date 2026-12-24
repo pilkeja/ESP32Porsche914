@@ -53,16 +53,6 @@ void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out) 
   }
 }
 
-void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore& store,
-                int64_t now_us, LedFrame& out) {
-  if (alerts.leds_override) {
-    fill(out, alerts.leds_red ? colour::kRed : colour::kOff);
-    return;
-  }
-  const Reading rpm = store.read(Sig::kRpm, now_us);
-  shiftPattern(cfg, rpm.value, store.engineRunning(now_us), out);
-}
-
 uint8_t clampStartupCheckS(int seconds) {
   if (seconds < kMinStartupCheckS) return kMinStartupCheckS;
   if (seconds > kMaxStartupCheckS) return kMaxStartupCheckS;

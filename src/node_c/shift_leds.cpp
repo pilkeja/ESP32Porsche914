@@ -23,7 +23,7 @@ void bitSymbol(rmt_data_t& s, bool one) {
 }  // namespace
 
 bool begin() {
-  g_ready = rmtInit(pins::kLedData, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_2, cfg::kLedRmtTickHz);
+  g_ready = rmtInit(pins::kShiftLedData, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_2, cfg::kLedRmtTickHz);
   return g_ready;
 }
 
@@ -43,7 +43,7 @@ bool show(const dash::LedFrame& frame) {
   g_symbols[n].level1 = 0;
   g_symbols[n].duration1 = 0;
   ++n;
-  return rmtWrite(pins::kLedData, g_symbols, n, cfg::kLedWriteTimeoutMs);
+  return rmtWrite(pins::kShiftLedData, g_symbols, n, cfg::kLedWriteTimeoutMs);
 }
 
 }  // namespace shift_leds

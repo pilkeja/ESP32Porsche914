@@ -7,9 +7,10 @@
 //
 // Our own pins (CLAUDE.md Node B exception, approved 2026-12-14): CAN on
 // GPIO 19/20 (the native USB pins, so the board is flashed and monitored only
-// through its UART USB-C port) and LED data on GPIO 0. Everything else in
-// this file is fixed by the board wiring and is listed so nothing else is
-// put on it.
+// through its UART USB-C port). GPIO 0 was planned for the shift LEDs, but its
+// 1 uF capacitor (C23) blocks the data signal: Node C drives the strip.
+// Everything else in this file is fixed by the board wiring and is listed so
+// nothing else is put on it.
 #pragma once
 
 #include <stddef.h>
@@ -30,7 +31,7 @@ constexpr bool isConsole(uint8_t g) { return g == 43 || g == 44; }
 // ---------------------------------------------------------------------------
 constexpr uint8_t kCanTx = 19;    // header "D-": to the SN65HVD230 TXD
 constexpr uint8_t kCanRx = 20;    // header "D+": from the SN65HVD230 RXD
-constexpr uint8_t kLedData = 0;   // header "IO0": shift LEDs via the 74AHCT125 (BOOT button too)
+constexpr uint8_t kBootButton = 0;  // header "IO0": the BOOT button and its capacitor, leave unwired
 
 // ---------------------------------------------------------------------------
 // Board wiring (fixed): I2C bus shared by the touch panel, the TCA9554 I/O
@@ -74,7 +75,7 @@ constexpr uint8_t kBuzzer = 7;     // EXIO8, high = on
 // CAN loopback; GPIO 0 has the BOOT button's pull-up, so it is checked for
 // reading high, not for its internal pulls.
 // ---------------------------------------------------------------------------
-constexpr uint8_t kBringUpGpioPins[] = {kCanTx, kCanRx, kLedData};
+constexpr uint8_t kBringUpGpioPins[] = {kCanTx, kCanRx, kBootButton};
 constexpr uint8_t kBringUpAdcPins[] = {kBatteryAdc};
 
 // ---------------------------------------------------------------------------
@@ -89,7 +90,7 @@ constexpr bool contains(const uint8_t* list, size_t n, uint8_t g) {
 
 constexpr bool isAdc1(uint8_t g) { return g >= 1 && g <= 10; }  // ESP32-S3 ADC1 = GPIO 1-10
 
-constexpr uint8_t kAllPins[] = {kCanTx,       kCanRx,       kLedData,     kI2cSda,     kI2cScl,
+constexpr uint8_t kAllPins[] = {kCanTx,       kCanRx,       kBootButton,  kI2cSda,     kI2cScl,
                                 kTouchInt,    kLcdSetupSda, kLcdSetupScl, kLcdBacklight,
                                 kLcdHsync,    kLcdVsync,    kLcdDe,       kLcdPclk,    kSdD0,
                                 kBatteryAdc,  kLcdData[0],  kLcdData[1],  kLcdData[2],
@@ -112,10 +113,10 @@ constexpr bool allUsable(const uint8_t* list, size_t n) {
 static_assert(allUsable(kAllPins, sizeof(kAllPins)),
               "Node B: a pin is on flash/PSRAM/console, above GPIO 48, or used twice");
 static_assert(kCanTx == 19 && kCanRx == 20, "Node B CAN must stay on the approved GPIO 19/20");
-static_assert(kLedData == 0, "Node B LED data must stay on the approved GPIO 0");
+static_assert(kBootButton == 0, "GPIO 0 is the BOOT button");
 static_assert(contains(kBringUpGpioPins, sizeof(kBringUpGpioPins), kCanTx) &&
                   contains(kBringUpGpioPins, sizeof(kBringUpGpioPins), kCanRx) &&
-                  contains(kBringUpGpioPins, sizeof(kBringUpGpioPins), kLedData),
+                  contains(kBringUpGpioPins, sizeof(kBringUpGpioPins), kBootButton),
               "Every Node B pin of our own must be in kBringUpGpioPins");
 static_assert(isAdc1(kBatteryAdc) && contains(kBringUpAdcPins, sizeof(kBringUpAdcPins), kBatteryAdc),
               "Battery ADC must be ADC1 and in kBringUpAdcPins");

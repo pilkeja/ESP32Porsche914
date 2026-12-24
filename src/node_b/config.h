@@ -157,24 +157,6 @@ constexpr uint32_t kCanHealthTaskPrio = 3;
 constexpr uint32_t kHeartbeatTaskStack = 3072;
 constexpr uint32_t kHeartbeatTaskPrio = 1;
 
-// Shift light (src/node_b/shift_leds.*, task in main.cpp). WS2812B timing at a
-// 10 MHz RMT tick (100 ns): a 1 bit is 0.8 us high + 0.45 us low, a 0 bit is
-// 0.4 us high + 0.85 us low; the line then stays low 60 us to latch.
-constexpr uint32_t kLedRmtTickHz = 10000000;
-constexpr uint16_t kLedT0hTicks = 4;
-constexpr uint16_t kLedT0lTicks = 8;
-constexpr uint16_t kLedT1hTicks = 8;
-constexpr uint16_t kLedT1lTicks = 5;
-constexpr uint16_t kLedLatchTicks = 600;
-constexpr uint32_t kLedWriteTimeoutMs = 5;
-constexpr uint32_t kShiftPeriodMs = 10;       // 100 Hz
-constexpr uint32_t kShiftTaskStack = 4096;
-constexpr uint32_t kShiftTaskPrio = 4;
-// The alert state comes from the UI task at 20 Hz. If it is older than this
-// (UI stuck), the red critical override is dropped and the RPM pattern shows.
-constexpr uint32_t kShiftAlertMaxAgeMs = 500;
-constexpr uint32_t kShiftErrorPrintMs = 5000; // at most one failure line per this
-
 // Wokwi cannot simulate this board: there is no Node B simulator build.
 constexpr bool kSimulator = false;
 

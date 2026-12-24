@@ -3,8 +3,9 @@
 // Steps 1-3 of docs/node_c.md, retargeted to the T-SIM7080G: board check at
 // every boot, CAN with bus-off recovery, the 1 Hz heartbeat 0x703, the
 // immobilizer state in 0x301 and the immobilizer (relay, ignition sense, relay
-// feedback, hidden button, USB console). The BN-220 GPS and its frames 0x050 /
-// 0x300 moved to Node F. The modem / SMS is a later step.
+// feedback, hidden button, USB console) and the shift light strip (RPM from
+// 0x100, settings and alert flash from the dash's 0x400). The BN-220 GPS and its
+// frames 0x050 / 0x300 moved to Node F. The modem / SMS is a later step.
 //
 // Safety: the relay drive pin is driven low first thing in setup() (it also
 // has an external 10k pull-down). Only the immobilizer task drives it, and
@@ -15,12 +16,13 @@
 // why.
 //
 // Tasks (periodic work uses vTaskDelayUntil; each task feeds the watchdog):
-//   canRxTask     - drains the TWAI RX queue, counts heartbeats from other nodes
+//   canRxTask     - drains the TWAI RX queue: heartbeats and shift light frames
 //   canHealthTask - TWAI state changes, bus-off recovery, counters every 5 s
 //   heartbeatTask - 0x703 once a second
 //   frameTask     - 0x301 (5 Hz): immobilizer state, GPS fields not available
 //   immob         - immobilizer, 10 ms (src/node_c/immobilizer_task.*)
 //   console       - USB console commands (src/node_c/console.*)
+//   shift_light   - 100 Hz: the WS2812B strip (lowest priority of the control tasks)
 #include <Arduino.h>
 
 #include <atomic>
@@ -30,6 +32,7 @@
 #include <esp_timer.h>
 
 #include <p914_can.h>
+#include <p914_dash.h>
 
 #include "board_checks.h"
 #include "boot_info.h"
@@ -38,6 +41,8 @@
 #include "console.h"
 #include "immobilizer_task.h"
 #include "pins.h"
+#include "shift_leds.h"
+#include "shift_light_task.h"
 
 namespace {
 
@@ -124,6 +129,7 @@ void canRxTask(void*) {
   for (;;) {
     esp_task_wdt_reset();
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
+    if (shift_light_task::onFrame(frame, esp_timer_get_time())) continue;
     uint8_t node = 0;
     p914::Heartbeat hb;
     if (p914::decodeHeartbeat(frame, node, hb)) {
@@ -235,8 +241,12 @@ void setup() {
     if (!g_immob_started) {
       Serial.println("Immobilizer: FAILED to start - relay held OFF, the car can run");
     }
+    const bool leds_ok = shift_light_task::begin();
+    Serial.printf("Shift light: %s (%u LEDs on GPIO%u)\r\n",
+                  leds_ok ? "started" : "FAILED to start",
+                  static_cast<unsigned>(dash::kLedCount), pins::kShiftLedData);
     if (!console::begin()) Serial.println("Console: FAILED to start");
-    Serial.println("Console: type 'help' for the immobilizer commands");
+    Serial.println("Console: type 'help' for the commands");
   } else {
     Serial.println("Relay: OFF (drive pin low). Immobilizer not started: board check failed.");
   }

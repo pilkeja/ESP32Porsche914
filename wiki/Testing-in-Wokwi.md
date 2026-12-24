@@ -131,6 +131,8 @@ You should see the board check, then `CAN: started`, `GPS: none on Node C ...`, 
 
 The simulator only partly copies the CAN part of the chip. If the board check shows `[WARN] can_loopback ... simulator: CAN not fully modelled`, that's the simulator, not the firmware: Node C carries on, the `[NODE C]` line shows `state=2` (degraded) and `heartbeats rx=0`, and the immobilizer still works. On the real board the same check is strict and blocks live operation if it fails.
 
+**Shift light:** above the board is a row of 28 LEDs. Type `leds test` in the serial monitor and press Enter: it fills from both ends for about a second, green, then yellow, then red. It stays dark otherwise, because the simulator has no Node A sending RPM.
+
 **The immobilizer:** next to the board there is a slide switch (the ignition key), a relay module (the kill relay), an orange LED ("coil fed": lit means the engine could run), a black push button (the hidden release button) and a slider labelled "Car 12 V (scaled)" (not used by the firmware yet). Every 5 seconds you'll also see:
 
 ```

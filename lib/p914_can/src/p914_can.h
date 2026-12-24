@@ -25,7 +25,9 @@ namespace p914 {
 // 8: air (0x106) and fuel blend (0x107) frames; command 2 "set fuel" (0x602 -> Node A)
 // 9: 0x105 EGT 3&4 and transmission temperature; sensor channels 13 (transmission
 //    temp) and 14 (EGT2); 0x1F0 thermocouple record for index 14
-constexpr uint8_t kProtocolVersion = 9;
+// 10: 0x400 shift light settings and alert flash from the dash (Node B -> Node C,
+//     which drives the strip)
+constexpr uint8_t kProtocolVersion = 10;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -54,6 +56,7 @@ constexpr uint16_t kIdKnockDetail = 0x111;  // E, 2 Hz: background levels, diagn
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
 constexpr uint16_t kIdGpsPos = 0x300;       // C, 10 Hz: lat, lon
 constexpr uint16_t kIdGpsStatus = 0x301;    // C, 5 Hz: speed, heading, fix, immobilizer
+constexpr uint16_t kIdShiftLight = 0x400;   // B, 20 Hz: shift light settings and alert flash
 constexpr uint16_t kIdCmdBase = 0x600;      // + sender node
 constexpr uint16_t kIdReplyBase = 0x680;    // + sender node
 constexpr uint16_t kIdHeartbeatBase = 0x700;  // + sender node
@@ -70,7 +73,7 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
     kIdTemps,            kIdSlow,             kIdTemps2,           kIdAir,
-    kIdFuel,
+    kIdFuel,             kIdShiftLight,
     kIdKnock,            kIdKnockDetail,
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
@@ -593,6 +596,27 @@ constexpr CmdResult checkSetFuel(uint8_t sender, const SetFuel& req, bool engine
 }
 
 // ---------------------------------------------------------------------------
+// 0x400 shift light (Node B -> Node C), 20 Hz
+// [u8 flags][u8 brightness_pct][5 x u8 rsv 0][u8 seq]
+// flags: bit 0 RPM lights switched on, bit 1 a critical alert takes over the
+// strip, bit 2 that alert's flash is in its red half. Node C takes the RPM
+// itself from 0x100; this frame only carries what the dash alone knows.
+// ---------------------------------------------------------------------------
+namespace shift_flags {
+constexpr uint8_t kEnabled = 1u << 0;
+constexpr uint8_t kAlertOverride = 1u << 1;
+constexpr uint8_t kAlertRed = 1u << 2;
+}  // namespace shift_flags
+
+struct ShiftLightState {
+  bool enabled = true;
+  bool alert_override = false;
+  bool alert_red = false;
+  uint8_t brightness_pct = 100;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
 // Index 0xFD = sensor setup and 0xFE = board check (below); index 0xFF = node health: raw = free internal heap KiB,
@@ -758,6 +782,9 @@ void packAir(const Air& in, CanFrame& out);
 bool decodeAir(const CanFrame& in, Air& out);
 void packFuel(const Fuel& in, CanFrame& out);
 bool decodeFuel(const CanFrame& in, Fuel& out);
+
+void packShiftLight(const ShiftLightState& in, CanFrame& out);
+bool decodeShiftLight(const CanFrame& in, ShiftLightState& out);
 
 void packTimeSync(const TimeSync& in, CanFrame& out);
 bool decodeTimeSync(const CanFrame& in, TimeSync& out);

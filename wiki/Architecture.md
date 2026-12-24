@@ -7,7 +7,7 @@ Six ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bu
 | Node | Where | Board | Job |
 |---|---|---|---|
 | **A** | Engine bay | ESP32-S3 (16 MB flash, 8 MB PSRAM) | Reads the engine sensors, spots faults, and records everything on the bus to an SD card like a black box |
-| **B** | Dash | Waveshare round 2.8" touch display | Shows the gauges, drives the shift light, raises alarms |
+| **B** | Dash | Waveshare round 2.8" touch display | Shows the gauges, controls the shift light, raises alarms |
 | **C** | Hidden away, its own module | LILYGO T-SIM7080G (from 16 Dec 2026; the code moved to it on 18 Dec) | Texting, the remote immobilizer and "where is my car" ([[Security and GPS\|Security-and-GPS]]) |
 | **D** | Chassis (much later) | ESP32-S3 | Suspension travel |
 | **E** | Engine | ESP32-S3, same board as Node A | Listens for knock with two sensors and a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]). Only reports, never changes the timing |
@@ -52,7 +52,7 @@ These were agreed on 14 Dec 2026:
 5. **SD logging lives on Node A** and records the whole bus.
 6. **Slow extra inputs** (fuel level, oil temperature, transmission temperature) go through an ADS1115 converter on I2C (built in M5).
 7. **RPM is on GPIO 21** so all the analog-capable pins stay free for analog sensors.
-8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN and the boot pin for the shift light. Agreed 14 Dec 2026; the board's schematic gets checked before building. See [[Dash Display|Dash-Display]].
+8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN. The boot pin turned out unable to drive the shift light, so the security board does that (24 Dec). Agreed 14 Dec 2026; the board's schematic gets checked before building. See [[Dash Display|Dash-Display]].
 9. **Knock sensing gets its own node (Node E)**, because Node A has no spare pins left. It is near-term work; suspension (Node D) comes much later.
 
 ## Wiring notes, in short
