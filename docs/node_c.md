@@ -95,7 +95,8 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 | 35, 36, 37 | Octal PSRAM (on the header, not usable) | Avoid |
 | 43 / 44 | Console UART (labelled TXD / RXD, and the JST) | Avoid |
 | 19 / 20 | Native USB | Not on the header |
-| 8-14, 16, 17, 18, 21, 47, 48 | Probably shared with the camera connector. Free while no camera is fitted | Unchecked, see the pin check below |
+| 1 / 2 | Camera I2C (SCL / SDA), each with a 2k pull-up (R12, R14) to the AXP2101 rail ALDO2 | Schematic; bench 2026-12-24: stuck high with no camera fitted. Avoid |
+| 8-14, 16, 17, 18, 21, 47, 48 | Shared with the camera connector. Free while no camera is fitted | Schematic: no pull-ups on these |
 
 **Node C's pins:**
 
@@ -105,21 +106,23 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 | CAN RX | 48 | As above |
 | Kill relay drive | 17 | Plain output. Needs the external 10k pull-down so the relay is off during reset |
 | Relay feedback | 18 | Next to 17, so the bring-up jumper is short |
-| Ignition sense | 2 | RTC pin, so it can wake Node C from sleep (the spec requires this) |
-| Car 12 V monitor | 1 | ADC1 (1-10), as the spec requires |
+| Ignition sense | 11 | RTC pin, so it can wake Node C from sleep (the spec requires this) |
+| Car 12 V monitor | 10 | ADC1 (1-10), as the spec requires. Next to 11, so the bring-up jumper is short |
 | Hidden release button | 21 | Next to GND, so a button to ground is easy |
 | Status LED (optional) | 14 | Spare |
 | Shift light data | 9 | Unused header pin (shared with the empty camera connector), in the bring-up pull test |
 
-**Bring-up jumpers** (a bare board): 47 to 48 (CAN loopback), 17 to 18 (relay drive to feedback), 2 to 1 (ignition pin driven as an output, so the 12 V monitor input can be checked). Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
+**Moved 2026-12-24 (agreed by James):** ignition sense and the 12 V monitor were on 2 and 1. The first bring-up on the real board failed with GPIO 2 stuck high, also with the jumper off. LILYGO's schematic (V1.0, sheet 1) shows why: 1 and 2 are the camera's I2C lines with 2k pull-ups. They would swamp the 12 V divider and tie the ignition input to the camera supply.
+
+**Bring-up jumpers** (a bare board): 47 to 48 (CAN loopback), 17 to 18 (relay drive to feedback), 11 to 10 (ignition pin driven as an output, so the 12 V monitor input can be checked). Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
 
 **Confirmed 2026-12-18 (James, multimeter, board on USB):** the DC1 header pin reads 3.3 V against GND, so it is the 3.3 V source for the CAN module.
 
 **Still to confirm (the pin check is the first thing to run on the real board):**
 
-1. **Pin check.** The bench probe's `c` key sets 1, 2, 14, 17, 18, 21, 47 and 48 as inputs with pull-ups and reads them, then drives each in turn as an output while the others are read, to catch a pin that is tied to something on the board (see the PR for the exact steps). Passing means each pin behaves as a plain GPIO with nothing fitted.
+1. **Pin check.** `node_c_bringup` version 3 or later does this: its pull, short and jumper tests catch a pin that is tied to something on the board. Passing means each pin behaves as a plain GPIO with nothing fitted.
 2. **Board supply from the car.** VSYS looks like the 5 V entry from the buck converter. Choice C14 stays open until the supply path is checked on the schematic.
-3. **Camera pins.** The exact camera pin map is not read from the schematic. Nothing here depends on it while no camera is fitted.
+3. **Camera pins (read from the schematic 2026-12-24).** Only 1 and 2 have pull-ups. Node C's other header pins are camera signals too, so no camera can be fitted.
 
 The GPS UART pins from the old plan are not needed (the BN-220 is on Node F). `src/node_c/pins.h` holds this plan (built in step 6, see [Step 6 as built](#step-6-as-built)).
 
@@ -146,6 +149,10 @@ A WS2812B strip run from 5 V wants a data "high" of at least 3.5 V, so GPIO 9 go
 - Bring-up (`node_c_bringup`) pull-tests GPIO 9, which also checks that nothing on the board is tied to it.
 
 Firmware: `src/node_c/shift_light_task.*` renders `dash::ShiftRemote` (`lib/p914_dash`, native tests) every 10 ms and `shift_leds.*` sends it with one RMT channel. It starts only after a passed board check. `leds test` on the USB console plays one sweep without a dash.
+
+**Bench test passed 2026-12-24:** the sweep ran correctly on the real strip through the driver board, from a fused 5 V supply, with a temporary build capped at 300 mA (`max_current_ma`). Not yet tried: the normal 2 A cap, and RPM or alerts from the dash over CAN.
+
+With no relay circuit fitted, GPIO 18 floats (it relies on its external pull-up), so the console can show the fault "circuit live with key off". The relay stays off.
 
 ## How the immobilizer works
 
@@ -290,7 +297,7 @@ Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 
 The retarget (2026-12-18) changed:
 
 - **Pins:** the plan above in `pins.h`, with a `static_assert` for every rule; the bring-up lists hold every new GPIO.
-- **Board checks:** `chip` expects an ESP32-S3; flash 16 MB and PSRAM 8 MB are expected; the jumpers are 47-48, 17-18 and 2-1. Two lines that are not among the 16 board-check bits are added to the bring-up: `pmu` (the AXP2101 answers on I2C and sees VBUS) and `modem` (the rails come on, the power key is pulsed, `AT` is answered). A failing `pmu` or `modem` fails the bring-up.
+- **Board checks:** `chip` expects an ESP32-S3; flash 16 MB and PSRAM 8 MB are expected; the jumpers are 47-48, 17-18 and 11-10 (2-1 until 2026-12-24). Two lines that are not among the 16 board-check bits are added to the bring-up: `pmu` (the AXP2101 answers on I2C and sees VBUS) and `modem` (the rails come on, the power key is pulsed, `AT` is answered). A failing `pmu` or `modem` fails the bring-up.
 - **Modem power-up:** DC3 at 3.0 V, then BLDO1 at 3.3 V, then the power key low 100 ms and high 1 s (what James's probe used). If the modem already answers `AT` (the power chip keeps its rails through an ESP32 reset), the pulse is skipped, because the key toggles the modem.
 - **GPS removed from Node C:** `gps_receiver.*` is deleted. Node C no longer sends 0x050 and 0x300 and its 0x301 carries only the immobilizer state (speed, heading, satellites and fix are "not available"). The dash loses MPH until Node F is built; the dash's security icon still reads 0x301. No layout changed, so no protocol bump.
 - **Consequence for the immobilizer:** with no GPS input the "stationary" test can never pass, so a `kill` stays at **block pending** and never reaches Immobilized. The key-off timer rule (step 5) fixes that and is the next change. This firmware is for the bench only until then.
@@ -298,9 +305,9 @@ The retarget (2026-12-18) changed:
 
 ### Node C board self-test
 
-> Retargeted to the T-SIM7080G in step 6 (see above). The rows below were written for the T-SIM7000G; where they differ, the board-check code and "Step 6 as built" are right: the jumpers are 47-48, 17-18 and 2-1, `chip` expects an ESP32-S3, and the `pmu` check is added.
+> Retargeted to the T-SIM7080G in step 6 (see above). The rows below were written for the T-SIM7000G; where they differ, the board-check code and "Step 6 as built" are right: the jumpers are 47-48, 17-18 and 11-10, `chip` expects an ESP32-S3, and the `pmu` check is added.
 
-**Bring-up set-up** (env `node_c_bringup`): bare T-SIM7080G, USB-C only (no SIM, no 18650, nothing on the pins), the LTE antenna fitted, plus three jumper wires: GPIO47 to GPIO48 (CAN), GPIO17 to GPIO18 (relay drive to relay feedback), GPIO2 to GPIO1 (ignition pin to the 12 V monitor ADC).
+**Bring-up set-up** (env `node_c_bringup`): bare T-SIM7080G, USB-C only (no SIM, no 18650, nothing on the pins), the LTE antenna fitted, plus three jumper wires: GPIO47 to GPIO48 (CAN), GPIO17 to GPIO18 (relay drive to relay feedback), GPIO11 to GPIO10 (ignition pin to the 12 V monitor ADC).
 
 | Check | Bring-up | Boot | Wokwi bring-up | What it catches |
 |---|---|---|---|---|
@@ -333,7 +340,7 @@ After the 2026-12-16 rework:
 
 4. **GPS moves to Node F (protocol 8):** Node F firmware ([node_f_gps.md](node_f_gps.md)), 0x050 / 0x300 / 0x301 from Node F, 0x310 from Node C, the dash shield reads 0x310, GPS code removed from Node C. Needs no new hardware for Node C.
 5. **Key-off timer stationary rule:** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests and Wokwi updated.
-6. **Retarget to the T-SIM7080G (ESP32-S3):** built 2026-12-18 (this change): new pins, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagrams; GPS removed from Node C. Not yet run on the real board.
+6. **Retarget to the T-SIM7080G (ESP32-S3):** built 2026-12-18 (this change): new pins, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagrams; GPS removed from Node C. First real-board bring-up passed 2026-12-24 (version 3, after ignition sense and the 12 V monitor moved to 11 and 10); the only warning was `can_bus`, with no other node connected.
 7. **Modem and SMS:** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
 8. **Later:** cloud upload, SD card use, any passive arming (choice C17).
 

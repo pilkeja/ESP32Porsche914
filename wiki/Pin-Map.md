@@ -65,17 +65,17 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 | 47 / 48 | CAN transmit / receive |
 | 17 | Kill relay driver (off at start-up, with a pull-down resistor) |
 | 18 | Relay feedback: is the ignition circuit really live? |
-| 2 | Ignition key on/off (can also wake the board from sleep) |
-| 1 | Car 12 V monitor |
+| 11 | Ignition key on/off (can also wake the board from sleep) |
+| 10 | Car 12 V monitor |
 | 21 | Hidden release button |
 | 14 | Spare, for a status LED |
 | 4, 5, 41 | The modem (serial and power key). Checked on the bench |
 | 15, 7 | The power chip (I2C). Checked on the bench |
 | 38-40 | microSD card, unused |
 
-The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector probably shares some header pins; they stay free as long as no camera is fitted. The DC1 header pin measured 3.3 V, so it powers the CAN module. Its pins live in `src/node_c/pins.h`. Details and the open checks are in `docs/node_c.md`.
+The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 46), the memory pins (35-37) and the console pins (43, 44). The camera connector shares most of the header pins, so don't fit a camera. IO1 and IO2 can't be used at all: the board has pull-up resistors on them for the camera. The ignition and 12 V inputs were moved off them on 24 December. The DC1 header pin measured 3.3 V, so it powers the CAN module. Its pins live in `src/node_c/pins.h`. Details and the open checks are in `docs/node_c.md`.
 
-For the self-test on a bare board, three jumper wires connect 47 to 48, 17 to 18 and 2 to 1.
+For the self-test on a bare board, three jumper wires connect 47 to 48, 17 to 18 and 11 to 10.
 
 **IO9** carries the shift-light LED data to the driver board (added 24 December).
 

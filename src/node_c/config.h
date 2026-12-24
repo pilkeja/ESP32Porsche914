@@ -133,8 +133,9 @@ constexpr bool kLiveMode = !kCanSelfTestLoopback;
 constexpr bool kRequireBringUpPass = kLiveMode;
 
 // 2: GPIO 9 (shift light data) added to the pull test.
-constexpr uint8_t kBringUpVersion = 2;
-constexpr uint8_t kBringUpMinVersion = 2;
+// 3: ignition sense and 12 V monitor moved from GPIO 2 / 1 to GPIO 11 / 10.
+constexpr uint8_t kBringUpVersion = 3;
+constexpr uint8_t kBringUpMinVersion = 3;
 
 // T-SIM7080G: ESP32-S3-WROOM-1 with 16 MB flash and 8 MB Octal PSRAM (the
 // sizes James's bench probe expected on 2026-12-18).
@@ -154,7 +155,7 @@ constexpr uint32_t kCanBusListenMs = 1500;
 constexpr uint8_t kResetStreakFail = 3;
 
 constexpr uint32_t kAdcSamples = 8;
-constexpr float kAdcJumperLowMaxMv = 300.0f;    // ignition pin driven low, read on GPIO 1
+constexpr float kAdcJumperLowMaxMv = 300.0f;    // ignition pin driven low, read on GPIO 10
 constexpr float kAdcJumperHighMinMv = 2500.0f;  // driven high (3.3 V; the ADC reads about 3.1 V at most)
 constexpr uint32_t kPinSettleMs = 2;
 

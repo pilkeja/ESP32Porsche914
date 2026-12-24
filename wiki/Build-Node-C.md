@@ -2,7 +2,7 @@
 
 Node C is the security board: the remote immobilizer and, later, texting the car. The general steps and the buttons are on [[Building and Flashing|Building-and-Flashing]]. This page has the Node C details. What Node C does is on [[Security and GPS|Security-and-GPS]].
 
-> **New board.** Node C now builds for the **LILYGO T-SIM7080G** (an ESP32-S3), with the pins agreed on 18 Dec 2026 ([[Pin Map|Pin-Map]]). The first-ever flash of this firmware on the real board is still to come, so the steps below are what we expect to happen. Don't flash these envs onto the old T-SIM7000G.
+> **New board.** Node C now builds for the **LILYGO T-SIM7080G** (an ESP32-S3), with the pins agreed on 18 Dec 2026 ([[Pin Map|Pin-Map]]). The self-test (Step 1) passed on the real board on 24 Dec 2026. The LED sweep (Step 3) worked on the real strip the same day, using a test build with the brightness turned down. The normal build is still to be tried. Don't flash these envs onto the old T-SIM7000G.
 
 ## The board
 
@@ -28,11 +28,11 @@ Node C is the security board: the remote immobilizer and, later, texting the car
 |---|---|---|
 | GPIO47 | GPIO48 | CAN (the controller hears itself) |
 | GPIO17 | GPIO18 | Relay drive to relay feedback |
-| GPIO2 | GPIO1 | The ignition pin to the 12 V monitor input |
+| GPIO11 | GPIO10 | The ignition pin to the 12 V monitor input |
 
-Leave **IO9** (the shift-light data pin) unconnected: the self-test checks it is free. If you ran the self-test before 24 December, run it once more.
+Leave **IO9** (the shift-light data pin) unconnected: the self-test checks it is free. If you ran the self-test before 24 December, run it once more. The third jumper also moved that day: it used to be IO2 to IO1, but the board uses those two pins for its camera connector.
 
-The board labels these pins IO47, IO48, IO17, IO18, IO2 and IO1 on its header. The two inputs (18 and 1) are tested through their jumper, not by pulling them up and down.
+The board labels these pins IO47, IO48, IO17, IO18, IO11 and IO10 on its header. The two inputs (18 and 10) are tested through their jumper, not by pulling them up and down.
 
 1. Env: **`env:node_c_bringup`**.
 2. **✓** Build, then **→** Upload. If PlatformIO can't find the board, hold **BOOT** on the back, tap **RST**, release **BOOT**, then Upload again.
@@ -52,7 +52,7 @@ A `[FAIL]` line names what to check. Usually it's one of the three jumpers. Two 
 2. **✓** Build, then **→** Upload.
 3. **🔌** Monitor, then press reset.
 
-Look for `Board check: PASS`. Type **`help`** and press Enter for the commands, for example **`immob status`**.
+Look for `Board check: PASS`. With no relay circuit connected you may see an immobilizer fault, `circuit live with key off`. That's expected on a bare board, and the relay stays off. Type **`help`** and press Enter for the commands, for example **`immob status`**.
 
 ## Step 3: the shift-light LEDs
 

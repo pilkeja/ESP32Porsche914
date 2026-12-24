@@ -594,7 +594,7 @@ void adc(Report& r) {
          static_cast<double>(worst_high));
   } else {
     emit(r, bc::kAdc, simTolerant(Outcome::kFail),
-         "GPIO(mV low/high) [%s] - check the GPIO2-GPIO1 jumper",
+         "GPIO(mV low/high) [%s] - check the GPIO11-GPIO10 jumper",
          bad.str());
   }
 }
