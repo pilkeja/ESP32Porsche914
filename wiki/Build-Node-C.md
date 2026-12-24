@@ -30,6 +30,8 @@ Node C is the security board: the remote immobilizer and, later, texting the car
 | GPIO17 | GPIO18 | Relay drive to relay feedback |
 | GPIO2 | GPIO1 | The ignition pin to the 12 V monitor input |
 
+Leave **IO9** (the shift-light data pin) unconnected: the self-test checks it is free. If you ran the self-test before 24 December, run it once more.
+
 The board labels these pins IO47, IO48, IO17, IO18, IO2 and IO1 on its header. The two inputs (18 and 1) are tested through their jumper, not by pulling them up and down.
 
 1. Env: **`env:node_c_bringup`**.
@@ -51,6 +53,17 @@ A `[FAIL]` line names what to check. Usually it's one of the three jumpers. Two 
 3. **🔌** Monitor, then press reset.
 
 Look for `Board check: PASS`. Type **`help`** and press Enter for the commands, for example **`immob status`**.
+
+## Step 3: the shift-light LEDs
+
+Do this with everything **unpowered**, after the self-test has passed. You need your driver board (SN74AHCT125N, 330 Ω, capacitors, 2 A fuse).
+
+1. Run a wire from the board's **IO9** to the driver board's data input, and one from **GND** to the driver board's ground.
+2. Power the driver board and strip from the dash's 5 V converter. **Never from the security board's always-on supply**, or the strip drains the battery while parked.
+3. Join all the grounds.
+4. Upload **env:node_c**. The monitor should say `Shift light: started (28 LEDs on GPIO9)`. Type `leds test` to see one sweep.
+
+The exact pin table is in `docs/node_c.md` ("Shift light").
 
 ## Bench mode and live mode
 

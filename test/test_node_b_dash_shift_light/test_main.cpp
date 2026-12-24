@@ -135,44 +135,111 @@ void test_invalid_rpm_is_off() {
   TEST_ASSERT_EQUAL_UINT32(0, lit(at(7000.0f, 0, false)));
 }
 
-void test_shift_light_from_store() {
-  Bench b;
-  b.car.rpm = 8100;
-  b.run(100);
-  LedFrame f;
-  // No alert state here: the over-rev alert would otherwise take over the LEDs.
-  const dash::AlertView none;
-  dash::shiftLight(kCfg, none, b.store, b.now_us, f);
-  TEST_ASSERT_EQUAL_UINT32(28, full(f));
-  // RPM goes stale: off
-  b.silence(200);
-  dash::shiftLight(kCfg, none, b.store, b.now_us, f);
-  TEST_ASSERT_EQUAL_UINT32(0, lit(f));
-  // Engine stopped: off
-  b.car.rpm = 0;
-  b.car.stopped_bit = true;
-  b.run(100);
-  dash::shiftLight(kCfg, none, b.store, b.now_us, f);
-  TEST_ASSERT_EQUAL_UINT32(0, lit(f));
+namespace {
+
+// What Node C receives: Node A's 0x100 and the dash's 0x400.
+void sendRpm(dash::ShiftRemote& r, uint16_t rpm, int64_t now_us,
+             p914::SignalState state = p914::SignalState::kOk) {
+  p914::EngineFast e;
+  e.rpm = rpm;
+  e.rpm_state = state;
+  p914::CanFrame f;
+  p914::packEngineFast(e, f);
+  TEST_ASSERT_TRUE(r.onFrame(f, now_us));
 }
 
-void test_critical_alert_overrides_until_acknowledged() {
+void sendDash(dash::ShiftRemote& r, const p914::ShiftLightState& s, int64_t now_us) {
+  p914::CanFrame f;
+  p914::packShiftLight(s, f);
+  TEST_ASSERT_TRUE(r.onFrame(f, now_us));
+}
+
+LedFrame shown(const dash::ShiftRemote& r, int64_t now_us) {
+  LedFrame f;
+  r.render(now_us, f);
+  return f;
+}
+
+constexpr int64_t kS = 1000000;
+
+}  // namespace
+
+void test_remote_is_dark_until_something_arrives() {
+  dash::ShiftRemote r;
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, kS)));
+}
+
+void test_remote_follows_rpm_and_goes_dark_when_it_stops() {
+  dash::ShiftRemote r;
+  sendRpm(r, 8100, 10 * kS);
+  TEST_ASSERT_EQUAL_UINT32(28, lit(shown(r, 10 * kS)));
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 10 * kS + 200000)));  // stale
+  sendRpm(r, 8100, 11 * kS, p914::SignalState::kFault);
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 11 * kS)));
+  sendRpm(r, 0, 12 * kS);
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 12 * kS)));
+}
+
+void test_remote_sweeps_when_the_dash_starts_talking() {
+  dash::ShiftRemote r;
+  const p914::ShiftLightState s;
+  sendDash(r, s, 10 * kS);
+  TEST_ASSERT_EQUAL_UINT32(28, lit(shown(r, 10 * kS + 700000)));  // held full
+  sendDash(r, s, 11 * kS);  // still talking: no second sweep
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 11 * kS + 100000)));
+  sendDash(r, s, 20 * kS);  // dash and strip powered up again
+  TEST_ASSERT_TRUE(lit(shown(r, 20 * kS + 100000)) > 0);
+}
+
+void test_remote_switched_off_still_flashes_alerts() {
+  dash::ShiftRemote r;
+  p914::ShiftLightState s;
+  s.enabled = false;
+  sendDash(r, s, 10 * kS);
+  sendRpm(r, 5000, 13 * kS);
+  sendDash(r, s, 13 * kS);
+  sendDash(r, s, 13 * kS + 100000);
+  sendRpm(r, 5000, 14 * kS);
+  sendDash(r, s, 14 * kS);
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 14 * kS)));
+  s.alert_override = true;
+  s.alert_red = true;
+  s.brightness_pct = 5;
+  sendDash(r, s, 14 * kS);
+  // Full brightness, limited only by the 2 A strip current cap.
+  const LedFrame f = shown(r, 14 * kS);
+  TEST_ASSERT_EQUAL_UINT32(28, lit(f));
+  TEST_ASSERT_EQUAL_UINT8(255, f.led[0].r);
+  s.alert_red = false;
+  sendDash(r, s, 14 * kS + 50000);
+  TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 14 * kS + 50000)));
+}
+
+void test_remote_drops_the_alert_when_the_dash_goes_silent() {
+  dash::ShiftRemote r;
+  p914::ShiftLightState s;
+  s.alert_override = true;
+  s.alert_red = true;
+  sendDash(r, s, 10 * kS);
+  sendRpm(r, 5000, 11 * kS);
+  // 1 s after the last dash frame: the normal pattern, 18 LEDs at 5000 rpm.
+  TEST_ASSERT_EQUAL_UINT32(18, lit(shown(r, 11 * kS)));
+  TEST_ASSERT_FALSE(r.dashHeard(11 * kS));
+}
+
+void test_remote_follows_the_dash_alert_engine() {
   Bench b;
   b.car.rpm = 5000;
   b.car.oil_psi = 3.0f;
   b.run(4100 + 1000);  // 3 s running delay + 1 s hold
-  TEST_ASSERT_TRUE(b.active(dash::AlertId::kLowOilPressure));
-  LedFrame f;
   const dash::AlertView v = b.view();
   TEST_ASSERT_TRUE(v.leds_override);
-  dash::shiftLight(kCfg, v, b.store, b.now_us, f);
-  TEST_ASSERT_TRUE(all(f, v.leds_red ? colour::kRed : colour::kOff));
-  dash::shiftLight(kCfg, b.alerts.view(b.now_us + 250000), b.store, b.now_us, f);
-  TEST_ASSERT_TRUE(all(f, v.leds_red ? colour::kOff : colour::kRed));  // other phase
-
-  b.alerts.acknowledge();
-  dash::shiftLight(kCfg, b.view(), b.store, b.now_us, f);
-  TEST_ASSERT_EQUAL_UINT32(18, lit(f));  // back to the normal pattern at 5000 rpm
+  dash::ShiftRemote r;
+  p914::ShiftLightState s;
+  s.alert_override = v.leds_override;
+  s.alert_red = v.leds_red;
+  sendDash(r, s, b.now_us);
+  TEST_ASSERT_TRUE(all(shown(r, b.now_us), v.leds_red ? colour::kRed : colour::kOff));
 }
 
 void test_boot_sweep() {
@@ -268,8 +335,12 @@ int main() {
   RUN_TEST(test_no_flash_and_no_jump_at_6500);
   RUN_TEST(test_switched_off_shows_nothing);
   RUN_TEST(test_invalid_rpm_is_off);
-  RUN_TEST(test_shift_light_from_store);
-  RUN_TEST(test_critical_alert_overrides_until_acknowledged);
+  RUN_TEST(test_remote_is_dark_until_something_arrives);
+  RUN_TEST(test_remote_follows_rpm_and_goes_dark_when_it_stops);
+  RUN_TEST(test_remote_sweeps_when_the_dash_starts_talking);
+  RUN_TEST(test_remote_switched_off_still_flashes_alerts);
+  RUN_TEST(test_remote_drops_the_alert_when_the_dash_goes_silent);
+  RUN_TEST(test_remote_follows_the_dash_alert_engine);
   RUN_TEST(test_boot_sweep);
   RUN_TEST(test_current_estimate_and_cap);
   RUN_TEST(test_brightness_percent_to_level);

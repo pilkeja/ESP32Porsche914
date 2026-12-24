@@ -77,6 +77,8 @@ The board also wires 3, 6 and 42 itself. We avoid the start-up pins (0, 3, 45, 4
 
 For the self-test on a bare board, three jumper wires connect 47 to 48, 17 to 18 and 2 to 1.
 
+**IO9** carries the shift-light LED data to the driver board (added 24 December).
+
 ## Node C on the first board (T-SIM7000G, retired)
 
 The first Node C board was the LILYGO T-SIM7000G, which has a classic ESP32 (not the S3) and the cellular modem on the same board. Steps 1 to 3 were built on it, and it is no longer in the code. Several pins were already wired on that board, so ours fitted around them. **None of this applies to the current board.**
@@ -101,12 +103,12 @@ In Wokwi, a jumper wire connects GPIO 4 to GPIO 5 so Node A hears its own CAN me
 
 # Pin map (Node B, dash)
 
-Node B is the Waveshare ESP32-S3-Touch-LCD-2.8C: the round touch screen and the ESP32-S3 come on one board. The screen, touch panel and memory card use almost every pin, so only three are ours, all on the board's 12-pin header. Its pins live in `src/node_b/pins.h`; the board check is in `docs/node_b_ui.md`.
+Node B is the Waveshare ESP32-S3-Touch-LCD-2.8C: the round touch screen and the ESP32-S3 come on one board. The screen, touch panel and memory card use almost every pin, so only two are ours, all on the board's 12-pin header. Its pins live in `src/node_b/pins.h`; the board check is in `docs/node_b_ui.md`.
 
 | GPIO | Header label | Connected to |
 |---|---|---|
 | 19 / 20 | D- / D+ | CAN transmit / receive (to the CAN transceiver) |
-| 0 | IO0 | Shift-light LED data (through the 74AHCT125 buffer). Also the BOOT button |
+| 0 | IO0 | Not used: the BOOT button and a capacitor. Leave it unwired |
 | 15 / 7 | SDA / SCL | The board's own chips: touch, I/O expander, clock, motion sensor |
 
 GPIO 19 and 20 are also the chip's own USB port, the USB-C socket that is *not* marked UART. Because Node B uses them for CAN, always plug the cable into the **UART** socket to flash it or watch its messages, and never use the other one.

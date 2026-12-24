@@ -80,6 +80,16 @@
       "attrs": {
         "label": "Car 12 V (scaled)"
       }
+    },
+    {
+      "type": "wokwi-led-matrix",
+      "id": "strip",
+      "top": -200,
+      "left": 0,
+      "attrs": {
+        "rows": "1",
+        "cols": "28"
+      }
     }
   ],
   "connections": [
@@ -207,6 +217,24 @@
       "car12v:SIG",
       "esp:1",
       "orange",
+      []
+    ],
+    [
+      "strip:DIN",
+      "esp:9",
+      "green",
+      []
+    ],
+    [
+      "strip:VDD",
+      "esp:5V",
+      "red",
+      []
+    ],
+    [
+      "strip:VSS",
+      "esp:GND.1",
+      "black",
       []
     ]
   ],

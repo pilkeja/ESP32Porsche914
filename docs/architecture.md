@@ -15,7 +15,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | 5 | SD logging | On Node A, as a full-bus black box |
 | 6 | Extra analog inputs | ADS1115 on I2C for slow channels (fuel level, oil temp); CAN stays on GPIO 4/5 |
 | 7 | RPM input pin | GPIO 21, so every ADC1 pin stays analog |
-| 8 | Node B board | Keep the Waveshare 2.8C. It exposes only reserved pins, so Node B has its own exception: CAN on GPIO 19/20, LED data on GPIO 0 (approved 2026-12-14, schematic check before the build). See [node_b_ui.md](node_b_ui.md) |
+| 8 | Node B board | Keep the Waveshare 2.8C. It exposes only reserved pins, so Node B has its own exception: CAN on GPIO 19/20 (approved 2026-12-14). Its GPIO 0 cannot drive the shift LEDs (capacitor on the pin), so Node C does (2026-12-24). See [node_b_ui.md](node_b_ui.md) |
 | 9 | Knock sensing | Its own node, Node E (approved 2026-12-14), not Node A (no free GPIOs left) and not Node D (suspension, much later). Monitor only: it never changes timing. See [Node E](#node-e-knock-monitor) |
 | 10 | Security board | LILYGO T-SIM7080G (ESP32-S3, LTE-M / NB-IoT, own GNSS) in its own hidden module (James, 2026-12-16). Its GNSS is used only for `LOCATE` and the parked position. See [node_c.md](node_c.md#the-2026-12-16-rework) |
 | 11 | Telemetry GPS | BN-220 on its own small node, Node F (James, 2026-12-16), not on Node C, A, B or E. See [node_f_gps.md](node_f_gps.md) |
@@ -25,7 +25,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | Node | Hardware | Role |
 |---|---|---|
 | A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
-| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), 28-LED WS2812B shift light via RMT and SN74AHCT125N, alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
+| B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), shift light settings (the strip is on Node C), alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
 | C: Security | LILYGO T-SIM7080G (ESP32-S3, SIM7080G modem with GNSS); steps 1-3 were built on the T-SIM7000G (classic ESP32) | Cellular SMS, remote immobilizer, `LOCATE`, low-rate cloud upload. Spec (approved 2026-12-14, reworked 2026-12-16): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
 | E: Knock monitor | ESP32-S3-N16R8 (same board as Node A) | TPIC8101 knock interface, two piezo knock sensors, its own ignition input |

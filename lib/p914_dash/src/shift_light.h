@@ -1,4 +1,5 @@
-// shift_light.h - Node B 28-LED shift light pattern.
+// shift_light.h - 28-LED shift light pattern. Node C drives the strip (see
+// shift_remote.h); the settings and alerts come from the dash.
 //
 // Implements "Shift light" in docs/node_b_ui.md: off below the fill start,
 // is a bar graph from both ends inwards towards the middle, one pair per
@@ -7,15 +8,12 @@
 // red critical-alert flash until the driver acknowledges it, even when the
 // lights are switched off.
 //
-// Produces colours only. The RMT/WS2812B output lives in node_b/.
+// Produces colours only. The RMT/WS2812B output lives in node_c/.
 // Pure C++17, no heap, no hardware.
 #pragma once
 
 #include <stddef.h>
 #include <stdint.h>
-
-#include "alerts.h"
-#include "dash_store.h"
 
 namespace dash {
 
@@ -90,11 +88,6 @@ uint8_t brightnessLevel(uint8_t pct);
 // LED pattern for an RPM. `valid` = RPM OK and the engine running; otherwise
 // every LED is off.
 void shiftPattern(const ShiftConfig& cfg, float rpm, bool valid, LedFrame& out);
-
-// The full shift light: the red critical flash while a critical alert is
-// unacknowledged, otherwise the RPM pattern.
-void shiftLight(const ShiftConfig& cfg, const AlertView& alerts, const DashStore& store,
-                int64_t now_us, LedFrame& out);
 
 // Start-up sweep: fills the strip once over boot_sweep_us so every LED is
 // seen to work. Returns false (and all off) once the sweep is over.

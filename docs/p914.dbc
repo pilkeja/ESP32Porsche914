@@ -1,4 +1,4 @@
-VERSION "P914 protocol 9"
+VERSION "P914 protocol 10"
 
 
 NS_ :
@@ -156,6 +156,13 @@ BO_ 769 GpsStatus: 8 NodeC
  SG_ CellLinkUp : 55|1@1+ (1,0) [0|1] "" NodeA,NodeB
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
+BO_ 1024 ShiftLight: 8 NodeB
+ SG_ RpmLightsOn : 0|1@1+ (1,0) [0|1] "" NodeC
+ SG_ AlertOverride : 1|1@1+ (1,0) [0|1] "" NodeC
+ SG_ AlertRed : 2|1@1+ (1,0) [0|1] "" NodeC
+ SG_ BrightnessPct : 8|8@1+ (1,0) [5|100] "%" NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeC
+
 BO_ 1538 DashCommand: 8 NodeB
  SG_ TargetNode : 0|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
  SG_ CmdId M : 8|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
@@ -195,7 +202,7 @@ BO_ 1797 HeartbeatNodeE: 8 NodeE
 CM_ "P914 CAN map, protocol version 8. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
-CM_ BU_ NodeC "Cellular / GPS, LILYGO T-SIM7000G";
+CM_ BU_ NodeC "Cellular / security and shift light, LILYGO T-SIM7080G";
 CM_ BU_ NodeD "Chassis (future)";
 CM_ BU_ NodeE "Knock monitor, ESP32-S3 with TPIC8101";
 CM_ BO_ 256 "Engine fast, 50 Hz. Missing values are 0xFFFF with state 3 (not fitted).";
@@ -283,6 +290,8 @@ CM_ BO_ 1793 "Node A heartbeat, 1 Hz. No sequence byte.";
 CM_ SG_ 1793 ResetReason "ESP-IDF esp_reset_reason_t of the last reset. 255 = unknown.";
 CM_ SG_ 1793 BootCount "Low byte of the boot counter kept in NVS.";
 
+CM_ BO_ 1024 "Shift light state from the dash, 20 Hz. Node C drives the strip and takes the RPM from 0x100.";
+CM_ SG_ 1024 AlertOverride "A critical alert takes over the strip; AlertRed is the flash phase.";
 CM_ BO_ 1538 "Commands from Node B (dash), on demand. TargetNode = the node that acts on it; others ignore it. CmdId 1 = set installed (target Node A).";
 CM_ SG_ 1538 ChangeMask "Set installed: sensor channels to change, same bits as 0x1F0 InstalledMask.";
 CM_ SG_ 1538 InstalledBits "Set installed: new state of each channel in ChangeMask (1 installed, 0 not). No bit outside ChangeMask.";
@@ -306,6 +315,7 @@ BA_ "GenMsgCycleTime" BO_ 496 1000;
 BA_ "GenMsgCycleTime" BO_ 80 1000;
 BA_ "GenMsgCycleTime" BO_ 768 100;
 BA_ "GenMsgCycleTime" BO_ 769 200;
+BA_ "GenMsgCycleTime" BO_ 1024 50;
 BA_ "GenMsgCycleTime" BO_ 1795 1000;
 BA_ "GenMsgCycleTime" BO_ 1793 1000;
 BA_ "GenMsgCycleTime" BO_ 272 50;

@@ -1,6 +1,6 @@
 # Dash display (Node B)
 
-Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus a 28-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
+Node B is the round 2.8" touch screen on the dash (Waveshare ESP32-S3-Touch-LCD-2.8C) plus the settings for a 28-LED shift light. It only listens to the CAN bus and shows what the other nodes measure. It can never affect how the engine runs. The design was agreed on 14 Dec 2026; the full detail is in `docs/node_b_ui.md`.
 
 ## Screens
 
@@ -55,6 +55,8 @@ All of them, including the start-up splash and the boot-check failure screen, ar
 Not every sensor will be there on day one, and that's fine. Each sensor has an **installed** switch on a Sensors screen (in Settings, so only when stopped). A sensor that's switched off is simply hidden: no dashes, no warnings. Once you fit a sensor and switch it on, losing it later raises a warning that names it. The list is stored on the engine node, so the log and the dash always agree. Tapping Save sends the change to the engine node, which only accepts it with the engine stopped; if it says no, the screen tells you why and keeps the engine node's list.
 
 ## Shift light
+
+The strip is driven by the [[security board|Security-and-GPS]], because the dash board has no pin that can. The dash tells it over CAN whether the lights are on, how bright, and when to flash for an alert.
 
 The big round RPM dial on the Home screen uses the same scale as the strip: 0 to 7500 RPM, yellow from about 5000, and the red zone and red ticks from 6500.
 

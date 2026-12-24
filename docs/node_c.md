@@ -109,6 +109,7 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 | Car 12 V monitor | 1 | ADC1 (1-10), as the spec requires |
 | Hidden release button | 21 | Next to GND, so a button to ground is easy |
 | Status LED (optional) | 14 | Spare |
+| Shift light data | 9 | Unused header pin (shared with the empty camera connector), in the bring-up pull test |
 
 **Bring-up jumpers** (a bare board): 47 to 48 (CAN loopback), 17 to 18 (relay drive to feedback), 2 to 1 (ignition pin driven as an output, so the 12 V monitor input can be checked). Every new GPIO goes in Node C's `kBringUpGpioPins` (and `kBringUpAdcPins` for the 12 V monitor) so bring-up tests it.
 
@@ -121,6 +122,30 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 3. **Camera pins.** The exact camera pin map is not read from the schematic. Nothing here depends on it while no camera is fitted.
 
 The GPS UART pins from the old plan are not needed (the BN-220 is on Node F). `src/node_c/pins.h` holds this plan (built in step 6, see [Step 6 as built](#step-6-as-built)).
+
+## Shift light
+
+Node C drives the dash's 28-LED shift light strip (decided 2026-12-24: the dash board has no pin that can). What the strip shows and the driver's settings are in [node_b_ui.md](node_b_ui.md) "Shift light"; the 0x400 frame is in [can_map.md](can_map.md). This is display only: it never affects the immobilizer, whose task has a much higher priority.
+
+A WS2812B strip run from 5 V wants a data "high" of at least 3.5 V, so GPIO 9 goes through one gate of a **SN74AHCT125N** (DIP-14, powered from 5 V, accepts 3.3 V inputs).
+
+| From | To |
+| --- | --- |
+| Node C header **IO9** | 74AHCT125 pin 2 (1A) |
+| Node C **GND** | driver board GND (star ground) |
+| 74AHCT125 pin 3 (1Y) | 330 ohm resistor, then strip **DIN** |
+| 74AHCT125 pin 1 (1OE, active low) | GND |
+| 74AHCT125 pin 14 (VCC) | +5 V, with a 100 nF ceramic capacitor from pin 14 to pin 7 right at the chip |
+| 74AHCT125 pin 7 (GND) | GND |
+| Unused gates: pins 4, 10, 13 (OE) and 5, 9, 12 (A inputs) | GND (inputs must never float) |
+| Strip **+5V** | +5 V from the dash's buck converter, with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND |
+| Strip **GND** | GND |
+
+- **Power the driver board and strip from the dash's switched 5 V, never from Node C's always-on supply.** Node C stays powered while parked; the strip would drain the battery.
+- Connect to the strip end marked **DIN**. The firmware caps the strip at 2 A, so fuse the +5 V feed at 2 A with 18 AWG wire.
+- Bring-up (`node_c_bringup`) pull-tests GPIO 9, which also checks that nothing on the board is tied to it.
+
+Firmware: `src/node_c/shift_light_task.*` renders `dash::ShiftRemote` (`lib/p914_dash`, native tests) every 10 ms and `shift_leds.*` sends it with one RMT channel. It starts only after a passed board check. `leds test` on the USB console plays one sweep without a dash.
 
 ## How the immobilizer works
 

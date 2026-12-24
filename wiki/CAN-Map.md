@@ -1,8 +1,8 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **9** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **10** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board).
 
-**Coming in version 8:** the GPS messages (0x050, 0x300, 0x301) move to the new [[GPS Node|GPS-Node]] (Node F) with the same contents, and the security state moves out of 0x301 into its own message from Node C, 0x310.
+**Coming later:** the GPS messages (0x050, 0x300, 0x301) move to the new [[GPS Node|GPS-Node]] (Node F) with the same contents, and the security state moves out of 0x301 into its own message from Node C, 0x310.
 
 ## Ground rules
 
@@ -21,7 +21,8 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x0xx | System (clock sync) |
 | 0x1xx | Engine (Node A; 0x110-0x11F knock, Node E) |
 | 0x2xx | Chassis (Node D) |
-| 0x3xx | GPS (0x300-0x30F, Node F from version 8) and security (0x310 and up, Node C) |
+| 0x3xx | GPS (0x300-0x30F, moving to Node F) and security (0x310 and up, Node C) |
+| 0x4xx | Dash (Node B) |
 | 0x6xx | Commands between nodes and their replies |
 | 0x7xx | Heartbeats, one per node, once a second |
 
@@ -44,11 +45,12 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x200 | D | 100 per second | Suspension travel, all four corners | Future |
 | 0x300 | C | 10 per second | GPS latitude and longitude | Built (M8) |
 | 0x301 | C | 5 per second | Speed, heading, satellites, immobilizer state (disarmed, armed, block pending, immobilized, fault) | Built (M8) |
+| 0x400 | B | 20 per second | Shift light: on or off, brightness, and when to flash for an alert (Node C drives the strip) | Built |
 | 0x600 + node | B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | Node A answers it; the dash side is ready for the Node B board |
 | 0x680 + node | Any | Reply | Answers to commands: done, or why not (engine running, busy, ...) | Node A live (0x681) |
 | 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Node E built |
 
-The whole bus is expected to run at about 6% of its capacity, so there is plenty of room to grow.
+The whole bus is expected to run at about 7% of its capacity, so there is plenty of room to grow.
 
 ## Handy to know
 

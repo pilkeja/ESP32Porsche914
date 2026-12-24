@@ -497,10 +497,10 @@ void gpio(Report& r) {
     }
   }
   // GPIO 0 (BOOT button to ground): high with a pull-up while nobody presses it.
-  pinMode(pins::kLedData, INPUT_PULLUP);
+  pinMode(pins::kBootButton, INPUT_PULLUP);
   settle();
-  const bool boot_high = digitalRead(pins::kLedData) == HIGH;
-  if (!boot_high) bad.add("%u(low)", pins::kLedData);
+  const bool boot_high = digitalRead(pins::kBootButton) == HIGH;
+  if (!boot_high) bad.add("%u(low)", pins::kBootButton);
   feedWatchdog();
 
   if (bad.count() == 0) {
