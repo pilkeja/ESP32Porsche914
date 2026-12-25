@@ -8,7 +8,7 @@
 // tap to acknowledge alerts (and swap RPM / MPH on Home), hold 2 s on Peaks
 // to reset them, hold 2 s on Diagnostics for Settings > Sensors.
 //
-// Settings: shift light on/off and brightness are saved in NVS (Settings screen,
+// Settings: screen brightness, shift light on/off and brightness are saved in NVS (Settings screen,
 // opened from Diagnostics with a 2 s hold while stopped).
 //
 // Not yet: shift RPM and units from settings, the last screen in NVS,
@@ -86,6 +86,7 @@ dash::DashView g_view;
 dash_ui::DashUi g_ui;
 dash::NeedleGlide g_needle(cfg::kNeedleGlideMs);
 bool g_buzzer_on = false;
+uint8_t g_backlight_pct = 0;  // what the backlight is driven with now
 
 // Settings > Fuel and Settings > Sensors: the "set fuel" and "set installed"
 // commands to Node A. The can_rx task feeds the setters with every frame, the
@@ -204,7 +205,7 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
       break;
     case UiEvent::kLightsCommit:
       if (!settings_store::saveLights(g_ui.lights())) {
-        Serial.println("[DASH] could not save the shift light settings to NVS");
+        Serial.println("[DASH] could not save the settings to NVS");
       }
       break;
     case UiEvent::kScreenChanged:
@@ -319,6 +320,15 @@ void serviceSensors() {
   }
 }
 
+// The backlight follows the Settings slider as it moves.
+void applyBacklight() {
+  const uint8_t pct = dash::backlightPct(g_ui.lights().screen_pct,
+                                         g_view.alert.ring == dash::Ring::kFlashing);
+  if (pct == g_backlight_pct) return;
+  g_backlight_pct = pct;
+  dash_hw::backlight(pct);
+}
+
 // The shift light strip hangs off Node C: tell it what only the dash knows.
 void sendShiftLight() {
   if (!g_can_ok) return;
@@ -408,6 +418,7 @@ void uiTask(void*) {
     }
     lv_timer_handler();
     lv_refr_now(nullptr);  // draw this pass's changes now, not at LVGL's next refresh timer
+    if (!g_blocked) applyBacklight();
   }
 }
 
@@ -600,6 +611,7 @@ void setup() {
   const dash::LightSettings lights = settings_store::loadLights();
   Serial.printf("Shift light settings (sent to Node C): %s, brightness %u%%\r\n",
                 lights.enabled ? "on" : "off", lights.brightness_pct);
+  Serial.printf("Screen brightness: %u%%\r\n", lights.screen_pct);
 
   if (g_display_ok) {
     lv_display_t* disp = lvgl_port::begin(g_i2c, touch_ok);
@@ -624,7 +636,9 @@ void setup() {
         g_ui.showBootFailure(upper);
       }
       lv_timer_handler();  // first frame before the backlight comes on
-      dash_hw::backlight(cfg::kBacklightPercent);
+      // A failed boot check is shown at the default, whatever is saved.
+      g_backlight_pct = g_blocked ? dash::kDefaultScreenPct : lights.screen_pct;
+      dash_hw::backlight(g_backlight_pct);
     }
   }
 

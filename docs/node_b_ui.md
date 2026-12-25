@@ -92,7 +92,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 5 | Diagnostics | Nodes A-F online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x310, 0x70x |
-| S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Screen brightness (built), shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
 
@@ -121,6 +121,10 @@ Settings > Fuel (a FUEL button on Settings, so only when the car is stopped) set
 - **Fuel 1 and fuel 2:** two fuels, each an octane number 80-120 with a - and + stepper (defaults 110 and 93). A slider sets fuel 1's share in 5 % steps (fuel 2 is the rest). The big line shows the blend as text, for example "75% 93 + 25% 110", and under it "ABOUT 97.3 OCTANE" (a straight-line estimate). 100 % 110 is the slider at 100 %.
 - **Save** sends command 2 "set fuel" to Node A (0x602, answer on 0x681; `FuelSetter` in `lib/p914_dash`, resent after 0.5 s, up to 4 times) and the status line says SAVING..., then SAVED: GOES INTO THE LOGS, or why not (ENGINE RUNNING: NOT SAVED, ENGINE NODE REFUSED IT, ENGINE NODE DID NOT ANSWER). **Back** leaves without sending. Nothing is saved on the dash itself: Node A keeps the blend in its NVS and sends it in 0x107, which is how the screen opens on what is saved ("NOT SET YET: LOGS SAY SO" until the first save).
 - Layout in `lib/p914_dash_ui/src/screen_fuel.cpp`; the picture is `docs/screens/16_settings_fuel.png`.
+
+## Screen brightness
+
+Settings has a "SCREEN BRIGHTNESS" slider for the backlight, 10 % to 100 % (default 80 %), at the top of the screen and apart from the shift light's controls (James, 2026-12-25). It applies as the finger moves and is saved in Node B's NVS (`lcd_pct`) when the finger lifts. The minimum keeps a dimmed dash readable. While a critical alert is flashing (not yet acknowledged) the screen is never dimmer than 80 %, the same idea as the shift light flashing at full brightness. A failed boot check is shown at 80 %. There is no automatic day/night dimming.
 
 ## Shift light
 
@@ -180,7 +184,7 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
 
 ### Behaviour
 
-- **Priority:** critical beats warning; when several are active the newest critical shows, and a counter shows how many others are active.
+- **Priority:** critical beats warning. When several criticals are active, low oil pressure shows first, even if another was raised later (James, 2026-12-25); without it the newest critical shows. A new critical still restarts the flashing and beeping, and a counter shows how many others are active.
 - **Acknowledge:** a tap stops the flashing and the buzzer and brings back the normal screen inside the ring, but a red ring stays, steady and thin (10 px, so it covers no readings), with the alert name and value on it, until the condition clears. It cannot be dismissed while the fault is still there. If the same alert clears and returns, the flashing ring and buzzer come back.
 - **Buzzer:** critical only, 3 short beeps, repeated every 10 s until acknowledged. It uses the on-board buzzer through the I/O expander.
 - **No false alarms on bad data:** an alert rule only runs on a signal whose state is OK. A stale or faulted sensor raises "sensor fault" instead of "low oil pressure".
@@ -249,7 +253,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
 - `lib/p914_dash` (no Arduino or IDF headers), native-tested:
-  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301, 0x310 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301, 0x310 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running (an RPM over Node A's plausible limit, sent as a fault with its value, still counts as running).
   - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
   - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
   - `security`: the security icon state.
@@ -298,7 +302,7 @@ Backlight and buzzer cannot be measured by the board: their PASS line says what 
 
 ### Dash firmware
 
-Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `lib/p914_dash_ui` as they are (placeholder look) on the board, fed from CAN through `lib/p914_dash`.
+Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `lib/p914_dash_ui` on the board, fed from CAN through `lib/p914_dash`.
 
 - **Boot check** at every start (hardware gate): `board_checks::runBootCheck()` (chip, flash and PSRAM size, a 128 KiB PSRAM pattern, internal RAM, NVS, CAN loopback, reset history, and a bring-up pass v1 or later recorded on this board), then the I2C chips, display, backlight and touch. Any failure: the screen shows "BOOT CHECK FAILED" and the failed checks, no values are drawn, only the heartbeat (state 3, fault) is sent, and the console repeats the reason every 5 s. If CAN loopback failed, the dash stays off the bus.
 - **Drawing:** LVGL renders into a 40-line partial buffer in internal RAM; the flush copies it into the RGB panel's single PSRAM frame buffer (with the bounce buffers from bring-up). LVGL's 1792 KiB pool is allocated once in PSRAM by `lv_init()` through `LV_MEM_POOL_ALLOC` (`lib/p914_dash_ui/conf/lv_pool.h`). The two-frame-buffer, tear-free set-up in "Memory and drawing" is a later step.
@@ -307,7 +311,7 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Tasks:** `ui` (priority 2, woken by the panel's vsync through `dash_hw::notifyOnVsync()`, not by `vTaskDelayUntil`, so every picture gets one even needle step; without a vsync it runs every `cfg::kVsyncTimeoutMs`. Each pass moves the needle, runs the LVGL timers and draws at once; every 50 ms on average (`dash::Periodic`: on the third or fourth vsync, so lateness does not add up) it copies the store under its spinlock, runs the alerts, knock bars and peaks, builds the view, updates the screens and drives the buzzer), `can_rx` (5, decodes frames into the store), `can_health` (3, 50 ms: bus-off recovery with backoff and a cap, status line every 5 s), `heartbeat` (1, 0x702 at 1 Hz). Step 1 folds the alerts task into the UI task.
 - **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings (refused while the engine runs), whose SENSORS button opens Settings > Sensors. Diagnostics says so along its bottom ("HOLD 2 s: SENSOR SETUP"). Buttons and touch hints are yellow (`colour::kNav`, James 2026-12-25) so they stand apart from readings; amber stays for warnings.
 - **Shift light:** the dash sends 0x400 to Node C with every view update (20 Hz): switch, brightness and alert flash. It drives no LEDs itself.
-- **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), RTC, the shift-light and needle sweep at start-up.
+- **Not yet:** automatic day/night brightness, shift RPM, units and alert limits from settings, the last screen in NVS (the dash always opens on Home, RPM big), RTC, the needle sweep at start-up.
 
 **On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical and Engine tuning say NO SENSORS FITTED; all five screens can still be swiped to. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.
 

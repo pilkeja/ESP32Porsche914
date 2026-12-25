@@ -1,5 +1,5 @@
 // settings_store.h - Node B settings kept in NVS (the shift light switch and
-// brightness from the Settings screen, the fitted nodes from the Sensors screen).
+// and screen brightness from the Settings screen, the fitted nodes from the Sensors screen).
 #pragma once
 
 #include <p914_dash.h>

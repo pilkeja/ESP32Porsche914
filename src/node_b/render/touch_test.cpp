@@ -155,29 +155,37 @@ void settingsTests(const dash::DashView& v) {
 
   open(Screen::kSettings, v);
   const bool was_on = g_ui->lights().enabled;
-  tap(240, 140);
+  tap(302, 172);
   check("shift light switch flips", g_ui->lights().enabled != was_on);
   check("shift light switch is saved", count(UiEvent::kLightsCommit) == 1);
 
   g_events.clear();
-  drag(240, 212, 110, 212);
+  drag(240, 236, 110, 236);
   const int low = g_ui->lights().brightness_pct;
-  drag(low < 50 ? 120 : 110, 212, 370, 212);
+  drag(low < 50 ? 120 : 110, 236, 370, 236);
   check("brightness slider follows the finger", g_ui->lights().brightness_pct > low);
   check("brightness is saved when the finger lifts", count(UiEvent::kLightsCommit) >= 1);
 
-  drag(240, 286, 370, 286);
+  g_events.clear();
+  drag(240, 122, 80, 122);
+  const int dim = g_ui->lights().screen_pct;
+  check("screen brightness stops at its minimum", dim == dash::kMinScreenPct);
+  drag(100, 122, 370, 122);
+  check("screen brightness slider follows the finger", g_ui->lights().screen_pct > dim);
+  check("screen brightness is saved when the finger lifts", count(UiEvent::kLightsCommit) >= 1);
+
+  drag(240, 304, 370, 304);
   const int long_check = g_ui->lights().startup_check_s;
-  drag(370, 286, 110, 286);
+  drag(370, 304, 110, 304);
   check("startup time slider follows the finger", g_ui->lights().startup_check_s < long_check);
 
-  tap(176, 352);
+  tap(176, 358);
   check("SENSORS button opens Sensors", g_ui->current() == Screen::kSensors);
   open(Screen::kSettings, v);
-  tap(304, 352);
+  tap(304, 358);
   check("FUEL button opens Fuel", g_ui->current() == Screen::kFuel);
   open(Screen::kSettings, v);
-  tap(240, 404);
+  tap(240, 410);
   check("Settings BACK returns to Diagnostics", g_ui->current() == Screen::kDiagnostics);
 }
 

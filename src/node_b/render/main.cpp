@@ -305,7 +305,7 @@ void renderAll() {
     capture("20_sensors_no_answer", "Settings > Sensors: the engine node did not answer a save");
   }
 
-  {  // Settings: shift light switch and brightness.
+  {  // Settings: screen and shift light brightness.
     Rig r;
     cruise(r.b.car);
     r.b.car.rpm = 0;
@@ -314,9 +314,10 @@ void renderAll() {
     r.run(2000);
     dash::LightSettings lights;
     lights.brightness_pct = 70;
+    lights.screen_pct = 60;
     g_ui.setLights(lights);
     show(Screen::kSettings, r.view());
-    capture("15_settings", "Settings: shift light on/off and brightness (opened from Diagnostics, stopped only)");
+    capture("15_settings", "Settings: screen and shift light brightness (opened from Diagnostics, stopped only)");
   }
 
   {  // Settings > Fuel: the blend written into the logs (75 % of 93 + 25 % of 110).

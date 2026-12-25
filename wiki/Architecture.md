@@ -39,20 +39,20 @@ A watchdog keeps an eye on every job and restarts the board if one hangs. Each b
 
 ## Where things live
 
-Everything is named by node, so you can find a node's files, simulator setup and tests by its letter. Node A's firmware is in `src/node_a/`, and Nodes B, C and E have `src/node_b/`, `src/node_c/` and `src/node_e/`. The simulator setups are in `wokwi/node_a/`, `wokwi/node_e/` and so on. The build names you pick in VS Code are `node_a`, `node_b`, `node_c` and `node_e`, plus `_bringup` for each board's first self-test. Unit tests are `test_node_a_...`, `test_node_b_...` and so on, with `test_shared_...` for code every node uses. The code that several nodes share (the CAN messages, the self-test rules) stays in the `lib/` folder. Node E reuses a few of Node A's files, since it is the same board.
+Everything is named by node, so you can find a node's files, simulator setup and tests by its letter. Node A's firmware is in `src/node_a/`, and Nodes B, C, E and F have `src/node_b/`, `src/node_c/`, `src/node_e/` and `src/node_f/`. The simulator setups are in `wokwi/node_a/`, `wokwi/node_e/` and so on. The build names you pick in VS Code are `node_a`, `node_b`, `node_c`, `node_e` and `node_f`, plus `_bringup` for each board's first self-test. Unit tests are `test_node_a_...`, `test_node_b_...` and so on, with `test_shared_...` for code every node uses. The code that several nodes share (the CAN messages, the self-test rules) stays in the `lib/` folder. Nodes E and F reuse a few of Node A's files, since they use the same board.
 
 ## Key decisions
 
 These were agreed on 14 Dec 2026:
 
-1. **Remote kill is an immobilizer only.** It blocks a restart, or cuts only when the engine is at 0 RPM and the car has been below 3 km/h for 10 seconds.
+1. **Remote kill is an immobilizer only.** It only blocks a restart. Since 16 Dec the car counts as parked once the key has been off for 2 minutes.
 2. **If Node C fails, the car still runs.**
 3. **Sensors feed a SignalStore; a frame table builds the messages.**
 4. **Every value carries a status** (OK, stale, fault, not fitted), and a missing value is sent as a special "not available" number, never as 0.
 5. **SD logging lives on Node A** and records the whole bus.
 6. **Slow extra inputs** (fuel level, oil temperature, transmission temperature) go through an ADS1115 converter on I2C (built in M5).
 7. **RPM is on GPIO 21** so all the analog-capable pins stay free for analog sensors.
-8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN. The boot pin turned out unable to drive the shift light, so the security board does that (24 Dec). Agreed 14 Dec 2026; the board's schematic gets checked before building. See [[Dash Display|Dash-Display]].
+8. **Node B's board** (the Waveshare 2.8C) stays. It has no truly spare pins, so on Node B we use the USB pins for CAN. The boot pin turned out unable to drive the shift light, so the security board does that (24 Dec). Agreed 14 Dec 2026; the schematic was checked on 15 Dec. See [[Dash Display|Dash-Display]].
 9. **Knock sensing gets its own node (Node E)**, because Node A has no spare pins left. It is near-term work; suspension (Node D) comes much later.
 
 ## Wiring notes, in short

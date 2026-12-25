@@ -16,7 +16,7 @@ Five main screens, so everything you need while driving is close at hand. Swipe 
 | 4 | Peaks | Knock for each side of the engine at the top (a knock matters), then highest RPM, speed and temperatures and lowest and highest oil pressure. Hold 2 s to reset. |
 | 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
 
-Settings (shift point, brightness, units, alert limits, and the fuel blend that goes into the logs) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
+Settings (screen brightness, shift light, start-up check time, which sensors are fitted and the fuel blend that goes into the logs) open only when the car is stopped. Changing the shift point, units and alert limits there is planned. Units are MPH, psi and Fahrenheit.
 
 ## How it looks
 
@@ -64,7 +64,7 @@ The LEDs fill from both ends like a bar graph, one pair per 464 RPM from 1000 RP
 
 ## Alerts
 
-- **Critical** (low oil pressure, very hot heads or oil, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps; the ring turns thin, so you can read the whole screen, and stays until the problem is gone.
+- **Critical** (low oil pressure, very hot heads or oil, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps; the ring turns thin, so you can read the whole screen, and stays until the problem is gone. If more than one critical problem is active, low oil pressure is always the one shown.
 - **Warning** (things like low fuel, not charging, a lean mixture, a sensor fault or a node going quiet): an amber banner at the top, placed so it doesn't cover any readings. Over-rev is a warning too, but only above 7600 RPM. The distributor stops the engine at 7500, so the red zone up to 7500 is normal driving; a warning means the limiter is not doing its job or the reading is wrong.
 - A broken or missing sensor shows grey dashes, never a believable but wrong number, and never sets off a false alarm.
 - **Knock** (from the knock node): an amber **KNOCK** banner naming the side, for example "KNOCK CYL 1-2", or a red-ring **HEAVY KNOCK** alert when it keeps knocking. The dash only shows it; nothing changes the ignition timing. See [[Knock Sensing|Knock-Sensing]].
@@ -94,11 +94,11 @@ On the Engine tuning screen each side of the engine gets a segmented bar, in the
 
 Speed and the satellite count come from the BN-220 GPS on its own small board, the [[GPS Node|GPS-Node]]. Until that board is on the bus, MPH shows dashes and Diagnostics says NOT FITTED under GPS satellites. When you plug it in, the dash finds it by itself: nothing to change or upload.
 
-## When it gets built
+## What is built and what is left
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are now driven by the board too (wiring on [[Build Node B|Build-Node-B]]). What's left: setting the shift RPM, units and alert limits on the dash, remembering the last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). They run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are driven by the security board (wiring on [[Build Node C|Build-Node-C]]). What's left: setting the shift RPM, units and alert limits on the dash, and remembering the last screen. The details are in `docs/node_b_ui.md`.
 
 ## Testing the board (self-test)
 
@@ -118,7 +118,7 @@ Once the board has passed its self-test, the dash firmware `node_b` puts the rea
 
 Every time it starts, it first runs a short version of the self-test (memory, CAN, screen, touch, and a check that the full self-test passed on this board). If anything fails, the screen shows **BOOT CHECK FAILED** with the reason and the dash doesn't run, so a faulty board never shows numbers you might trust.
 
-Then your start-up picture (or a plain "914") shows for 3 seconds, the start-up check runs by itself and the Home screen opens. To go through the check by hand, touch the screen, then tap (or swipe left) for the next page, swipe right to go back, or hold your finger down to skip to Home. Swipe left or right to change screen, tap to acknowledge an alert, hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings; a line at the bottom of that screen reminds you. Buttons and touch hints are yellow so you can spot what you can press. There you can switch the shift light off, slide its brightness up or down and set how long the start-up check takes; the dash remembers all three. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
+Then your start-up picture (or a plain "914") shows for 3 seconds, the start-up check runs by itself and the Home screen opens. To go through the check by hand, touch the screen, then tap (or swipe left) for the next page, swipe right to go back, or hold your finger down to skip to Home. Swipe left or right to change screen, tap to acknowledge an alert, hold 2 seconds on Peaks to reset them, and hold 2 seconds on Diagnostics (with the car stopped) to open Settings; a line at the bottom of that screen reminds you. Buttons and touch hints are yellow so you can spot what you can press. There you can dim or brighten the screen itself, switch the shift light off, slide its brightness up or down and set how long the start-up check takes; the dash remembers all four. The screen never goes completely dark, and while a critical alert is flashing it brightens to at least its normal level. The SENSORS button opens the Sensors screen. A critical alert still flashes the strip at full brightness even if you have switched the lights off.
 
 **On the bench, with no other node:** nothing is sending data, so every value shows grey dashes, the amber banner says **ENGINE NODE LOST**, and Diagnostics shows the engine node as lost and the dash itself as running. The Critical and Engine tuning screens say **NO SENSORS FITTED**, but you can still swipe to all five screens. That's all normal: the values come alive once Node A is connected over CAN. Keep the D- to D+ jumper on until a CAN transceiver is fitted: the start-up check needs it.
 

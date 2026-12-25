@@ -1,5 +1,5 @@
-// screen_settings.cpp - Settings: shift light on/off switch and brightness
-// slider, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
+// screen_settings.cpp - Settings: screen brightness slider, shift light on/off
+// switch and brightness slider, startup check time, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
 // 2 s hold, only when the car is stopped (the application checks that).
 // Changes apply live (kLightsChanged) and are saved when the finger comes off
 // the slider or the switch is flipped (kLightsCommit).
@@ -32,13 +32,19 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   makeRoot(parent);
   tickRing(root);
 
-  label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", 0, -134);
+  screen_label_ = label(root, &dash_text_18, colour::kAccent, "SCREEN BRIGHTNESS", 0, -148);
+  screen_slider_ = styledSlider(root, -118, dash::kMinScreenPct, dash::kMaxScreenPct);
+  lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
+  lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
+
+  // Label and switch on one line, so the shift light reads as its own group.
+  label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", -44, -68);
   switch_ = lv_switch_create(root);
   // Same 18 px track and 34 px knob as the sliders below (James, 2026-12-25).
   lv_obj_set_size(switch_, 64, 18);
   lv_obj_set_style_pad_all(switch_, 8, LV_PART_KNOB);
   lv_obj_set_ext_click_area(switch_, 16);  // still an easy finger target
-  lv_obj_align(switch_, LV_ALIGN_CENTER, 0, -100);
+  lv_obj_align(switch_, LV_ALIGN_CENTER, 62, -68);
   lv_obj_set_style_bg_color(switch_, hex(colour::kUnlit), LV_PART_MAIN);
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(switch_, hex(colour::kText), LV_PART_KNOB);
@@ -48,19 +54,19 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), checked);
   lv_obj_add_event_cb(switch_, &SettingsPage::onSwitch, LV_EVENT_VALUE_CHANGED, this);
 
-  percent_ = label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT BRIGHTNESS", 0, -56);
-  slider_ = styledSlider(root, -28, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
+  percent_ = label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT BRIGHTNESS", 0, -32);
+  slider_ = styledSlider(root, -4, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  startup_label_ = label(root, &dash_text_18, colour::kAccent, "STARTUP CHECK TIME", 0, 18);
-  startup_slider_ = styledSlider(root, 46, dash::kMinStartupCheckS, dash::kMaxStartupCheckS);
+  startup_label_ = label(root, &dash_text_18, colour::kAccent, "STARTUP CHECK TIME", 0, 36);
+  startup_slider_ = styledSlider(root, 64, dash::kMinStartupCheckS, dash::kMaxStartupCheckS);
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  sensors_button_ = actionButton(root, "SENSORS", -64, 112, false);
-  fuel_button_ = actionButton(root, "FUEL", 64, 112, false);
-  back_button_ = actionButton(root, "BACK", 0, 164, true);
+  sensors_button_ = actionButton(root, "SENSORS", -64, 118, false);
+  fuel_button_ = actionButton(root, "FUEL", 64, 118, false);
+  back_button_ = actionButton(root, "BACK", 0, 170, true);
   lv_obj_add_event_cb(sensors_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(fuel_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(back_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
@@ -68,8 +74,10 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   setLights(dash::LightSettings{});
 }
 
-void SettingsPage::showValues(int pct, int startup_s) {
+void SettingsPage::showValues(int pct, int startup_s, int screen_pct) {
   char text[40];
+  snprintf(text, sizeof(text), "SCREEN BRIGHTNESS  %d%%", screen_pct);
+  setText(screen_label_, text);
   snprintf(text, sizeof(text), "SHIFT LIGHT BRIGHTNESS  %d%%", pct);
   setText(percent_, text);
   snprintf(text, sizeof(text), "STARTUP CHECK TIME  %d s", startup_s);
@@ -84,14 +92,16 @@ void SettingsPage::setLights(const dash::LightSettings& lights) {
   }
   lv_slider_set_value(slider_, lights.brightness_pct, LV_ANIM_OFF);
   lv_slider_set_value(startup_slider_, lights.startup_check_s, LV_ANIM_OFF);
-  showValues(lights.brightness_pct, lights.startup_check_s);
+  lv_slider_set_value(screen_slider_, lights.screen_pct, LV_ANIM_OFF);
+  showValues(lights.brightness_pct, lights.startup_check_s, lights.screen_pct);
 }
 
 void SettingsPage::fromScreen(bool commit) {
   const int pct = lv_slider_get_value(slider_);
   const int secs = lv_slider_get_value(startup_slider_);
-  showValues(pct, secs);
-  ui_->lightsFromScreen(lv_obj_has_state(switch_, LV_STATE_CHECKED), pct, secs, commit);
+  const int screen = lv_slider_get_value(screen_slider_);
+  showValues(pct, secs, screen);
+  ui_->lightsFromScreen(lv_obj_has_state(switch_, LV_STATE_CHECKED), pct, secs, screen, commit);
 }
 
 void SettingsPage::onSwitch(lv_event_t* e) {

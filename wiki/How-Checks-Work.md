@@ -11,6 +11,8 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build node_a_bringup_wokwi** | Builds the simulator version of the self-test | Keeps the Wokwi bring-up working |
 | **Build node_b_bringup** | Builds the dash board's self-test | The dash board can't be simulated, so this proves its self-test is ready to flash |
 | **Build node_b** | Builds the dash firmware (the screens on the real board) | Proves the dash firmware is ready to flash |
+| **Build node_c, node_e, node_f** (and their simulator and self-test versions) | Builds the security, knock and GPS firmware | Every board's code compiles |
+| **Build rpm_gen** | Builds the bench RPM pulse maker | The test tool stays usable |
 | **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |
 | **Dash screens** | Runs only when the change touches the dash. It taps, holds, swipes and drags on the real dash screens, then draws each one and compares it with the approved picture | The simulator can't run the dash display, so this catches a button that stopped working or a screen that looks different by accident |
 | **Wokwi Node A** | Starts Node A in the simulator and waits for it to boot and hear its own CAN messages. Runs only when Node A code changes | Catches firmware that builds but doesn't run |

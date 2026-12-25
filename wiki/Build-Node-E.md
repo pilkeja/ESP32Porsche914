@@ -37,7 +37,7 @@ You should see:
 ```
 === P914 Node E - knock monitor ===
 ...
-Protocol version 7, node ..., bench mode
+Protocol version 11, node ..., bench mode
 ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 ```

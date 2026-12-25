@@ -196,9 +196,8 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
              selftest::verdictName(bc.verdict), static_cast<unsigned>(bc.fail_mask),
              static_cast<unsigned>(bc.warn_mask), bc.reset_streak, bc.bringup_version);
   } else if (p914::decodeThermoDiag(f, td)) {
-    const char* names[] = {"CHT1", "CHT2", "EGT1"};
     line.add(" THERMO_DIAG %s faults=0x%02X chip=0x%02X bad_reads=%u",
-             names[td.channel - p914::sensor_channel::kCht1], td.fault_flags, td.chip_faults,
+             p914::thermoChannelName(td.channel), td.fault_flags, td.chip_faults,
              static_cast<unsigned>(td.bad_reads));
     line.addI16("cj_c", td.cold_junction_c_x10, 10);
   } else if (p914::decodeDiag(f, dg)) {

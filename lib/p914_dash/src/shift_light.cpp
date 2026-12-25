@@ -65,6 +65,17 @@ uint8_t clampBrightnessPct(int pct) {
   return static_cast<uint8_t>(pct);
 }
 
+uint8_t clampScreenPct(int pct) {
+  if (pct < kMinScreenPct) return kMinScreenPct;
+  if (pct > kMaxScreenPct) return kMaxScreenPct;
+  return static_cast<uint8_t>(pct);
+}
+
+uint8_t backlightPct(uint8_t screen_pct, bool alert_flashing) {
+  const uint8_t pct = clampScreenPct(screen_pct);
+  return alert_flashing && pct < kDefaultScreenPct ? kDefaultScreenPct : pct;
+}
+
 uint8_t brightnessLevel(uint8_t pct) {
   return static_cast<uint8_t>((static_cast<uint32_t>(clampBrightnessPct(pct)) * 255u + 50u) / 100u);
 }

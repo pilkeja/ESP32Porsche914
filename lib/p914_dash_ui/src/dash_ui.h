@@ -36,7 +36,7 @@ enum class Screen : uint8_t {
   kPeaks,
   kDiagnostics,
   kLoopCount,       // screens before this are in the swipe loop
-  kSettings = kLoopCount,  // Settings: shift light on/off and brightness (only when stopped)
+  kSettings = kLoopCount,  // Settings: screen and shift light brightness (only when stopped)
   kSensors,                // Settings > Sensors
   kFuel,                   // Settings > Fuel: the blend written into the logs
   kStartup,                // startup check after the splash: not in the swipe loop
@@ -50,7 +50,7 @@ enum class UiEvent : uint8_t {
   kSensorToggled,  // a switch on the Sensors screen changed (see sensorToggled())
   kSensorsSave,    // Save on the Sensors screen
   kSensorsCancel,  // Back on the Sensors screen (leave without sending)
-  kLightsChanged,  // shift light switch or brightness slider moved (see lights(); apply live)
+  kLightsChanged,  // Settings switch or slider moved (see lights(); apply live)
   kLightsCommit,   // the finger came off the slider or the switch was flipped (save in NVS)
   kFuelSave,       // Save on the Fuel screen (send fuelBlend() to Node A)
   kFuelCancel,     // Back on the Fuel screen (leave without sending)
@@ -102,7 +102,7 @@ class DashUi {
   // Node A's list has not been heard yet: the screen says so.
   void setSensorsKnown(bool known);
 
-  // Settings screen: shift light on/off and brightness (kLightsChanged,
+  // Settings screen: screen brightness, shift light on/off and brightness (kLightsChanged,
   // kLightsCommit). Set the saved values at boot with setLights().
   void setLights(const dash::LightSettings& lights);
   const dash::LightSettings& lights() const { return lights_; }
@@ -145,7 +145,8 @@ class DashUi {
   void toggleSensor(uint8_t channel);
   void toggleNode(uint8_t node);
   void resetSensors();  // RESET TO DEFAULT on the Sensors screen
-  void lightsFromScreen(bool enabled, int brightness_pct, int startup_s, bool commit);
+  void lightsFromScreen(bool enabled, int brightness_pct, int startup_s, int screen_pct,
+                        bool commit);
   void fuelFromScreen(const fuel::Blend& blend);
 
  private:
