@@ -225,6 +225,26 @@ void test_cht_tile_shows_the_problem_head() {
   TEST_ASSERT_EQUAL_STRING("370", v.cht.text);  // 188 C
 }
 
+// One head (or bank) faulted while the other is over the limit: the one that
+// is overheating still takes the alert colour on the Critical screen.
+void test_alert_tone_stays_on_hot_side_when_other_faulted() {
+  Rig r;
+  cruise(r.b.car);
+  r.b.car.cht1 = 280;
+  r.b.car.cht2_state = bench::kFault;
+  r.b.car.egt2 = 900;
+  r.b.car.egt_state = bench::kFault;
+  r.b.car.egt = 990;  // out of range high: a number, but not to be trusted
+  r.b.run(5000);
+  const dash::DashView v = r.view();
+  TEST_ASSERT_TRUE(r.b.active(dash::AlertId::kChtCritical));
+  TEST_ASSERT_EQUAL(Tone::kCritical, v.cht1.tone);
+  TEST_ASSERT_EQUAL(Tone::kFault, v.cht2.tone);
+  TEST_ASSERT_TRUE(r.b.active(dash::AlertId::kEgtHigh));
+  TEST_ASSERT_EQUAL(Tone::kWarning, v.egt2.tone);
+  TEST_ASSERT_EQUAL(Tone::kFault, v.egt.tone);
+}
+
 void test_second_egt_and_trans_temp() {
   Rig r;
   cruise(r.b.car);
@@ -312,6 +332,7 @@ int main() {
   RUN_TEST(test_speed_without_gps_node);
   RUN_TEST(test_charge_state);
   RUN_TEST(test_cht_tile_shows_the_problem_head);
+  RUN_TEST(test_alert_tone_stays_on_hot_side_when_other_faulted);
   RUN_TEST(test_second_egt_and_trans_temp);
   RUN_TEST(test_waiting_for_engine_node);
   RUN_TEST(test_nodes_on_diagnostics);

@@ -160,7 +160,13 @@ void test_engine_running() {
   b.run(100);
   TEST_ASSERT_FALSE(b.store.engineRunning(b.now_us));
   b.car.stopped_bit = false;
+  // Fault = over Node A's plausible limit, value kept: the engine is turning.
+  b.car.rpm = 9000;
   b.car.rpm_state = bench::kFault;
+  b.run(100);
+  TEST_ASSERT_TRUE(b.store.engineRunning(b.now_us));
+  // Stale: the number is not to be trusted.
+  b.car.rpm_state = bench::kStale;
   b.run(100);
   TEST_ASSERT_FALSE(b.store.engineRunning(b.now_us));
 }

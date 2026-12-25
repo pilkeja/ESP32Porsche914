@@ -135,6 +135,10 @@ Event Parser::feed(uint8_t byte) {
       header_[header_pos_++] = byte;
       if (header_pos_ == 4) {
         len_ = getU16(&header_[2]);
+        if (len_ > kMaxSkipLen) {
+          state_ = State::kIdle;
+          return Event::kNone;
+        }
         pos_ = 0;
         checksum(header_, 4, ck_a_, ck_b_);
         state_ = (len_ == 0) ? State::kCkA : State::kPayload;

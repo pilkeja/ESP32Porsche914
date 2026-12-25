@@ -347,6 +347,19 @@ void test_over_rev_on_rpm_fault() {
   TEST_ASSERT_TRUE(b.active(AlertId::kOverRev));
 }
 
+// Past Node A's plausible limit the RPM is sent as a fault, but the engine is
+// very much running: the oil pressure watch must stay on.
+void test_low_oil_stays_on_while_over_revving() {
+  Bench b;
+  warm(b);
+  b.car.rpm = 9000;
+  b.car.rpm_state = bench::kFault;
+  b.car.oil_psi = 5.0f;
+  b.run(1500);
+  TEST_ASSERT_TRUE(b.store.engineRunning(b.now_us));
+  TEST_ASSERT_TRUE(b.active(AlertId::kLowOilPressure));
+}
+
 // ---------------------------------------------------------------------------
 // Node lost and sensor faults
 // ---------------------------------------------------------------------------
@@ -573,6 +586,7 @@ int main() {
   RUN_TEST(test_fuel_pressure_low_and_high_running_only);
   RUN_TEST(test_over_rev_no_hold_and_hysteresis);
   RUN_TEST(test_over_rev_on_rpm_fault);
+  RUN_TEST(test_low_oil_stays_on_while_over_revving);
   RUN_TEST(test_engine_node_lost_is_a_warning_and_hides_sensor_faults);
   RUN_TEST(test_engine_node_never_seen_lost_after_3_s);
   RUN_TEST(test_unfitted_gps_node_never_lost);
