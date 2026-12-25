@@ -44,9 +44,6 @@ class Page {
   virtual ~Page() = default;
   virtual void create(lv_obj_t* parent, DashUi& ui) = 0;
   virtual void update(const dash::DashView& v) = 0;
-  // The page has something to show (a screen with nothing fitted is
-  // skipped when swiping).
-  virtual bool hasContent(const dash::DashView&) const { return true; }
   virtual const char* title() const = 0;
   lv_obj_t* root = nullptr;
 
@@ -118,7 +115,6 @@ class CriticalPage : public Page {
  public:
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
-  bool hasContent(const dash::DashView& v) const override;
   const char* title() const override { return "CRITICAL"; }
 
  private:
@@ -141,13 +137,13 @@ class CriticalPage : public Page {
   lv_obj_t* egt_b2_label_ = nullptr;
   lv_obj_t* egt_divider_ = nullptr;
   SegArc oil_arc_, oil_temp_arc_;
+  lv_obj_t* empty_ = nullptr;  // shown when no sensor on this screen is fitted
 };
 
 class TuningPage : public Page {
  public:
   void create(lv_obj_t* parent, DashUi& ui) override;
   void update(const dash::DashView& v) override;
-  bool hasContent(const dash::DashView& v) const override;
   const char* title() const override { return "ENGINE TUNING"; }
 
  private:
@@ -167,6 +163,8 @@ class TuningPage : public Page {
   lv_obj_t* afr_unit_ = nullptr;
   Value afr_;
   Reading map_, tps_;
+  lv_obj_t* afr_scale_ = nullptr;
+  lv_obj_t* empty_ = nullptr;  // shown when no sensor on this screen is fitted
 };
 
 class PeaksPage : public Page {
