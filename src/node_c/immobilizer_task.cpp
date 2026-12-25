@@ -75,11 +75,11 @@ void reportEvents(uint16_t ev) {
   if (ev & kRestartBlocked) Serial.println("[IMMOB] ALERT: restart blocked (relay ON)");
   if (ev & kKeyOnWhileArmed) Serial.println("[IMMOB] ALERT: key turned on while ARMED");
   if (ev & kBlockWaiting) {
-    Serial.println("[IMMOB] key on: block still pending (car not known to be stationary); "
+    Serial.println("[IMMOB] key on: block still pending (key was off less than 2 min); "
                    "relay stays OFF");
   }
-  if (ev & kBlockSkipped) {
-    Serial.println("[IMMOB] key on: GPS shows the car moving; relay stays OFF this time");
+  if (ev & kKeyOnTooSoon) {
+    Serial.println("[IMMOB] key on: key was off less than 2 min; relay stays OFF this time");
   }
   if (ev & kFault) {
     Serial.printf("[IMMOB] ALERT: FAULT - %s. Relay held OFF, the car can run. "
@@ -89,12 +89,11 @@ void reportEvents(uint16_t ev) {
 }
 
 void printStatus(const Snapshot& s) {
-  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s speed=%s button=%s%s blocked=%lu "
+  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s keyoff=%lus button=%s%s blocked=%lu "
                 "fault=%s\r\n",
                 s.fault != immob::Fault::kNone ? "FAULT" : immob::modeName(s.mode),
                 s.relay_on ? "ON" : "OFF", s.key_on ? "ON" : "OFF",
-                s.feedback_live ? "live" : "dead",
-                !s.gps_trusted ? "unknown (no GPS)" : s.stationary ? "stationary" : "moving/settling",
+                s.feedback_live ? "live" : "dead", static_cast<unsigned long>(s.key_off_s),
                 s.button_code_set ? "set" : "NOT SET",
                 s.button_locked ? " (locked out)" : "",
                 static_cast<unsigned long>(s.restarts_blocked), immob::faultName(s.fault));
@@ -175,8 +174,6 @@ void immobTask(void*) {
     in.now_ms = now;
     in.key_on = keyOn();
     in.feedback_live = feedbackLive();
-    // No GPS on Node C (the BN-220 is on Node F): in.gps_trusted stays false
-    // until the key-off timer rule replaces the speed rule (docs/node_c.md).
     const immob::Output out = g_im.update(in);
     driveRelay(out.relay_on);  // first, before any printing or NVS write
     reportEvents(out.events);
@@ -190,8 +187,7 @@ void immobTask(void*) {
     s.key_on = g_im.keyOn();
     s.relay_on = out.relay_on;
     s.feedback_live = in.feedback_live;
-    s.gps_trusted = in.gps_trusted;
-    s.stationary = g_im.stationaryFresh(now);
+    s.key_off_s = g_im.keyOffMs(now) / 1000;
     s.button_code_set = auth::isSet(g_button_code);
     s.button_locked = g_lockout.locked(now);
     s.button_lock_s = g_lockout.remainingMs(now) / 1000;

@@ -1,5 +1,5 @@
 // Native tests for lib/p914_immob: the immobilizer mode machine, the relay
-// rule (fresh key-on + stationary, never a running engine), relay feedback
+// rule (fresh key-on + key off 2 min, never a running engine), relay feedback
 // faults and the hidden button tap code. Time runs in 10 ms steps like the
 // Node C task.
 #include <string.h>
@@ -20,10 +20,8 @@ void tearDown() {}
 namespace {
 
 constexpr uint32_t kStep = 10;
-constexpr uint32_t kStill = 0;        // mm/s
-constexpr uint32_t kMoving = 13889;   // 50 km/h
 
-// A car: ignition, GPS and a relay whose feedback follows the physics
+// A car: ignition and a relay whose feedback follows the physics
 // (circuit live = key on and relay off), unless a fault is injected.
 struct Car {
   immob::Immobilizer im;
@@ -48,20 +46,15 @@ struct Car {
       events |= o.events;
     }
   }
-  void gps(bool trusted, uint32_t speed) {
-    in.gps_trusted = trusted;
-    in.gps_speed_mms = speed;
-  }
   void key(bool on) { in.key_on = on; }
   void clearEvents() { events = 0; }
   Result cmd(Command c) { return im.command(c, in.now_ms); }
 };
 
-// Armed car parked with a fresh stationary fix for 11 s, key off.
+// Armed car parked with the key off long enough.
 Car parked(Mode m = Mode::kArmed) {
   Car c(m, false);
-  c.gps(true, kStill);
-  c.run(11000);
+  c.run(121000);
   c.clearEvents();
   return c;
 }
@@ -101,7 +94,7 @@ void test_arm_disarm() {
 
 // --- the relay rule ----------------------------------------------------------
 
-void test_kill_parked_with_fresh_stationary_fix_is_immobilized() {
+void test_kill_after_two_minutes_off_is_immobilized() {
   Car c = parked();
   TEST_ASSERT_EQUAL(Result::kImmobilized, c.cmd(Command::kKill));
   TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
@@ -116,29 +109,44 @@ void test_kill_parked_with_fresh_stationary_fix_is_immobilized() {
   c.key(false);
   c.run(100);
   TEST_ASSERT_FALSE(c.relay);  // drops at key off
+}
+
+void test_cycling_the_key_does_not_start_a_blocked_car() {
+  Car c = parked(Mode::kImmobilized);
+  for (int i = 0; i < 5; ++i) {
+    c.key(true);
+    c.run(500);
+    TEST_ASSERT_TRUE(c.relay);
+    c.key(false);
+    c.run(500);
+  }
+  TEST_ASSERT_EQUAL_UINT32(5, c.im.restartsBlocked());
+}
+
+void test_release_then_drive_needs_two_minutes_again() {
+  Car c = parked(Mode::kImmobilized);
   c.key(true);
   c.run(100);
-  TEST_ASSERT_TRUE(c.relay);  // and blocks again at the next key-on
-  TEST_ASSERT_EQUAL_UINT32(2, c.im.restartsBlocked());
+  c.cmd(Command::kRelease);
+  c.run(5000);  // driving
+  TEST_ASSERT_EQUAL(Result::kPending, c.cmd(Command::kKill));
+  c.key(false);
+  c.run(1000);
+  c.key(true);
+  c.run(100);
+  TEST_ASSERT_FALSE(c.relay);
+  TEST_ASSERT_TRUE(c.events & event::kBlockWaiting);
 }
 
 void test_kill_while_running_never_cuts_engine() {
   Car c(Mode::kArmed, true);  // key on, engine running
-  c.gps(true, kStill);         // even stopped at a light
   c.run(20000);
   TEST_ASSERT_EQUAL(Result::kPending, c.cmd(Command::kKill));
-  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
-  c.run(60000);
+  c.run(3600000);
   TEST_ASSERT_FALSE(c.relay);
   TEST_ASSERT_EQUAL(4, c.im.canMode());
-  // Driving on: still nothing.
-  c.gps(true, kMoving);
-  c.run(60000);
-  TEST_ASSERT_FALSE(c.relay);
-  // Parked, key off, stationary 10 s: the block becomes real.
-  c.gps(true, kStill);
   c.key(false);
-  c.run(9000);
+  c.run(119000);
   TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
   c.run(2000);
   TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
@@ -150,29 +158,33 @@ void test_kill_while_running_never_cuts_engine() {
 void test_key_already_on_at_boot_is_not_fresh() {
   // Node C reset while the car is running, mode Immobilized saved.
   Car c(Mode::kImmobilized, true);
-  c.gps(true, kStill);
   c.run(30000);
   TEST_ASSERT_FALSE(c.relay);
   c.key(false);
-  c.run(1000);
+  c.run(121000);
   c.key(true);
   c.run(100);
-  TEST_ASSERT_TRUE(c.relay);  // the next fresh key-on blocks
+  TEST_ASSERT_TRUE(c.relay);
 }
 
 void test_boot_glitch_reading_key_off_is_not_a_fresh_key_on() {
   // The first read at boot says off, but the key is really on (running).
   Car c(Mode::kImmobilized, false);
-  c.gps(true, kStill);
   c.key(true);
   c.run(30000);
   TEST_ASSERT_FALSE(c.relay);
   TEST_ASSERT_EQUAL_UINT32(0, c.im.restartsBlocked());
 }
 
-void test_key_off_at_boot_then_on_blocks() {
+void test_after_boot_the_timer_starts_again() {
   Car c(Mode::kImmobilized, false);
-  c.run(100);  // steady off after boot
+  c.run(60000);
+  c.key(true);
+  c.run(100);
+  TEST_ASSERT_FALSE(c.relay);
+  TEST_ASSERT_TRUE(c.events & event::kKeyOnTooSoon);
+  c.key(false);
+  c.run(121000);
   c.key(true);
   c.run(100);
   TEST_ASSERT_TRUE(c.relay);
@@ -180,7 +192,6 @@ void test_key_off_at_boot_then_on_blocks() {
 
 void test_key_off_while_coasting_does_not_block() {
   Car c(Mode::kArmed, true);
-  c.gps(true, kMoving);
   c.run(5000);
   c.cmd(Command::kKill);
   c.key(false);  // key bumped off while rolling
@@ -192,90 +203,30 @@ void test_key_off_while_coasting_does_not_block() {
   TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
 }
 
-void test_coasting_into_tunnel_without_fix_does_not_block() {
-  Car c(Mode::kArmed, true);
-  c.gps(true, kMoving);
-  c.run(5000);
-  c.cmd(Command::kKill);
-  c.gps(false, 0);  // fix lost
-  c.key(false);
-  c.run(30000);     // under 2 min
-  c.key(true);
-  c.run(200);
-  TEST_ASSERT_FALSE(c.relay);
-  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
+void test_two_minute_limit_is_exact() {
+  const uint32_t cases[] = {119900u, 120100u};
+  for (uint32_t off_ms : cases) {
+    Car c(Mode::kArmed, true);
+    c.run(1000);
+    c.cmd(Command::kKill);
+    c.key(false);
+    c.run(off_ms);
+    c.key(true);
+    c.run(100);
+    TEST_ASSERT_EQUAL(off_ms > 120000, c.relay);
+  }
 }
 
-void test_no_fix_rule_needs_two_minutes_and_stationary_last_fix() {
-  Car c(Mode::kArmed, true);
-  c.gps(true, kStill);
-  c.run(1000);
-  c.cmd(Command::kKill);
-  c.gps(false, 0);  // garage: fix lost
-  c.key(false);
-  c.run(119000);
-  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
-  c.run(2000);
-  TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
-  c.key(true);
-  c.run(100);
-  TEST_ASSERT_TRUE(c.relay);
-}
-
-void test_no_fix_rule_refuses_when_last_fix_was_moving() {
-  Car c(Mode::kArmed, true);
-  c.gps(true, kMoving);
-  c.run(1000);
-  c.cmd(Command::kKill);
-  c.gps(false, 0);
-  c.key(false);
-  c.run(300000);
-  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
-  c.key(true);
-  c.run(100);
-  TEST_ASSERT_FALSE(c.relay);
-}
-
-void test_no_fix_ever_stays_pending() {
-  Car c(Mode::kArmed, true);
-  c.cmd(Command::kKill);
-  c.key(false);
-  c.run(600000);
-  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
-}
-
-void test_trusted_but_not_yet_ten_seconds_still() {
-  Car c(Mode::kArmed, false);
-  c.gps(true, kMoving);
-  c.run(1000);
-  c.gps(true, kStill);
-  c.run(5000);
-  TEST_ASSERT_EQUAL(Result::kPending, c.cmd(Command::kKill));
-  c.key(true);
-  c.run(100);
-  TEST_ASSERT_FALSE(c.relay);
-}
-
-void test_immobilized_stays_blocked_without_gps() {
-  Car c = parked();
-  c.cmd(Command::kKill);
-  c.gps(false, 0);
-  c.run(1000);
-  c.key(true);
-  c.run(100);
-  TEST_ASSERT_TRUE(c.relay);
-}
-
-void test_immobilized_but_moving_is_skipped() {
-  Car c = parked();
-  c.cmd(Command::kKill);
-  c.gps(true, kMoving);  // being towed or rolling
-  c.run(2000);
-  c.key(true);
-  c.run(100);
-  TEST_ASSERT_FALSE(c.relay);
-  TEST_ASSERT_TRUE(c.events & event::kBlockSkipped);
-  TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
+void test_timer_survives_clock_wrap() {
+  immob::Immobilizer im;
+  immob::Inputs in;
+  uint32_t now = 0xFFFFFFFFu - 60000u;
+  im.begin(Mode::kArmed, false, now);
+  for (int i = 0; i < 13000; ++i) {  // 130 s across the wrap
+    in.now_ms = now += kStep;
+    im.update(in);
+  }
+  TEST_ASSERT_EQUAL(Result::kImmobilized, im.command(Command::kKill, now));
 }
 
 void test_key_bounce_is_debounced() {
@@ -411,7 +362,7 @@ void test_fault_blocks_and_clear_waits_for_next_key_on() {
   c.run(1000);
   TEST_ASSERT_FALSE(c.relay);  // not mid key cycle
   c.key(false);
-  c.run(100);
+  c.run(121000);  // the engine could run during the fault, so 2 min again
   c.key(true);
   c.run(100);
   TEST_ASSERT_TRUE(c.relay);
@@ -525,19 +476,16 @@ int main() {
   RUN_TEST(test_mode_from_byte_defaults_to_disarmed);
   RUN_TEST(test_disarmed_refuses_kill_and_never_energizes);
   RUN_TEST(test_arm_disarm);
-  RUN_TEST(test_kill_parked_with_fresh_stationary_fix_is_immobilized);
+  RUN_TEST(test_kill_after_two_minutes_off_is_immobilized);
+  RUN_TEST(test_cycling_the_key_does_not_start_a_blocked_car);
+  RUN_TEST(test_release_then_drive_needs_two_minutes_again);
   RUN_TEST(test_kill_while_running_never_cuts_engine);
   RUN_TEST(test_key_already_on_at_boot_is_not_fresh);
   RUN_TEST(test_boot_glitch_reading_key_off_is_not_a_fresh_key_on);
-  RUN_TEST(test_key_off_at_boot_then_on_blocks);
+  RUN_TEST(test_after_boot_the_timer_starts_again);
   RUN_TEST(test_key_off_while_coasting_does_not_block);
-  RUN_TEST(test_coasting_into_tunnel_without_fix_does_not_block);
-  RUN_TEST(test_no_fix_rule_needs_two_minutes_and_stationary_last_fix);
-  RUN_TEST(test_no_fix_rule_refuses_when_last_fix_was_moving);
-  RUN_TEST(test_no_fix_ever_stays_pending);
-  RUN_TEST(test_trusted_but_not_yet_ten_seconds_still);
-  RUN_TEST(test_immobilized_stays_blocked_without_gps);
-  RUN_TEST(test_immobilized_but_moving_is_skipped);
+  RUN_TEST(test_two_minute_limit_is_exact);
+  RUN_TEST(test_timer_survives_clock_wrap);
   RUN_TEST(test_key_bounce_is_debounced);
   RUN_TEST(test_release_drops_relay_at_once);
   RUN_TEST(test_disarm_releases_a_block);

@@ -24,8 +24,7 @@ struct Snapshot {
   bool key_on = false;
   bool relay_on = false;
   bool feedback_live = false;
-  bool gps_trusted = false;
-  bool stationary = false;  // trusted, under 3 km/h for 10 s
+  uint32_t key_off_s = 0;  // how long the key has been off, 0 with it on
   bool button_code_set = false;
   bool button_locked = false;
   uint32_t button_lock_s = 0;

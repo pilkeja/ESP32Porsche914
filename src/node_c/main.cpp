@@ -233,7 +233,6 @@ void setup() {
                   g_board_summary);
   }
   if (!g_blocked) {
-    Serial.println("GPS: none on Node C (the BN-220 is on Node F); the immobilizer has no speed input");
     const bool power_on = g_boot.reset_reason == selftest::reset::kPowerOn;
     g_immob_started = immobilizer_task::begin(power_on);
     if (!g_immob_started) {
