@@ -349,6 +349,16 @@ void renderAll() {
     capture("13_node_lost", "Warning banner: GPS node lost (security shield amber)");
   }
 
+  {  // Nothing from the engine node: these screens stay in the swipe loop.
+    Rig r;
+    r.b.car.engine_node_on = false;
+    r.run(6000);
+    show(Screen::kCritical, r.view());
+    capture("17_critical_empty", "Critical with no sensors fitted");
+    show(Screen::kTuning, r.view());
+    capture("18_tuning_empty", "Engine tuning with no sensors fitted");
+  }
+
   g_ui.showBootFailure("PSRAM TEST FAILED");
   capture("14_boot_failure", "Boot check failed: dash stays out of normal operation");
 }

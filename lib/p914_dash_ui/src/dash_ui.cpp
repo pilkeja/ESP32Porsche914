@@ -171,12 +171,8 @@ void DashUi::showStartupPage(int page) { g_startup.showPage(page); }
 void DashUi::step(int dir) {
   if (current_ >= Screen::kLoopCount) return;  // settings screens: buttons only
   const int n = static_cast<int>(Screen::kLoopCount);
-  int i = static_cast<int>(current_);
-  // Skip screens with nothing fitted (Home always has RPM).
-  for (int tries = 0; tries < n; ++tries) {
-    i = (i + dir + n) % n;
-    if (!have_view_ || g_pages[i]->hasContent(last_)) break;
-  }
+  // Every screen stays in the loop, also with nothing fitted: it says so.
+  const int i = (static_cast<int>(current_) + dir + n) % n;
   show(static_cast<Screen>(i));
   emit(UiEvent::kScreenChanged);
 }

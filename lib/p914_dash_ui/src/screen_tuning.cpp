@@ -94,7 +94,7 @@ void TuningPage::create(lv_obj_t* parent, DashUi&) {
   ac.gap_deg = 1.2f;
   ac.palette = Palette::kAfr;
   afr_arc_.create(root, kCentre, kCentre, ac);
-  painter(root, 0, 0, kScreenSize, kScreenSize, &drawAfrScale, nullptr);
+  afr_scale_ = painter(root, 0, 0, kScreenSize, kScreenSize, &drawAfrScale, nullptr);
 
   afr_caption_ = label(root, &dash_text_18, colour::kLabel, "AIR / FUEL", 0, -72);
   afr_.create(root, &dash_digits_64, &dash_text_18, 0, -28);
@@ -102,14 +102,13 @@ void TuningPage::create(lv_obj_t* parent, DashUi&) {
 
   createReading(root, map_, "MANIFOLD PRESS", "MAP", -91, Palette::kHeat);
   createReading(root, tps_, "THROTTLE POS", "TPS", 91, Palette::kCool);
-}
-
-bool TuningPage::hasContent(const dash::DashView& v) const {
-  return v.afr.visible || v.map.visible || v.tps.visible;
+  empty_ = label(root, &dash_text_24, colour::kDim, "NO SENSORS FITTED", 0, 0);
 }
 
 void TuningPage::update(const dash::DashView& v) {
+  setVisible(empty_, !(v.afr.visible || v.map.visible || v.tps.visible));
   setVisible(afr_arc_.obj(), v.afr.visible);
+  setVisible(afr_scale_, v.afr.visible);
   setVisible(afr_caption_, v.afr.visible);
   setVisible(afr_.row, v.afr.visible);
   setVisible(afr_unit_, v.afr.visible);

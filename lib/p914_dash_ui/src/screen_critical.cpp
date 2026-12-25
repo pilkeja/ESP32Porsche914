@@ -131,11 +131,8 @@ void CriticalPage::create(lv_obj_t* parent, DashUi&) {
   lv_obj_align(egt_divider_, LV_ALIGN_CENTER, -6, 148);
   lv_obj_set_style_bg_color(egt_divider_, hex(colour::kPanelBorder), 0);
   lv_obj_set_style_bg_opa(egt_divider_, LV_OPA_COVER, 0);
-}
 
-bool CriticalPage::hasContent(const dash::DashView& v) const {
-  return v.oil.visible || v.oil_temp.visible || v.fuel_press.visible || v.cht1.visible || v.cht2.visible ||
-         v.trans_temp.visible || v.egt.visible || v.egt2.visible;
+  empty_ = label(root, &dash_text_24, colour::kDim, "NO SENSORS FITTED", 0, 0);
 }
 
 void CriticalPage::setTile(Tile2& t, const dash::ValueView& v, const char* unit) {
@@ -170,6 +167,9 @@ void CriticalPage::update(const dash::DashView& v) {
   setVisible(egt_divider_, v.egt.visible && v.egt2.visible);
   if (v.egt.visible) egt1_.set(v.egt, v.temp_unit);
   if (v.egt2.visible) egt2_.set(v.egt2, v.temp_unit);
+
+  setVisible(empty_, !(v.oil.visible || v.oil_temp.visible || v.fuel_press.visible ||
+                       v.cht1.visible || v.cht2.visible || v.trans_temp.visible || any_egt));
 }
 
 }  // namespace detail

@@ -100,7 +100,7 @@ The screen is a 480 px circle, about 71 mm across, and the outer 48 px is kept f
 - **Home (4 values):** the RPM arc runs round the edge just inside the ring, big RPM in the middle (110 px digits), MPH under it (about 64 px), then fuel level and battery as two small tiles side by side near the bottom (about 40 px digits). (Superseded by the 2026-12-20 redesign above: no swap.)
 - **Critical (5 values, 6 readings):** a 2-3 layout. Top row, larger: oil pressure and oil temp (about 64 px digits, about 9 mm tall). Bottom row, smaller: fuel pressure, CHT and EGT (about 44 px digits, about 6.5 mm tall). CHT shows the hotter head with a small "1" or "2"; both heads are on the Peaks and Diagnostics screens. Each tile turns amber or red with its own alert, so a glance shows which value is the problem.
 - **Layout concern:** 44 px digits are readable when parked but small at a glance while driving. If they turn out too small on the real screen, the fallback is to move fuel pressure to the Engine tuning screen (it only matters when it is wrong, and its alert still takes over any screen).
-- Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted is skipped when swiping.
+- Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted stays in the swipe loop and says NO SENSORS FITTED (issue #79).
 
 The security icon sits at the top centre of every screen (see [Security indicator](#security-indicator)), and the amber warning banner sits just under it.
 
@@ -214,7 +214,7 @@ Every value on screen shows its state, so a bad reading never looks like a real 
 | OK | Normal value in white, gauge needle live |
 | Stale (no frame for 3 periods, or sender says stale) | `---` in grey, needle parked at zero |
 | Fault | Last value in amber with a small `!`, plus a sensor-fault warning |
-| Not fitted (switched off on the Sensors screen) | Tile hidden, no warning, no alert; a screen with nothing fitted is skipped when swiping |
+| Not fitted (switched off on the Sensors screen) | Tile hidden, no warning, no alert; a screen with nothing fitted stays in the swipe loop and says NO SENSORS FITTED (issue #79) |
 | Sender node offline | Every value from that node goes stale, plus a node-lost warning |
 
 A heartbeat with a different protocol version shows a permanent banner, "Node A protocol mismatch", and the dash keeps decoding only the frames it understands.
@@ -308,7 +308,7 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Shift light:** the dash sends 0x400 to Node C with every view update (20 Hz): switch, brightness and alert flash. It drives no LEDs itself.
 - **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
 
-**On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical, Engine tuning and Peaks have nothing fitted to show, so swiping skips them. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.
+**On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical and Engine tuning say NO SENSORS FITTED; all five screens can still be swiped to. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.
 
 **Flashing:** VS Code, PlatformIO env `node_b`, USB-C in the UART port, Upload (the arrow), then Monitor at 115200. Expected console: the board check lines all `[PASS]` (except `can_bus` which is not run at boot), "Dash running", then a `[DRAW] ...` line and a `[DASH] screen=Home engine node=not heard | CAN ...` line every 5 s.
 
