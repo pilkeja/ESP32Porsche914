@@ -1,4 +1,4 @@
-VERSION "P914 protocol 11"
+VERSION "P914 protocol 12"
 
 
 NS_ :
@@ -118,6 +118,8 @@ BO_ 496 NodeADiag: 8 NodeA
  SG_ FreeHeapKib m255 : 16|16@1+ (1,0) [0|65534] "KiB" NodeB,NodeC
  SG_ FreePsramKib m255 : 32|16@1+ (1,0) [0|65534] "KiB" NodeB,NodeC
  SG_ LoggerState m255 : 48|8@1+ (1,0) [0|255] "" NodeB,NodeC
+ SG_ GarageWifiState m255 : 56|4@1+ (1,0) [0|15] "" NodeB,NodeC
+ SG_ GarageWifiReason m255 : 60|4@1+ (1,0) [0|15] "" NodeB,NodeC
  SG_ BoardVerdict m254 : 8|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ BoardFailMask m254 : 16|16@1+ (1,0) [0|65535] "" NodeB,NodeC
  SG_ BoardWarnMask m254 : 32|16@1+ (1,0) [0|65535] "" NodeB,NodeC
@@ -172,6 +174,8 @@ BO_ 1538 DashCommand: 8 NodeB
  SG_ ChangeMask m1 : 16|16@1+ (1,0) [0|8191] "" NodeA
  SG_ InstalledBits m1 : 32|16@1+ (1,0) [0|32767] "" NodeA
  SG_ Token m1 : 48|8@1+ (1,0) [0|255] "" NodeA
+ SG_ WifiAction m3 : 16|8@1+ (1,0) [0|2] "" NodeA
+ SG_ WifiToken m3 : 24|8@1+ (1,0) [0|255] "" NodeA
 
 BO_ 1665 NodeAReply: 8 NodeA
  SG_ ToNode : 0|8@1+ (1,0) [0|255] "" NodeB,NodeC,NodeD,NodeE
@@ -179,6 +183,10 @@ BO_ 1665 NodeAReply: 8 NodeA
  SG_ Result : 16|8@1+ (1,0) [0|255] "" NodeB,NodeC,NodeD,NodeE
  SG_ InstalledMask m1 : 24|16@1+ (1,0) [0|32767] "" NodeB
  SG_ Token m1 : 40|8@1+ (1,0) [0|255] "" NodeB
+ SG_ WifiState m3 : 24|4@1+ (1,0) [0|15] "" NodeB
+ SG_ WifiReason m3 : 28|4@1+ (1,0) [0|15] "" NodeB
+ SG_ SsidSuffix m3 : 32|16@1+ (1,0) [0|65535] "" NodeB
+ SG_ WifiToken m3 : 48|8@1+ (1,0) [0|255] "" NodeB
 
 BO_ 1795 HeartbeatNodeC: 8 NodeC
  SG_ UptimeS : 0|32@1+ (1,0) [0|4294967295] "s" NodeA,NodeB
@@ -209,7 +217,7 @@ BO_ 1798 HeartbeatNodeF: 8 NodeF
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 
-CM_ "P914 CAN map, protocol version 11. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+CM_ "P914 CAN map, protocol version 12. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / security and shift light, LILYGO T-SIM7080G";
@@ -306,11 +314,13 @@ CM_ SG_ 1793 BootCount "Low byte of the boot counter kept in NVS.";
 
 CM_ BO_ 1024 "Shift light state from the dash, 20 Hz. Node C drives the strip and takes the RPM from 0x100.";
 CM_ SG_ 1024 AlertOverride "A critical alert takes over the strip; AlertRed is the flash phase.";
-CM_ BO_ 1538 "Commands from Node B (dash), on demand. TargetNode = the node that acts on it; others ignore it. CmdId 1 = set installed (target Node A).";
+CM_ BO_ 1538 "Commands from Node B (dash), on demand. TargetNode = the node that acts on it; others ignore it. CmdId 1 = set installed, 3 = garage Wi-Fi (target Node A).";
 CM_ SG_ 1538 ChangeMask "Set installed: sensor channels to change, same bits as 0x1F0 InstalledMask.";
 CM_ SG_ 1538 InstalledBits "Set installed: new state of each channel in ChangeMask (1 installed, 0 not). No bit outside ChangeMask.";
 CM_ SG_ 1538 Token "Any number; the reply echoes it.";
-CM_ BO_ 1665 "Node A replies, on demand. CmdId 0 = boot self-test echo (ToNode = Node A itself), 1 = set installed.";
+CM_ SG_ 1538 WifiAction "Garage Wi-Fi: 0 off, 1 on, 2 query.";
+CM_ SG_ 1665 WifiState "0 off, 1 waiting, 2 on, 3 device connected, 4 updating firmware.";
+CM_ BO_ 1665 "Node A replies, on demand. CmdId 0 = boot self-test echo (ToNode = Node A itself), 1 = set installed, 3 = garage Wi-Fi.";
 CM_ SG_ 1665 Result "0 ok, 1 unknown command, 2 bad parameter, 3 not allowed (sender), 4 engine running, 5 busy (send again), 6 save failed.";
 CM_ SG_ 1665 InstalledMask "Set installed: Node A's installed mask after the command (unchanged if refused).";
 CM_ SG_ 1665 Token "Token of the command this answers.";

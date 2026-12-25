@@ -71,6 +71,16 @@ uint8_t g_chunk[cfg::kGarageChunkBytes];
 char g_line[512];
 logger::LogFileInfo g_files[cfg::kGarageListMax];
 
+// lib/p914_can carries these numbers to the dash.
+static_assert(static_cast<uint8_t>(garage::Reason::kNoPasswords) ==
+                  static_cast<uint8_t>(p914::WifiReason::kNoPasswords),
+              "Wi-Fi reason numbers differ");
+static_assert(static_cast<uint8_t>(garage::Reason::kMaxTime) ==
+                  static_cast<uint8_t>(p914::WifiReason::kMaxTime),
+              "Wi-Fi reason numbers differ");
+
+std::atomic<bool> g_updating{false};  // a firmware file is arriving
+
 uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
 // ---------------------------------------------------------------------------
@@ -442,6 +452,10 @@ esp_err_t replyText(httpd_req_t* req, const char* status, const char* text) {
 esp_err_t handleOta(httpd_req_t* req) {
   noteRequest();
   if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "Log in first.");
+  struct Busy {
+    Busy() { g_updating = true; }
+    ~Busy() { g_updating = false; }
+  } busy;
   ota_update::Result why = ota_update::Result::kOk;
   if (!ota_update::startUpload(req->content_len, why)) {
     snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(why));
@@ -820,6 +834,30 @@ bool setChannel(uint8_t channel) {
 
 const char* networkName(Network n) {
   return n == Network::kWokwi ? "Wokwi-GUEST (simulator)" : "hotspot";
+}
+
+uint8_t wifiStatusByte() {
+  const Status st = status();
+  p914::WifiState state = p914::WifiState::kOff;
+  if (st.state == garage::State::kWaiting) {
+    state = p914::WifiState::kWaiting;
+  } else if (st.state == garage::State::kOn) {
+    state = g_updating        ? p914::WifiState::kUpdating
+            : st.devices > 0 ? p914::WifiState::kConnected
+                             : p914::WifiState::kOn;
+  }
+  // Without passwords "on" ends at once: say so even before anyone asked.
+  p914::WifiReason reason = static_cast<p914::WifiReason>(st.reason);
+  if (state == p914::WifiState::kOff && !credentialsFor(Network::kHotspot)) {
+    reason = p914::WifiReason::kNoPasswords;
+  }
+  return p914::wifiByte(state, reason);
+}
+
+uint16_t ssidSuffix() {
+  uint8_t mac[6] = {};
+  esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+  return static_cast<uint16_t>((mac[4] << 8) | mac[5]);
 }
 
 }  // namespace garage_wifi

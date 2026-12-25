@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 3 are built: a garage session and log download on Node A, signed firmware updates for Node A, and the key-off power handling. You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The power board itself gets built and checked on the bench after the board self-test. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 4 are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, and the switch on the dash (not yet tried on the real boards). You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The power board itself gets built and checked on the bench after the board self-test. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -15,8 +15,8 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 
 ## How a garage session would work
 
-1. Ask for Wi-Fi: on the dash (Settings > Garage Wi-Fi) once the dash is built, or with the `wifi on` command over USB.
-2. Turn the key off. Node A starts its own little Wi-Fi network called `P914-` plus four letters/digits.
+1. Ask for Wi-Fi: on the dash (Settings > Wi-Fi), or with the `wifi on` command over USB.
+2. Turn the key off if it isn't already (the dash tells you if that's what it's waiting for). Node A starts its own little Wi-Fi network called `P914-` plus four letters/digits.
 3. Join it from your phone or PC with the Wi-Fi password you set on the board, then open `http://192.168.4.1/` and log in with the web password.
 4. Download or delete logs, or upload a new firmware file.
 5. The session ends by itself after 15 minutes with nothing connected, or 60 minutes in total, or as soon as the key is turned on.
@@ -78,7 +78,7 @@ Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008),
 1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
 2. Signed firmware updates for Node A. **Built.**
 3. The latched power supply and ignition sense (needed before it works in the car). **Built in the firmware;** the power board is next on the bench.
-4. The dash's Garage Wi-Fi switch and Wi-Fi icon.
+4. The dash's Wi-Fi switch, which also shows the network name to join. **Built,** not yet tried on the boards.
 5. Updates for the dash and knock node through Node A.
 
 In Wokwi, the simulator can't make a Wi-Fi hotspot, so the test version joins Wokwi's own simulated network instead and you open the page at `http://localhost:8180` in your PC's browser while the simulation runs.

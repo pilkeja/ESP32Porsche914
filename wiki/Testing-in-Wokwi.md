@@ -239,6 +239,8 @@ There's a small **slide switch** above the clock generator: left = engine runnin
 
 Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: switched off`); or leave the page alone for 15 minutes with the engine stopped and the session closes by itself (`no device for 15 min`).
 
+**Try the dash's switch:** first set both passwords (`wifi pass set` and `wifi webpass set`), then slide the engine switch to the **right** (stopped), leave the key switch on the **left** (key on) and type `dash wifi on`. Node A sends itself the message the dash would send: `[CMD] from node 2: garage Wi-Fi on -> ok`, then `[WIFI] session waiting: key on`. `dash wifi off` ends it: `[WIFI] session off: switched off`. With the engine switch on the left (running), "on" is refused instead: `-> engine running`. Leave the key on for this test, because this switch asks for the real hotspot, which Wokwi can't make.
+
 **What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car it also needs the power board (built after the board self-test).
 
 ## 15. Try a signed firmware update over Wi-Fi

@@ -7,6 +7,7 @@
 #include <atomic>
 
 #include "config.h"
+#include "garage_wifi.h"
 #include "settings.h"
 
 #include <fuel_blend.h>
@@ -128,7 +129,48 @@ void handleSetFuel(const p914::Command& c, const p914::SetFuel& req, int64_t now
   g_unprinted = 0;
 }
 
+// Garage Wi-Fi from the dash switch. The session rules (lib/p914_garage) still
+// decide whether the radio starts; this only asks, stops or reports.
+void handleGarageWifi(const p914::Command& c, const p914::GarageWifi& req, int64_t now_us) {
+  const bool turning = g_engine_turning != nullptr && g_engine_turning();
+  p914::GarageWifiReply sr;
+  sr.result = p914::checkGarageWifi(c.sender, req, turning);
+  sr.token = req.token;
+  sr.ssid_suffix = garage_wifi::ssidSuffix();
+  sr.wifi = garage_wifi::wifiStatusByte();
+  if (sr.result == p914::CmdResult::kOk && req.action != p914::WifiAction::kQuery) {
+    const bool on = req.action == p914::WifiAction::kOn;
+    const char* why = "";
+    if (!on) {
+      garage_wifi::cancel();
+      sr.wifi = p914::wifiByte(p914::WifiState::kOff, p914::WifiReason::kStoppedByUser);
+    } else if (p914::wifiStateOf(sr.wifi) == p914::WifiState::kOff) {
+      if (p914::wifiReasonOf(sr.wifi) == p914::WifiReason::kNoPasswords) {
+        // Nothing to ask for until they are set over USB.
+      } else if (garage_wifi::request(garage_wifi::Network::kHotspot, &why)) {
+        sr.wifi = p914::wifiByte(p914::WifiState::kWaiting, p914::WifiReason::kSettling);
+      } else {
+        sr.result = p914::CmdResult::kNotAllowed;
+      }
+    }
+    ++(sr.result == p914::CmdResult::kOk ? g_accepted : g_refused);
+    if (now_us >= g_next_print_us) {
+      g_next_print_us = now_us + static_cast<int64_t>(cfg::kCanCmdPrintIntervalMs) * 1000;
+      Serial.printf("[CMD] from node %u: garage Wi-Fi %s -> %s\r\n", c.sender, on ? "on" : "off",
+                    p914::cmdResultName(sr.result));
+    }
+  }
+  p914::CanFrame f;
+  p914::packReply(p914::makeGarageWifiReply(c.sender, sr), f);
+  if (g_sink != nullptr) g_sink(f);
+}
+
 void handle(const p914::Command& c, int64_t now_us) {
+  p914::GarageWifi wifi_req;
+  if (p914::decodeGarageWifi(c, wifi_req)) {
+    handleGarageWifi(c, wifi_req, now_us);
+    return;
+  }
   p914::SetFuel fuel_req;
   if (p914::decodeSetFuel(c, fuel_req)) {
     handleSetFuel(c, fuel_req, now_us);
@@ -217,6 +259,16 @@ Stats stats() {
   s.accepted = g_accepted;
   s.refused = g_refused;
   return s;
+}
+
+bool sendBenchGarageWifi(p914::WifiAction action) {
+  if (!cfg::kCanSelfTestLoopback || g_sink == nullptr) return false;
+  p914::GarageWifi req;
+  req.action = action;
+  req.token = ++g_bench_token;
+  p914::CanFrame f;
+  p914::packCommand(p914::makeGarageWifi(p914::kNodeDash, req), f);
+  return g_sink(f);
 }
 
 }  // namespace can_commands

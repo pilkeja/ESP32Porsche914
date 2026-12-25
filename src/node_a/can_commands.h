@@ -41,6 +41,9 @@ bool sendBenchSetInstalled(uint16_t change_mask, uint16_t installed_bits);
 // Same for the dash's "set fuel" command (0x602, command 2).
 bool sendBenchSetFuel(uint8_t fuel1_pct, uint8_t fuel1_octane, uint8_t fuel2_octane);
 
+// Same for the dash's "garage Wi-Fi" command (0x602, command 3).
+bool sendBenchGarageWifi(p914::WifiAction action);
+
 struct Stats {
   uint32_t received;  // commands addressed to Node A
   uint32_t dropped;   // lost because the queue was full

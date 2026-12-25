@@ -396,9 +396,10 @@ void packNodeHealth(const NodeHealth& in, CanFrame& out) {
   d.index = kDiagIndexNodeHealth;
   d.fault_flags = in.fault_flags;
   d.raw = in.free_heap_kib;
-  // detail bytes: [u16 free_psram_kib][u8 logger_state][u8 rsv = 0]
+  // detail bytes: [u16 free_psram_kib][u8 logger_state][u8 wifi]
   d.detail = static_cast<uint32_t>(in.free_psram_kib) |
-             (static_cast<uint32_t>(static_cast<uint8_t>(in.logger_state)) << 16);
+             (static_cast<uint32_t>(static_cast<uint8_t>(in.logger_state)) << 16) |
+             (static_cast<uint32_t>(in.wifi) << 24);
   packDiag(d, out);
 }
 
@@ -409,6 +410,7 @@ bool decodeNodeHealth(const CanFrame& in, NodeHealth& out) {
   out.free_heap_kib = d.raw;
   out.free_psram_kib = static_cast<uint16_t>(d.detail & 0xFFFFu);
   out.logger_state = static_cast<LoggerState>((d.detail >> 16) & 0xFFu);
+  out.wifi = static_cast<uint8_t>(d.detail >> 24);
   return true;
 }
 
@@ -642,6 +644,44 @@ bool decodeSetFuelReply(const Reply& in, SetFuelReply& out) {
   out.fuel1_pct = in.data[0];
   out.fuel1_octane = in.data[1];
   out.fuel2_octane = in.data[2];
+  out.token = in.data[3];
+  return true;
+}
+
+Command makeGarageWifi(uint8_t sender, const GarageWifi& in) {
+  Command c;
+  c.sender = sender;
+  c.target = kNodeEngine;
+  c.cmd_id = cmd::kGarageWifi;
+  c.param[0] = static_cast<uint8_t>(in.action);
+  c.param[1] = in.token;
+  return c;
+}
+
+bool decodeGarageWifi(const Command& in, GarageWifi& out) {
+  if (in.target != kNodeEngine || in.cmd_id != cmd::kGarageWifi) return false;
+  out.action = static_cast<WifiAction>(in.param[0]);
+  out.token = in.param[1];
+  return true;
+}
+
+Reply makeGarageWifiReply(uint8_t to_node, const GarageWifiReply& in) {
+  Reply r;
+  r.sender = kNodeEngine;
+  r.to_node = to_node;
+  r.cmd_id = cmd::kGarageWifi;
+  r.result = in.result;
+  r.data[0] = in.wifi;
+  putU16(&r.data[1], in.ssid_suffix);
+  r.data[3] = in.token;
+  return r;
+}
+
+bool decodeGarageWifiReply(const Reply& in, GarageWifiReply& out) {
+  if (in.sender != kNodeEngine || in.cmd_id != cmd::kGarageWifi) return false;
+  out.result = in.result;
+  out.wifi = in.data[0];
+  out.ssid_suffix = getU16(&in.data[1]);
   out.token = in.data[3];
   return true;
 }

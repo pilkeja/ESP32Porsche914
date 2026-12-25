@@ -15,11 +15,12 @@ detail::SensorsPage g_sensors;
 detail::StartupPage g_startup;
 detail::SettingsPage g_settings;
 detail::FuelPage g_fuel;
+detail::WifiPage g_wifi;
 detail::Overlay g_overlay;
 
 detail::Page* const g_pages[static_cast<size_t>(Screen::kCount)] = {
     &g_home, &g_critical, &g_tuning, &g_peaks, &g_diag, &g_settings, &g_sensors, &g_fuel,
-    &g_startup};
+    &g_wifi, &g_startup};
 
 lv_obj_t* g_splash = nullptr;
 lv_obj_t* g_splash_version = nullptr;
@@ -243,6 +244,8 @@ void DashUi::fuelFromScreen(const fuel::Blend& blend) {
 void DashUi::setFuelStatus(SaveStatus status) { g_fuel.setStatus(status); }
 
 void DashUi::setFuelKnown(bool known) { g_fuel.setKnown(known); }
+
+void DashUi::setWifi(const dash::WifiView& view) { g_wifi.setView(view); }
 
 void DashUi::setSplashImage(const lv_image_dsc_t* image) {
   if (image == nullptr) return;

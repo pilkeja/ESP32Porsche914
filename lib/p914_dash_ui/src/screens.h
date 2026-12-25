@@ -254,6 +254,7 @@ class SettingsPage : public Page {
   lv_obj_t* startup_label_ = nullptr;
   lv_obj_t* sensors_button_ = nullptr;
   lv_obj_t* fuel_button_ = nullptr;
+  lv_obj_t* wifi_button_ = nullptr;
   lv_obj_t* back_button_ = nullptr;
 };
 
@@ -288,6 +289,26 @@ class FuelPage : public Page {
   lv_obj_t* cancel_ = nullptr;
   bool known_ = false;
   SaveStatus status_state_ = SaveStatus::kEditing;
+};
+
+// Settings > Wi-Fi: the garage Wi-Fi switch, what Node A says about it and
+// the network to join. docs/node_b_ui.md "Garage Wi-Fi".
+class WifiPage : public Page {
+ public:
+  void create(lv_obj_t* parent, DashUi& ui) override;
+  void update(const dash::DashView&) override {}
+  const char* title() const override { return "GARAGE WI-FI"; }
+  void setView(const dash::WifiView& v);
+
+ private:
+  static void onSwitch(lv_event_t* e);
+  static void onBack(lv_event_t* e);
+  DashUi* ui_ = nullptr;
+  lv_obj_t* switch_ = nullptr;
+  lv_obj_t* headline_ = nullptr;
+  lv_obj_t* detail_ = nullptr;
+  lv_obj_t* network_ = nullptr;
+  lv_obj_t* back_ = nullptr;
 };
 
 // A rounded 116x40 button centred at (x, y) from the parent's centre.

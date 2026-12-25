@@ -1,7 +1,8 @@
 // p914_dash.h - Node B (dash) pure logic: receive-side store, alert rules,
 // shift light, security indicator, knock bars and peaks, the Sensors
-// screen's "set installed" and the Fuel screen's "set fuel" commands, and unit conversion. No Arduino or IDF
-// headers; unit tested on native.
+// screen's "set installed", the Fuel screen's "set fuel" and the Wi-Fi screen's
+// switch commands, and unit conversion. No Arduino or IDF headers; unit tested
+// on native.
 // See docs/node_b_ui.md.
 #pragma once
 
@@ -18,3 +19,4 @@
 #include "shift_light.h"
 #include "shift_remote.h"
 #include "units.h"
+#include "wifi_link.h"

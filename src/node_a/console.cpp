@@ -273,6 +273,7 @@ void printHelp() {
   if (cfg::kCanSelfTestLoopback) {
     say("  dash install <name|all> on|off  bench test: send the dash's CAN command (0x602)");
     say("  dash fuel <pct1> <oct1> <oct2>  bench test: send the dash's set-fuel command (0x602)");
+    say("  dash wifi on|off             bench test: send the dash's Wi-Fi switch (0x602)");
   }
   say("Names: %s", kNames);
 }
@@ -343,6 +344,18 @@ void doInstall(const char* name, const char* onoff) {
 void doDash(const char* what, const char* name, const char* onoff, const char* a4) {
   if (!cfg::kCanSelfTestLoopback) {
     say("dash: only in the self-test loopback build (Node B owns 0x602 on a real bus)");
+    return;
+  }
+  if (what != nullptr && strcmp(what, "wifi") == 0) {
+    if (name == nullptr || (strcmp(name, "on") != 0 && strcmp(name, "off") != 0)) {
+      say("Usage: dash wifi on|off");
+    } else if (can_commands::sendBenchGarageWifi(strcmp(name, "on") == 0
+                                                     ? p914::WifiAction::kOn
+                                                     : p914::WifiAction::kOff)) {
+      say("dash: sent 0x602 garage Wi-Fi %s; watch for the [CMD] and [RX] 0x681 lines", name);
+    } else {
+      say("dash: could not send the frame (CAN not running?)");
+    }
     return;
   }
   if (what != nullptr && strcmp(what, "fuel") == 0) {

@@ -80,4 +80,9 @@ bool setChannel(uint8_t channel);
 
 const char* networkName(Network n);
 
+// The session as the dash sees it (p914::wifiByte), and the four hex digits
+// of the hotspot's name. Any task.
+uint8_t wifiStatusByte();
+uint16_t ssidSuffix();
+
 }  // namespace garage_wifi
