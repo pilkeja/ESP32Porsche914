@@ -174,8 +174,11 @@ void test_remote_follows_rpm_and_goes_dark_when_it_stops() {
   sendRpm(r, 8100, 10 * kS);
   TEST_ASSERT_EQUAL_UINT32(28, lit(shown(r, 10 * kS)));
   TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 10 * kS + 200000)));  // stale
-  sendRpm(r, 8100, 11 * kS, p914::SignalState::kFault);
+  sendRpm(r, 8100, 11 * kS, p914::SignalState::kStale);
   TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 11 * kS)));
+  // Fault = over Node A's limit (8500), value kept: the strip stays full.
+  sendRpm(r, 9000, 11 * kS + 500000, p914::SignalState::kFault);
+  TEST_ASSERT_EQUAL_UINT32(28, lit(shown(r, 11 * kS + 500000)));
   sendRpm(r, 0, 12 * kS);
   TEST_ASSERT_EQUAL_UINT32(0, lit(shown(r, 12 * kS)));
 }

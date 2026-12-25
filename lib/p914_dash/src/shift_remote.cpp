@@ -44,8 +44,12 @@ void ShiftRemote::render(int64_t now_us, LedFrame& out) const {
   }
   ShiftConfig cfg = cfg_;
   cfg.enabled = dash_.enabled;
-  const bool valid = engine_seen_ && now_us - engine_us_ <= kRpmMaxAgeUs &&
-                     engine_.rpm_state == p914::SignalState::kOk && engine_.rpm != p914::kNaU16 &&
+  // Node A sends an RPM over its plausible limit as a fault and keeps the value:
+  // the strip stays full rather than going dark at the worst moment.
+  const bool usable = engine_.rpm_state == p914::SignalState::kOk ||
+                      engine_.rpm_state == p914::SignalState::kFault;
+  const bool valid = engine_seen_ && now_us - engine_us_ <= kRpmMaxAgeUs && usable &&
+                     engine_.rpm != p914::kNaU16 &&
                      engine_.rpm > 0;
   shiftPattern(cfg, static_cast<float>(engine_.rpm), valid, out);
   applyBrightness(out, brightnessLevel(dash_.brightness_pct), cfg_.max_current_ma);

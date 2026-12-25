@@ -32,5 +32,9 @@ bool status(Status& out);
 // Switch on the modem's supplies in the order LILYGO's example uses: DC3 at
 // 3.0 V, then BLDO1 at 3.3 V. Does not touch the modem's power key.
 bool modemPowerOn();
+// Switch the modem's main supply off again.
+bool modemPowerOff();
+// BLDO2 at 3.3 V feeds the GNSS antenna (LILYGO's GPS example).
+bool gnssAntenna(bool on);
 
 }  // namespace pmu

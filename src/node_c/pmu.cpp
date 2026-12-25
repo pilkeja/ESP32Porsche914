@@ -61,4 +61,19 @@ bool modemPowerOn() {
   return dc3 && bldo;
 }
 
+bool modemPowerOff() {
+  if (!g_present || !lock()) return false;
+  const bool ok = g_chip.disableDC3();
+  unlock();
+  return ok;
+}
+
+bool gnssAntenna(bool on) {
+  if (!g_present || !lock()) return false;
+  const bool ok = on ? g_chip.setBLDO2Voltage(cfg::kGnssAntennaMv) && g_chip.enableBLDO2()
+                     : g_chip.disableBLDO2();
+  unlock();
+  return ok;
+}
+
 }  // namespace pmu

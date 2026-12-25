@@ -3,8 +3,8 @@
 // One task, every 10 ms: reads the ignition sense, the relay feedback and
 // the hidden button (pins in pins.h), runs lib/p914_immob, and drives the
 // kill relay from its answer. There is no GPS input on Node C any more. It
-// keeps the mode in NVS and reports events on the console (they become SMS
-// alerts in step 4). Nothing received over CAN is an input.
+// keeps the mode in NVS and reports events on the console and, as SMS alerts, through
+// remote_task. Nothing received over CAN is an input.
 //
 // Other tasks talk to it only through request() (a queue) and snapshot().
 #pragma once
@@ -24,8 +24,7 @@ struct Snapshot {
   bool key_on = false;
   bool relay_on = false;
   bool feedback_live = false;
-  bool gps_trusted = false;
-  bool stationary = false;  // trusted, under 3 km/h for 10 s
+  uint32_t key_off_s = 0;  // how long the key has been off, 0 with it on
   bool button_code_set = false;
   bool button_locked = false;
   uint32_t button_lock_s = 0;
@@ -39,13 +38,21 @@ bool begin(bool power_on_reset);
 
 Snapshot snapshot();
 
+// The mode as read from NVS in begin().
+bool savedMode(immob::Mode& out);
+
 // Console requests, carried out by the task in order.
 enum class RequestKind : uint8_t { kCommand, kSetButtonCode, kClearButtonCode, kStatus };
 struct Request {
   RequestKind kind = RequestKind::kStatus;
   immob::Command command = immob::Command::kArm;
   auth::SecretRecord record;  // kSetButtonCode only: salt + hash, never the code
+  bool reply = false;         // send the result back to execute()
 };
 bool request(const Request& r);
+
+// Carry out a command and wait for the result (remote task only). False if
+// the immobilizer did not answer in time.
+bool execute(immob::Command command, immob::Result& result);
 
 }  // namespace immobilizer_task

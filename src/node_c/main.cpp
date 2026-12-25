@@ -1,11 +1,12 @@
 // main.cpp - P914 Node C (LILYGO T-SIM7080G): cellular, immobilizer.
 //
-// Steps 1-3 of docs/node_c.md, retargeted to the T-SIM7080G: board check at
+// Steps 1-7 of docs/node_c.md, retargeted to the T-SIM7080G: board check at
 // every boot, CAN with bus-off recovery, the 1 Hz heartbeat 0x703, the
 // immobilizer state in 0x310 and the immobilizer (relay, ignition sense, relay
 // feedback, hidden button, USB console) and the shift light strip (RPM from
 // 0x100, settings and alert flash from the dash's 0x400). The BN-220 GPS and its
-// frames 0x050 / 0x300 / 0x301 moved to Node F. The modem / SMS is a later step.
+// frames 0x050 / 0x300 / 0x301 moved to Node F. The modem, texting and parked
+// position are in remote_task.* (untested on a network until there is a SIM).
 //
 // Safety: the relay drive pin is driven low first thing in setup() (it also
 // has an external 10k pull-down). Only the immobilizer task drives it, and
@@ -22,6 +23,7 @@
 //   frameTask     - 0x310 (5 Hz): immobilizer state
 //   immob         - immobilizer, 10 ms (src/node_c/immobilizer_task.*)
 //   console       - USB console commands (src/node_c/console.*)
+//   remote        - modem, texts, alerts, parked position (lowest priority)
 //   shift_light   - 100 Hz: the WS2812B strip (lowest priority of the control tasks)
 #include <Arduino.h>
 
@@ -41,6 +43,7 @@
 #include "console.h"
 #include "immobilizer_task.h"
 #include "pins.h"
+#include "remote_task.h"
 #include "shift_leds.h"
 #include "shift_light_task.h"
 
@@ -109,10 +112,10 @@ void frameTask(void*) {
     elapsed_ms = 0;
     p914::SecurityFrame st;
     const immobilizer_task::Snapshot im = immobilizer_task::snapshot();
-    // Bit 7 (cellular link) stays clear until the modem step.
     st.immobilizer_state =
         im.running
-            ? p914::immobilizerState(static_cast<p914::ImmobilizerMode>(im.can_mode), false)
+            ? p914::immobilizerState(static_cast<p914::ImmobilizerMode>(im.can_mode),
+                                     remote_task::linkUp())
             : cfg::kImmobilizerStateNa;
     st.seq = status_seq++;
     p914::CanFrame f;
@@ -233,11 +236,17 @@ void setup() {
                   g_board_summary);
   }
   if (!g_blocked) {
-    Serial.println("GPS: none on Node C (the BN-220 is on Node F); the immobilizer has no speed input");
     const bool power_on = g_boot.reset_reason == selftest::reset::kPowerOn;
     g_immob_started = immobilizer_task::begin(power_on);
     if (!g_immob_started) {
       Serial.println("Immobilizer: FAILED to start - relay held OFF, the car can run");
+    }
+    // Choice C15: a boot after a power loss while security is on.
+    immob::Mode saved = immob::Mode::kDisarmed;
+    const bool lost_power = power_on && g_immob_started && immobilizer_task::savedMode(saved) &&
+                            saved != immob::Mode::kDisarmed;
+    if (g_immob_started && !remote_task::begin(lost_power)) {
+      Serial.println("Remote: FAILED to start - no texts, the immobilizer still works");
     }
     const bool leds_ok = shift_light_task::begin();
     Serial.printf("Shift light: %s (%u LEDs on GPIO%u)\r\n",

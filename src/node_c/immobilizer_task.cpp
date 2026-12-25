@@ -11,6 +11,7 @@
 
 #include "config.h"
 #include "pins.h"
+#include "remote_task.h"
 
 // The saved mode is sent as-is in 0x310 (docs/can_map.md).
 static_assert(static_cast<uint8_t>(immob::Mode::kDisarmed) ==
@@ -49,9 +50,13 @@ auth::SecretRecord g_button_code;
 StaticQueue_t g_queue_buf;
 uint8_t g_queue_storage[cfg::kImmobQueueLen * sizeof(Request)];
 QueueHandle_t g_queue = nullptr;
+StaticQueue_t g_reply_buf;
+uint8_t g_reply_storage[sizeof(immob::Result)];
+QueueHandle_t g_reply = nullptr;
 
 portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 Snapshot g_snap;
+immob::Mode g_boot_mode = immob::Mode::kDisarmed;
 
 uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
@@ -72,29 +77,35 @@ void saveMode() {
 void reportEvents(uint16_t ev) {
   using namespace immob::event;
   if (ev & kModeChanged) saveMode();
-  if (ev & kRestartBlocked) Serial.println("[IMMOB] ALERT: restart blocked (relay ON)");
-  if (ev & kKeyOnWhileArmed) Serial.println("[IMMOB] ALERT: key turned on while ARMED");
+  if (ev & kRestartBlocked) {
+    Serial.println("[IMMOB] ALERT: restart blocked (relay ON)");
+    remote_task::alert(remote_task::Alert::kRestartBlocked);
+  }
+  if (ev & kKeyOnWhileArmed) {
+    Serial.println("[IMMOB] ALERT: key turned on while ARMED");
+    remote_task::alert(remote_task::Alert::kKeyOnWhileArmed);
+  }
   if (ev & kBlockWaiting) {
-    Serial.println("[IMMOB] key on: block still pending (car not known to be stationary); "
+    Serial.println("[IMMOB] key on: block still pending (key was off less than 2 min); "
                    "relay stays OFF");
   }
-  if (ev & kBlockSkipped) {
-    Serial.println("[IMMOB] key on: GPS shows the car moving; relay stays OFF this time");
+  if (ev & kKeyOnTooSoon) {
+    Serial.println("[IMMOB] key on: key was off less than 2 min; relay stays OFF this time");
   }
   if (ev & kFault) {
     Serial.printf("[IMMOB] ALERT: FAULT - %s. Relay held OFF, the car can run. "
                   "'immob clear' after fixing it.\r\n",
                   immob::faultName(g_im.fault()));
+    remote_task::alert(remote_task::Alert::kFault);
   }
 }
 
 void printStatus(const Snapshot& s) {
-  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s speed=%s button=%s%s blocked=%lu "
+  Serial.printf("[IMMOB] mode=%s relay=%s key=%s circuit=%s keyoff=%lus button=%s%s blocked=%lu "
                 "fault=%s\r\n",
                 s.fault != immob::Fault::kNone ? "FAULT" : immob::modeName(s.mode),
                 s.relay_on ? "ON" : "OFF", s.key_on ? "ON" : "OFF",
-                s.feedback_live ? "live" : "dead",
-                !s.gps_trusted ? "unknown (no GPS)" : s.stationary ? "stationary" : "moving/settling",
+                s.feedback_live ? "live" : "dead", static_cast<unsigned long>(s.key_off_s),
                 s.button_code_set ? "set" : "NOT SET",
                 s.button_locked ? " (locked out)" : "",
                 static_cast<unsigned long>(s.restarts_blocked), immob::faultName(s.fault));
@@ -104,7 +115,9 @@ void handleRequest(const Request& r, uint32_t now_ms) {
   switch (r.kind) {
     case RequestKind::kCommand: {
       const immob::Result res = g_im.command(r.command, now_ms);
-      Serial.printf("[IMMOB] console %s: %s\r\n", immob::commandName(r.command),
+      if (r.reply) xQueueOverwrite(g_reply, &res);
+      Serial.printf("[IMMOB] %s %s: %s\r\n", r.reply ? "text" : "console",
+                    immob::commandName(r.command),
                     immob::resultName(res));
       return;
     }
@@ -144,6 +157,7 @@ void handleButton(uint32_t now_ms) {
     Serial.printf("[IMMOB] button code OK: RELEASE %s\r\n", immob::resultName(res));
   } else if (g_lockout.fail(now_ms)) {
     Serial.println("[IMMOB] ALERT: 3 wrong button codes - button locked out for 15 minutes");
+    remote_task::alert(remote_task::Alert::kButtonLockout);
   } else {
     Serial.printf("[IMMOB] wrong button code (%u of %u)\r\n", g_lockout.strikes(),
                   cfg::kButtonMaxStrikes);
@@ -175,8 +189,6 @@ void immobTask(void*) {
     in.now_ms = now;
     in.key_on = keyOn();
     in.feedback_live = feedbackLive();
-    // No GPS on Node C (the BN-220 is on Node F): in.gps_trusted stays false
-    // until the key-off timer rule replaces the speed rule (docs/node_c.md).
     const immob::Output out = g_im.update(in);
     driveRelay(out.relay_on);  // first, before any printing or NVS write
     reportEvents(out.events);
@@ -190,8 +202,7 @@ void immobTask(void*) {
     s.key_on = g_im.keyOn();
     s.relay_on = out.relay_on;
     s.feedback_live = in.feedback_live;
-    s.gps_trusted = in.gps_trusted;
-    s.stationary = g_im.stationaryFresh(now);
+    s.key_off_s = g_im.keyOffMs(now) / 1000;
     s.button_code_set = auth::isSet(g_button_code);
     s.button_locked = g_lockout.locked(now);
     s.button_lock_s = g_lockout.remainingMs(now) / 1000;
@@ -226,6 +237,7 @@ bool begin(bool power_on_reset) {
     }
   }
   const immob::Mode mode = immob::modeFromByte(saved);
+  g_boot_mode = mode;
   const bool key = keyOn();
   g_im.begin(mode, key, nowMs());
 
@@ -240,9 +252,15 @@ bool begin(bool power_on_reset) {
 
   g_queue = xQueueCreateStatic(cfg::kImmobQueueLen, sizeof(Request), g_queue_storage,
                                &g_queue_buf);
-  if (g_queue == nullptr) return false;
+  g_reply = xQueueCreateStatic(1, sizeof(immob::Result), g_reply_storage, &g_reply_buf);
+  if (g_queue == nullptr || g_reply == nullptr) return false;
   return xTaskCreatePinnedToCore(immobTask, "immob", cfg::kImmobTaskStack, nullptr,
                                  cfg::kImmobTaskPrio, nullptr, ARDUINO_RUNNING_CORE) == pdPASS;
+}
+
+bool savedMode(immob::Mode& out) {
+  out = g_boot_mode;
+  return g_prefs_ok;
 }
 
 Snapshot snapshot() {
@@ -254,6 +272,17 @@ Snapshot snapshot() {
 
 bool request(const Request& r) {
   return g_queue != nullptr && xQueueSend(g_queue, &r, 0) == pdTRUE;
+}
+
+bool execute(immob::Command command, immob::Result& result) {
+  if (g_reply == nullptr) return false;
+  xQueueReset(g_reply);
+  Request r;
+  r.kind = RequestKind::kCommand;
+  r.command = command;
+  r.reply = true;
+  return request(r) &&
+         xQueueReceive(g_reply, &result, pdMS_TO_TICKS(cfg::kImmobReplyTimeoutMs)) == pdTRUE;
 }
 
 }  // namespace immobilizer_task
