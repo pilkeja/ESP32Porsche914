@@ -56,3 +56,4 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 ## Changes
 - One sensor or feature per change. Output only new or modified files plus `wokwi/<node>/diagram.json` updates.
 - Update the affected pages in `wiki/` in the same PR (friendly language, no low-level detail; `docs/` stays the source of truth). A workflow publishes `wiki/` to the GitHub Wiki on merge.
+- Skills under `.claude/skills/` are third-party, general-purpose guidance. Where one disagrees with this file or `docs/`, this file and `docs/` win.
