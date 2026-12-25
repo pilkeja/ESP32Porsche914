@@ -12,7 +12,7 @@
 #include "config.h"
 #include "pins.h"
 
-// The saved mode is sent as-is in 0x301 (docs/can_map.md).
+// The saved mode is sent as-is in 0x310 (docs/can_map.md).
 static_assert(static_cast<uint8_t>(immob::Mode::kDisarmed) ==
                   static_cast<uint8_t>(p914::ImmobilizerMode::kDisarmed) &&
               static_cast<uint8_t>(immob::Mode::kArmed) ==

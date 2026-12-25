@@ -37,7 +37,7 @@ constexpr uint32_t kCanBusOffBackoffMaxMs = 5000;
 constexpr uint32_t kCanBusOffMaxRetries = 10;
 constexpr uint32_t kCanBusOffStableMs = 10000;
 
-constexpr uint8_t kNodeId = p914::kNodeGps;  // Node C
+constexpr uint8_t kNodeId = p914::kNodeSecurity;  // Node C
 
 // ---------------------------------------------------------------------------
 // Tasks
@@ -60,13 +60,13 @@ constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------
 // CAN frames from docs/can_map.md. The BN-220 GPS moved to Node F, so Node C
-// no longer sends the GPS frames 0x300 and 0x050; it keeps sending 0x301
+// no longer sends the GPS frames 0x300 and 0x050; it sends 0x310
 // (immobilizer state) until the security status gets its own frame 0x310.
 // ---------------------------------------------------------------------------
 constexpr uint32_t kFrameTaskPeriodMs = 20;
 constexpr uint32_t kFrameTaskStack = 3072;
 constexpr uint32_t kFrameTaskPrio = 3;
-constexpr uint32_t kFrameStatusPeriodMs = 200;  // 0x301, 5 Hz
+constexpr uint32_t kFrameStatusPeriodMs = 200;  // 0x310, 5 Hz
 
 // ---------------------------------------------------------------------------
 // Immobilizer (step 3). The rule and its timings: docs/node_c.md "How the
@@ -94,7 +94,7 @@ constexpr uint32_t kConsoleTaskStack = 4096;
 constexpr uint32_t kConsoleTaskPrio = 1;
 constexpr size_t kConsoleLineMax = 64;
 
-// 0x301 immobilizer_state when the immobilizer is not running.
+// 0x310 immobilizer_state when the immobilizer is not running.
 constexpr uint8_t kImmobilizerStateNa = 0xFF;
 
 // ---------------------------------------------------------------------------

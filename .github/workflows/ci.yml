@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # Every board env in platformio.ini. Add new node envs here.
-        env: [node_a, node_a_bringup, node_a_bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, node_e, node_e_wokwi, node_b_bringup, node_b, rpm_gen]
+        env: [node_a, node_a_bringup, node_a_bringup_wokwi, node_c, node_c_wokwi, node_c_bringup, node_c_bringup_wokwi, node_e, node_e_wokwi, node_f, node_f_wokwi, node_b_bringup, node_b, rpm_gen]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6

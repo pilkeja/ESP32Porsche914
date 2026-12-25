@@ -1,8 +1,6 @@
 # P914 CAN message map
 
-Protocol version 10 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0; 10: shift light frame 0x400 from the dash to Node C). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
-
-**Planned (protocol 8, not built yet):** 0x050, 0x300 and 0x301 move to a new GPS node, Node F (node 6, heartbeat 0x706), with the same layouts; byte 6 of 0x301 becomes reserved, and Node C sends its immobilizer state in a new 0x310. **Interim (2026-12-18, step 6):** Node C no longer sends 0x050 and 0x300 (it has no GPS), and its 0x301 carries only `immobilizer_state` with every GPS field "not available"; nobody sends 0x050 and 0x300 until Node F is built. The tables below stay as they are until the protocol 8 change, which updates this file, `p914.dbc` and `lib/p914_can` together. See [node_f_gps.md](node_f_gps.md#can-protocol-8-with-the-gps-moves-to-node-f-change).
+Protocol version 11 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0; 10: shift light frame 0x400 from the dash to Node C; 11: 0x050, 0x300 and 0x301 come from the new GPS node, Node F, with heartbeat 0x706, byte 6 of 0x301 is reserved, and Node C sends its immobilizer state in 0x310). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -22,15 +20,16 @@ Protocol version 10 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup
 |---|---|---|
 | A: Engine bay | 1 | 0x100-0x10F, 0x120-0x1FF, 0x681, heartbeat 0x701 |
 | B: Dash | 2 | 0x400, 0x602, 0x682, heartbeat 0x702 |
-| C: Cellular / GPS | 3 | 0x050, 0x300-0x3FF, 0x603, 0x683, heartbeat 0x703 |
+| C: Security / cellular | 3 | 0x310-0x3FF, 0x603, 0x683, heartbeat 0x703 |
 | D: Chassis (future) | 4 | 0x200-0x2FF, 0x604, 0x684, heartbeat 0x704 |
 | E: Knock monitor | 5 | 0x110-0x11F, 0x605 (reserved), 0x685, heartbeat 0x705 |
+| F: GPS | 6 | 0x050, 0x300-0x30F, 0x606 (reserved), 0x686, heartbeat 0x706 |
 
 ## Frames
 
 | ID | Sender | Rate | Payload (bytes 0-7) |
 |---|---|---|---|
-| 0x050 | C | 1 Hz | [u32 unix_s][u16 ms][u8 time_source: 0 none, 1 GPS, 2 RTC][u8 seq] |
+| 0x050 | F | 1 Hz | [u32 unix_s][u16 ms][u8 time_source: 0 none, 1 GPS, 2 RTC][u8 seq] |
 | 0x100 | A | 50 Hz | [u16 rpm][u16 tps_x10 %][u16 map_kpa_x10][u8 status: rpm, tps, map][u8 seq] |
 | 0x101 | A | 10 Hz | [u16 rpm_raw unfiltered][u16 period_us/10][u8 rpm_bits: bit0 engine stopped, bit1 glitch seen][u8 glitches in window][u8 rsv][u8 seq] |
 | 0x102 | A | 20 Hz | [u16 oil_psi_x10][u16 fuel_psi_x10][u16 afr_x100][u8 status: oil, fuel, afr][u8 seq] |
@@ -43,11 +42,12 @@ Protocol version 10 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup
 | 0x111 | E | 2 Hz | [u16 background1][u16 background2][u16 rpm][u8 diag_bits][u8 seq] |
 | 0x1F0 | A | 1 Hz, rotating | [u8 index][u8 fault_flags][u16 raw][u32 detail]: one record per frame; index 0xFF = node health (free heap, free PSRAM, logger state), 0xFE = board check, 0xFD = sensor setup, 6, 7, 8, 14 = thermocouple CHT1 / CHT2 / EGT1 / EGT2 |
 | 0x200 | D | 100 Hz | [4 x u12 travel_mm_x10 packed in 6 bytes][u8 status: fl, fr, rl, rr][u8 seq] |
-| 0x300 | C | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
-| 0x301 | C | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 immobilizer_state][u8 seq] |
+| 0x300 | F | 10 Hz | [i32 lat_e7][i32 lon_e7] (no room for status; it lives in 0x301) |
+| 0x301 | F | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 rsv 0xFF][u8 seq] |
+| 0x310 | C | 5 Hz | [u8 immobilizer_state][u8 rsv 0xFF x6][u8 seq] |
 | 0x400 | B | 20 Hz | [u8 flags: bit0 RPM lights on, bit1 alert takes over, bit2 alert flash red][u8 brightness_pct][5 x u8 rsv 0][u8 seq] |
-| 0x600 + node | B, C, D, E | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
-| 0x680 + node | A, B, C, D, E | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
+| 0x600 + node | B, C, D, E, F | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
+| 0x680 + node | A, B, C, D, E, F | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
 | 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
 
 ### Commands
@@ -73,7 +73,7 @@ Estimated load: about 253 frames/s, roughly 33 kbit/s or about 7% of the bus (ab
 - **Set fuel (command 2):** sent by the dash Settings > Fuel screen. Absolute values, so the dash resends it after 0.5 s without an answer, or after busy, up to 4 times. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `fuel1_pct` is above 100 or an octane number is outside 80-120; engine running while the engine turns (fuel changes at a fill-up, not on the move); busy when it comes less than 250 ms after the previous accepted change (an NVS wear guard, shared with set installed); save failed when NVS could not be written (nothing changed). The reply carries the blend Node A holds after the command, so a refused command still tells the dash what is saved. Console bench test (self-test loopback only): `dash fuel <pct1> <oct1> <oct2>`.
 - **Heartbeat `node_state`:** 0 booting, 1 running, 2 degraded (running, but a sensor or service failed), 3 fault.
 - **Heartbeat `reset_reason`:** the sender's own reset cause. ESP32 nodes send `esp_reset_reason_t` (0 unknown, 1 power-on, 3 software, 4 panic, 6 task watchdog, 9 brownout, ...). 0xFF = unknown.
-- **Heartbeat `node specific`:** Node A and Node E send the low byte of their boot counter (kept in NVS).
+- **Heartbeat `node specific`:** Nodes A, E and F send the low byte of their boot counter (kept in NVS).
 - **0x1F0 `fault_flags`:** bit 0 stale, bit 1 out of range, bit 2 open circuit, bit 3 short circuit, bit 4 not initialized, bit 5 comm error. 0 = OK.
 - **0x1F0 index 0xFF (node health):** `fault_flags` = OR of every sensor's faults; `raw` = free internal heap in KiB; `detail` = [u16 free_psram_kib][u8 logger_state][u8 rsv]. `logger_state` is the SD card logger: 0 off (not started yet), 1 logging, 2 error (card full, write failed, log file could not be created, or the card answers but its format cannot be read; Node A reports `node_state` 2 degraded), 0xFF not fitted (no card answered). The logger retries the card by itself; the reason is on Node A's console (`log`).
 - **0x1F0 index 0xFE (board check):** the result of Node A's boot-time board check (hardware gate). Byte 1 = verdict: 0 pass, 1 pass with warnings, 2 fail (live operation blocked), 0xFF not run. `raw` = u16 fail mask; `detail` = [u16 warn mask][u8 reset_streak: crash or brownout resets in a row, 0xFF = not available][u8 bringup_version: bring-up firmware version that passed on this board, 0 = never]. Mask bits: 0 chip, 1 flash size, 2 flash read/write, 3 PSRAM size, 4 PSRAM pattern, 5 internal RAM, 6 eFuse, 7 NVS, 8 GPIO, 9 ADC, 10 CAN loopback, 11 CAN bus, 12 5 V supply, 13 battery, 14 reset history, 15 bring-up record.
@@ -82,11 +82,11 @@ Estimated load: about 253 frames/s, roughly 33 kbit/s or about 7% of the bus (ab
 - **0x1F0 rotation:** 0x1F0 rotates four slots, one record per frame: node health (0xFF), board check (0xFE), sensor setup (0xFD), then one thermocouple record (6, 7, 8 in turn). Each of the first three repeats every 4 s, each thermocouple record every 12 s.
 - **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
 - **Set installed (command 1, 0x602 to Node A, reply 0x681):** sent by the dash Sensors screen. Every sensor channel whose bit is set in `change_mask` becomes installed (its bit in `installed_bits` is 1) or not installed (0); the other channels keep their setting. Bits are the 0x1F0 sensor setup bits (0 RPM ... 12 5 V sensor supply). Node A saves the result in NVS and answers with its `installed_mask` after the command and the command's `token`, so the dash can match the answer and shows Node A's real list even when the command is refused. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `change_mask` is 0, names a channel above 12, or `installed_bits` has a bit outside `change_mask`; engine running while RPM is installed and the engine turns (settings change only when stopped, as on the dash); busy when it comes less than 250 ms after the previous accepted one (an NVS wear guard); save failed when NVS could not be written (nothing changed). The command sets absolute values, so the dash simply sends it again after 0.5 s without an answer, or after busy, up to 4 times. The new list also shows in the next 0x1F0 sensor setup record. While Node A runs its self-test loopback (bench and Wokwi), its console command `dash install <name> on|off` sends this command itself so the whole path can be tested without Node B.
-- **0x681 / 0x683 / 0x685 self-test echo:** at boot Node A (and Node C, Node E) sends a few frames on its own reply ID (0x681, 0x683, 0x685) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
+- **0x681 / 0x683 / 0x685 / 0x686 self-test echo:** at boot Node A (and Nodes C, E and F) sends a few frames on its own reply ID (0x681, 0x683, 0x685, 0x686) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x300 / 0x301 without a fix:** latitude and longitude 0x7FFFFFFF, speed and heading 0xFFFF; `sats` and `fix_type` are 0xFF when no GPS data arrives at all.
 - **0x050:** `time_source` 0 (none) and `unix_s` 0xFFFFFFFF until the GPS has valid UTC date and time; `ms` is then 0xFFFF.
-- **0x301 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed), 4 block pending (a KILL was accepted while the car was running or moving; the block starts at the next safe key-on, protocol 6); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
+- **0x310 `immobilizer_state`:** bits 0-2 = mode: 0 disarmed (security off), 1 armed (will block a restart when triggered), 2 immobilized (restart blocked now), 3 fault (immobilizer self-check failed), 4 block pending (a KILL was accepted while the car was running or moving; the block starts at the next safe key-on, protocol 6); bit 7 = cellular link up (remote commands can reach Node C); bits 3-6 reserved 0. 0xFF = not available. The immobilizer decision is made on Node C; this field is status only, and Node B shows it as the security icon ([node_b_ui.md](node_b_ui.md#security-indicator)).
 - **0x101 `glitches`:** edges rejected as glitches (closer than the minimum edge gap) over the last 100 ms, one 0x101 period; saturates at 254, 0xFF = not available. `glitch seen` is set while it is above 0. `rpm_bits` reads 0 when no RPM sensor is fitted; the 0x100 status byte says so.
 - **RPM stopped:** no ignition edge for 250 ms means the engine is stopped: 0x100 `rpm` = 0 with state OK (engine off is not a fault), `engine stopped` set, and `rpm_raw` = 0 and `period_us/10` = 0xFFFF in 0x101. Above 8500 rpm the value is still sent, with state fault and the out-of-range fault bit.
 - **Analog senders (0x100 TPS and MAP, 0x102, 0x104 battery):** an installed sender reads fault with the open-circuit bit when its output is below its floor (wire off, sender dead), the short-circuit bit when it sits at the 5 V rail, and the out-of-range bit when the calibrated value is outside its plausible range. The wideband AFR reads stale (not ready, no fault) for the first 60 s after boot while its controller heats the probe and holds 0 V. Battery voltage is in mV.

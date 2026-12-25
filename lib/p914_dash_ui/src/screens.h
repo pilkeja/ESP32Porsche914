@@ -64,7 +64,7 @@ class StartupPage : public Page {
   void setHold(bool hold);  // "TAP TO CONTINUE" in place of the page counter
 
  private:
-  static constexpr size_t kNodes = 5;  // engine, dash, GPS, chassis, knock
+  static constexpr size_t kNodes = 6;  // engine, dash, security, GPS, knock, chassis
   lv_obj_t* addRow(lv_obj_t* list, const char* name, size_t slot);
   lv_obj_t* list_ = nullptr;
   lv_obj_t* page_label_ = nullptr;
@@ -191,7 +191,7 @@ class DiagPage : public Page {
   const char* title() const override { return "DIAGNOSTICS"; }
 
  private:
-  static constexpr size_t kNodeRows = 5;  // engine, dash, GPS, chassis, knock
+  static constexpr size_t kNodeRows = 6;  // engine, dash, security, GPS, knock, chassis
   lv_obj_t* node_row_[kNodeRows] = {};
   lv_obj_t* node_name_[kNodeRows] = {};
   lv_obj_t* node_pill_[kNodeRows] = {};
@@ -215,7 +215,7 @@ class SensorsPage : public Page {
   // The 14 sensor channels in p914::sensor_channel order (minus the 5 V supply
   // monitor): they are the first 14 dash::Sig values.
   static constexpr size_t kChannels = 14;
-  static constexpr size_t kNodes = 3;      // GPS, knock, chassis
+  static constexpr size_t kNodes = 4;      // security, GPS, knock, chassis
   static void onToggle(lv_event_t* e);
   static void onButton(lv_event_t* e);
   DashUi* ui_ = nullptr;

@@ -1,6 +1,6 @@
 # Node F: GPS node (spec)
 
-**Status: proposed 2026-12-16** (James chose a new small GPS node for the BN-220 on 2026-12-16; this spec is for his review). Node F is a small node with one job: read the Beitian BN-220 GPS and put time, position and speed on the CAN bus for the dash, the SD logger and the garage Wi-Fi rules. The system design is in [architecture.md](architecture.md), the CAN layouts in [can_map.md](can_map.md), the coding rules in [../CLAUDE.md](../CLAUDE.md).
+**Status: firmware and dash side built 2026-12-25** (James chose a new small GPS node for the BN-220 on 2026-12-16). Not yet run in Wokwi or on a real board: there is no Node F hardware yet. Node F is a small node with one job: read the Beitian BN-220 GPS and put time, position and speed on the CAN bus for the dash, the SD logger and the garage Wi-Fi rules. The system design is in [architecture.md](architecture.md), the CAN layouts in [can_map.md](can_map.md), the coding rules in [../CLAUDE.md](../CLAUDE.md).
 
 ## Why its own node
 
@@ -45,7 +45,7 @@
 - If the GPS stops sending for 2 s, the link goes back to probing (115200, then 9600) and sends the full setup again; after 3 silent probe rounds it reports "no GPS" and retries every 10 s. Lost links and checksum errors are counted and printed on the console every 5 s (`[GPS] ...`).
 - When the GPS has no fix or no data: 0x300 sends 0x7FFFFFFF for latitude and longitude, 0x301 sends 0xFFFF speed and heading, with the satellite count and fix type 0 while the GPS talks but has no fix, or 0xFF for both when no GPS data arrives at all, and 0x050 sends time source 0 with 0xFFFFFFFF seconds. A GPS fault makes Node F's heartbeat state "degraded".
 
-## CAN (protocol 8, with the "GPS moves to Node F" change)
+## CAN (protocol 11)
 
 Node F is node 6: it sends 0x050, 0x300-0x30F, 0x606 (reserved), 0x686 and heartbeat 0x706.
 
@@ -53,14 +53,14 @@ Node F is node 6: it sends 0x050, 0x300-0x30F, 0x606 (reserved), 0x686 and heart
 |---|---|---|
 | 0x050 | 1 Hz | GPS time, same layout as today |
 | 0x300 | 10 Hz | Latitude, longitude, same layout |
-| 0x301 | 5 Hz | Speed, heading, satellites, fix type, same layout; byte 6 (`immobilizer_state`) becomes reserved 0xFF, because the security state moves to Node C's new 0x310 |
+| 0x301 | 5 Hz | Speed, heading, satellites, fix type, same layout; byte 6 is reserved (0xFF): the security state moved to Node C's 0x310 |
 | 0x706 | 1 Hz | Heartbeat; `node specific` = low byte of the boot counter, like Nodes A and E |
 
-What uses it, unchanged apart from the sender: the dash MPH and "No GPS fix" (0x301), the dash RTC (0x050), the SD logger's wall-clock time (0x050), and the garage Wi-Fi rule that ends or refuses a session while the car moves (0x301). The dash's "GPS NODE LOST" banner follows Node F's heartbeat instead of Node C's.
+What uses it, unchanged apart from the sender: the dash MPH and "No GPS fix" (0x301), the dash RTC (0x050), the SD logger's wall-clock time (0x050), and the garage Wi-Fi rule that ends or refuses a session while the car moves (0x301). The dash's "GPS NODE LOST" banner follows Node F's heartbeat; Node C has its own "SECURITY NODE LOST".
 
 ## Build order
 
-1. **GPS moves to Node F (one change, protocol 8):** `src/node_f/`, envs and CI, `pins::gps_node`, 0x050 / 0x300 / 0x301 from Node F, Node C stops its GPS and sends 0x310, the dash reads 0x310 for the shield and Node F's heartbeat for "GPS NODE LOST", `can_map.md`, `p914.dbc` and `lib/p914_can` together, Wokwi diagram, wiki.
+1. **GPS moves to Node F (one change, protocol 11, built 2026-12-25):** `src/node_f/`, envs and CI, `pins::gps_node`, 0x050 / 0x300 / 0x301 from Node F, Node C stops its GPS and sends 0x310, the dash reads 0x310 for the shield and Node F's heartbeat for "GPS NODE LOST", `can_map.md`, `p914.dbc` and `lib/p914_can` together, Wokwi diagram, wiki.
 2. **Hardware:** `node_a_bringup` on the Node F board (bare board, USB, GPIO 4-5 jumper) before anything else, then the BN-220 on the bench, then in the car.
 
 ## Testing
@@ -68,6 +68,6 @@ What uses it, unchanged apart from the sender: the dash MPH and "No GPS fix" (0x
 | Part | How |
 |---|---|
 | UBX parsing, setup, conversions | `pio test -e native` (existing `lib/p914_gps` tests) |
-| Node F firmware with a GPS | Wokwi, BN-220 chip model with sliders for speed, heading, satellites and fix |
+| Node F firmware with a GPS | Wokwi (`wokwi/node_f/`), BN-220 chip model with sliders for speed, heading, satellites and fix |
 | Real BN-220 | Bench after the bring-up passes: 10 Hz NAV-PVT at 115200, time to first fix outdoors |
 | In the car | Reception through the chosen mounting spot, speed against the speedometer, EMI from the ignition |

@@ -343,7 +343,7 @@ void packGpsStatus(const GpsStatus& in, CanFrame& out) {
   putU16(&out.data[2], in.heading_x10);
   out.data[4] = in.sats;
   out.data[5] = in.fix_type;
-  out.data[6] = in.immobilizer_state;
+  out.data[6] = kNaU8;  // reserved
   out.data[7] = in.seq;
 }
 
@@ -353,7 +353,20 @@ bool decodeGpsStatus(const CanFrame& in, GpsStatus& out) {
   out.heading_x10 = getU16(&in.data[2]);
   out.sats = in.data[4];
   out.fix_type = in.data[5];
-  out.immobilizer_state = in.data[6];
+  out.seq = in.data[7];
+  return true;
+}
+
+void packSecurity(const SecurityFrame& in, CanFrame& out) {
+  startFrame(kIdSecurity, out);
+  out.data[0] = in.immobilizer_state;
+  for (size_t i = 1; i < 7; ++i) out.data[i] = kNaU8;  // reserved
+  out.data[7] = in.seq;
+}
+
+bool decodeSecurity(const CanFrame& in, SecurityFrame& out) {
+  if (!matches(in, kIdSecurity)) return false;
+  out.immobilizer_state = in.data[0];
   out.seq = in.data[7];
   return true;
 }

@@ -274,7 +274,7 @@ void test_nodes_on_diagnostics() {
   TEST_ASSERT_FALSE(v.node[p914::kNodeKnock].fitted);
   TEST_ASSERT_TRUE(v.node[p914::kNodeGps].fitted);
   TEST_ASSERT_FALSE(v.node[p914::kNodeGps].online);
-  r.b.run(3000);  // Node C never heard: lost after the grace time
+  r.b.run(3000);  // Node F never heard: lost after the grace time
   v = r.view();
   TEST_ASSERT_TRUE(v.node[p914::kNodeGps].lost);
   TEST_ASSERT_EQUAL_STRING("LOST", v.node[p914::kNodeGps].state);

@@ -5,7 +5,7 @@ namespace dash {
 SecurityStatus securityStatus(const DashStore& store, int64_t now_us) {
   using p914::ImmobilizerMode;
   using p914::NodeState;
-  constexpr uint8_t kNode = p914::kNodeGps;
+  constexpr uint8_t kNode = p914::kNodeSecurity;
 
   SecurityStatus s;
   if (!store.nodeFitted(kNode)) return s;  // hidden
@@ -26,9 +26,9 @@ SecurityStatus securityStatus(const DashStore& store, int64_t now_us) {
   if (store.heartbeat(kNode).node_state == NodeState::kFault) {
     return attention(SecurityIssue::kNodeFault);
   }
-  if (!store.gpsStatusFresh(now_us)) return attention(SecurityIssue::kNoStatus);
+  if (!store.securityFresh(now_us)) return attention(SecurityIssue::kNoStatus);
 
-  const uint8_t state = store.gpsStatus().immobilizer_state;
+  const uint8_t state = store.securityFrame().immobilizer_state;
   switch (p914::immobilizerMode(state)) {
     case ImmobilizerMode::kImmobilized:
       s.icon = SecurityIcon::kImmobilized;

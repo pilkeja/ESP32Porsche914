@@ -79,9 +79,9 @@ clang --target=wasm32 -ffreestanding -nostdlib -isystem wokwi/chips \
   -Wall -Wextra -Werror -O2 -o wokwi/chips/ads1115.chip.wasm wokwi/chips/ads1115.chip.c
 ```
 
-## BN-220 GPS model (Node C)
+## BN-220 GPS model (Node F)
 
-`bn220.chip.*` stands in for the Beitian BN-220 (it was on Node C; it moves to Node F, and is in no diagram right now). Pins GND, VCC, TX
+`bn220.chip.*` stands in for the Beitian BN-220 (on Node F, `wokwi/node_f/`). Pins GND, VCC, TX
 and RX. Like the real receiver it starts at 9600 baud with one NMEA GGA sentence a second. It
 answers each UBX CFG-PRT / CFG-RATE / CFG-MSG with an ACK, then follows them: CFG-PRT moves it to 115200 baud,
 CFG-RATE sets the update rate, CFG-MSG turns NAV-PVT on. After that it sends a 92-byte UBX-NAV-PVT at the set
@@ -92,7 +92,7 @@ Sliders: **Speed (km/h)**, **Heading (deg)**, **Satellites**, **Fix** (0 none, 2
 (0 none, 1 silent, like an unplugged cable).
 
 It does not cover real reception, accuracy changes, cold-start time or anything beyond the three CFG messages
-Node C sends. It builds like `ads1115.chip.c` (plain clang, no sysroot):
+Node F sends. It builds like `ads1115.chip.c` (plain clang, no sysroot):
 
 ```sh
 clang --target=wasm32 -ffreestanding -nostdlib -isystem wokwi/chips \

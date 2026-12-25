@@ -15,6 +15,7 @@ constexpr uint32_t kPeriodTempsMs = 200;       // 0x103
 constexpr uint32_t kPeriodSlowMs = 500;        // 0x104
 constexpr uint32_t kPeriodTemps2Ms = 200;      // 0x105
 constexpr uint32_t kPeriodGpsStatusMs = 200;   // 0x301
+constexpr uint32_t kPeriodSecurityMs = 200;    // 0x310
 constexpr uint32_t kPeriodKnockMs = 50;        // 0x110
 
 struct SigInfo {
@@ -126,6 +127,13 @@ bool DashStore::onFrame(const p914::CanFrame& f, int64_t now_us) {
     gps_ = gs;
     gps_rx_us_ = now_us;
     gps_seen_ = true;
+    return true;
+  }
+  p914::SecurityFrame sec;
+  if (p914::decodeSecurity(f, sec)) {
+    security_ = sec;
+    security_rx_us_ = now_us;
+    security_seen_ = true;
     return true;
   }
   p914::Knock k;
@@ -262,6 +270,11 @@ int64_t DashStore::knockLastEventUs(size_t bank) const {
 bool DashStore::gpsStatusFresh(int64_t now_us) const {
   return gps_seen_ && !nodeLost(p914::kNodeGps, now_us) &&
          fresh(gps_rx_us_, kPeriodGpsStatusMs, now_us);
+}
+
+bool DashStore::securityFresh(int64_t now_us) const {
+  return security_seen_ && !nodeLost(p914::kNodeSecurity, now_us) &&
+         fresh(security_rx_us_, kPeriodSecurityMs, now_us);
 }
 
 }  // namespace dash

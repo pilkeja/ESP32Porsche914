@@ -92,7 +92,7 @@ On the Engine tuning screen each side of the engine gets a segmented bar, in the
 
 ## Speed (MPH)
 
-Speed comes from the BN-220 GPS, which connects to Node C. Until Node C is built, MPH shows dashes.
+Speed and the satellite count come from the BN-220 GPS on its own small board, the [[GPS Node|GPS-Node]]. Until that board is on the bus, MPH shows dashes and Diagnostics says NOT FITTED under GPS satellites. When you plug it in, the dash finds it by itself: nothing to change or upload.
 
 ## When it gets built
 

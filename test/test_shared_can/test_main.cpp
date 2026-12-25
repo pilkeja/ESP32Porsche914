@@ -269,7 +269,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(10, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(11, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -315,7 +315,10 @@ void test_heartbeat_decode_node_range() {
   f.id = 0x705;  // Node E, the knock node
   TEST_ASSERT_TRUE(p914::decodeHeartbeat(f, node, hb));
   TEST_ASSERT_EQUAL_UINT8(p914::kNodeKnock, node);
-  f.id = 0x706;  // beyond the last node
+  f.id = 0x706;  // Node F, the GPS node
+  TEST_ASSERT_TRUE(p914::decodeHeartbeat(f, node, hb));
+  TEST_ASSERT_EQUAL_UINT8(p914::kNodeGps, node);
+  f.id = 0x707;  // beyond the last node
   TEST_ASSERT_FALSE(p914::decodeHeartbeat(f, node, hb));
 }
 
@@ -488,7 +491,7 @@ void test_engine_frames_reject_other_ids() {
 }
 
 // ---------------------------------------------------------------------------
-// 0x301 GPS status and immobilizer state
+// 0x301 GPS status (Node F) and 0x310 security status (Node C)
 // ---------------------------------------------------------------------------
 void test_gps_status_round_trip() {
   p914::GpsStatus in;
@@ -496,13 +499,12 @@ void test_gps_status_round_trip() {
   in.heading_x10 = 2700;
   in.sats = 9;
   in.fix_type = 3;
-  in.immobilizer_state = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
   in.seq = 17;
 
   CanFrame f;
   p914::packGpsStatus(in, f);
   TEST_ASSERT_EQUAL_HEX32(0x301, f.id);
-  TEST_ASSERT_EQUAL_HEX8(0x81, f.data[6]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[6]);  // reserved
 
   p914::GpsStatus out;
   TEST_ASSERT_TRUE(p914::decodeGpsStatus(f, out));
@@ -510,9 +512,27 @@ void test_gps_status_round_trip() {
   TEST_ASSERT_EQUAL_UINT16(2700, out.heading_x10);
   TEST_ASSERT_EQUAL_UINT8(9, out.sats);
   TEST_ASSERT_EQUAL_UINT8(3, out.fix_type);
+  TEST_ASSERT_EQUAL_UINT8(17, out.seq);
+}
+
+void test_security_round_trip() {
+  p914::SecurityFrame in;
+  in.immobilizer_state = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
+  in.seq = 23;
+  CanFrame f;
+  p914::packSecurity(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x310, f.id);
+  TEST_ASSERT_EQUAL_HEX8(0x81, f.data[0]);
+  for (int i = 1; i < 7; ++i) TEST_ASSERT_EQUAL_HEX8(0xFF, f.data[i]);
+
+  p914::SecurityFrame out;
+  TEST_ASSERT_TRUE(p914::decodeSecurity(f, out));
   TEST_ASSERT_EQUAL(p914::ImmobilizerMode::kArmed, p914::immobilizerMode(out.immobilizer_state));
   TEST_ASSERT_TRUE(p914::immobilizerLinkUp(out.immobilizer_state));
-  TEST_ASSERT_EQUAL_UINT8(17, out.seq);
+  TEST_ASSERT_EQUAL_UINT8(23, out.seq);
+
+  p914::GpsStatus gps;
+  TEST_ASSERT_FALSE(p914::decodeGpsStatus(f, gps));
 }
 
 void test_immobilizer_state_not_available() {
@@ -592,6 +612,9 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x1F0, p914::kIdNodeADiag);
   TEST_ASSERT_EQUAL_HEX16(0x300, p914::kIdGpsPos);
   TEST_ASSERT_EQUAL_HEX16(0x301, p914::kIdGpsStatus);
+  TEST_ASSERT_EQUAL_HEX16(0x310, p914::kIdSecurity);
+  TEST_ASSERT_EQUAL_HEX16(0x703, p914::heartbeatId(p914::kNodeSecurity));
+  TEST_ASSERT_EQUAL_HEX16(0x706, p914::heartbeatId(p914::kNodeGps));
   TEST_ASSERT_EQUAL_HEX16(0x602, p914::cmdId(p914::kNodeDash));
   TEST_ASSERT_EQUAL_HEX16(0x681, p914::replyId(p914::kNodeEngine));
   TEST_ASSERT_EQUAL_HEX16(0x701, p914::heartbeatId(p914::kNodeEngine));
@@ -1119,6 +1142,7 @@ int main() {
   RUN_TEST(test_engine_frames_defaults_are_not_available);
   RUN_TEST(test_engine_frames_reject_other_ids);
   RUN_TEST(test_gps_status_round_trip);
+  RUN_TEST(test_security_round_trip);
   RUN_TEST(test_time_sync_round_trip);
   RUN_TEST(test_gps_pos_round_trip);
   RUN_TEST(test_immobilizer_state_not_available);

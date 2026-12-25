@@ -319,12 +319,20 @@ void uiTask(void*) {
 void canRxTask(void*) {
   subscribeWatchdog("can_rx");
   p914::CanFrame frame;
+  uint8_t node = 0;
+  p914::Heartbeat hb;
   for (;;) {
     esp_task_wdt_reset();
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
     const int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&g_store_mux);
     g_store.onFrame(frame, now_us);
+    // Sensors > Nodes is not saved yet, so a node counts as fitted from its
+    // first heartbeat until power-off.
+    if (p914::decodeHeartbeat(frame, node, hb) && node <= p914::kNodeMax) {
+      g_store.setFittedNodes(
+          static_cast<uint8_t>(g_store.config().fitted_nodes | (1u << node)));
+    }
     portEXIT_CRITICAL(&g_store_mux);
     portENTER_CRITICAL(&g_fuel_mux);
     g_fuel_setter.onFrame(frame);

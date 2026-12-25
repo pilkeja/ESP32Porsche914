@@ -27,7 +27,7 @@ A handful of small computers ("nodes") sit around the car. Each one reads the se
 | **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Redesigned screens, start-up check and alerts built and running on the real board; remaining settings and polish in progress |
 | **C: Security** | Remote immobilizer and texting (stops a *restart*, never a moving car) | LILYGO T-SIM7080G | Board firmware and immobilizer logic built; modem and texting next |
 | **E: Knock monitor** | Listens for engine knock with two sensors | ESP32-S3 DevKitC-1 + TPIC8101 | Built; real-board tuning next |
-| **F: GPS** | MPH, position and clock from a BN-220 GPS | ESP32-S3 DevKitC-1 | Planned |
+| **F: GPS** | MPH, position and clock from a BN-220 GPS | ESP32-S3 DevKitC-1 | Firmware built, no board yet |
 | **D: Chassis** | Suspension travel | ESP32-S3 | Future |
 
 The full plan, by milestone, is on the [Roadmap](https://github.com/pilkeja/ESP32Porsche914/wiki/Roadmap).

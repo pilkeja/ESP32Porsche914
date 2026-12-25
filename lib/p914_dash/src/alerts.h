@@ -37,6 +37,7 @@ enum class AlertId : uint8_t {
   kOverRev,
   kKnock,
   kNodeLostEngine,
+  kNodeLostSecurity,
   kNodeLostGps,
   kNodeLostChassis,
   kNodeLostKnock,

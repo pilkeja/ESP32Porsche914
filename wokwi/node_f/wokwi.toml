@@ -1,0 +1,13 @@
+# Wokwi config for Node F, the GPS (PlatformIO env node_f_wokwi).
+# In VS Code: F1 > "Wokwi: Select Config File" > wokwi/node_f/wokwi.toml.
+# Paths are relative to this file.
+[wokwi]
+version = 1
+firmware = "../../.pio/build/node_f_wokwi/firmware.merged.bin"
+elf = "../../.pio/build/node_f_wokwi/firmware.elf"
+
+# BN-220 GPS model (Wokwi has no GPS part).
+# Source and build steps: wokwi/chips/README.md
+[[chip]]
+name = 'bn220'  # used in diagram.json as "chip-bn220"
+binary = '../chips/bn220.chip.wasm'

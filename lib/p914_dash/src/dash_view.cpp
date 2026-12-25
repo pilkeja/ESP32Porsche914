@@ -190,7 +190,7 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   }
   applyAlert(al, out.rpm, AlertId::kOverRev, AlertId::kCount);
 
-  // Speed from Node C's 0x301; shown when Node C is fitted.
+  // Speed from Node F's 0x301; shown when Node F is fitted.
   out.gps_fitted = st.nodeFitted(p914::kNodeGps);
   const p914::GpsStatus& gs = st.gpsStatus();
   const bool gps_fresh = st.gpsStatusFresh(now_us);

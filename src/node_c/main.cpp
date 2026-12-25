@@ -2,10 +2,10 @@
 //
 // Steps 1-3 of docs/node_c.md, retargeted to the T-SIM7080G: board check at
 // every boot, CAN with bus-off recovery, the 1 Hz heartbeat 0x703, the
-// immobilizer state in 0x301 and the immobilizer (relay, ignition sense, relay
+// immobilizer state in 0x310 and the immobilizer (relay, ignition sense, relay
 // feedback, hidden button, USB console) and the shift light strip (RPM from
 // 0x100, settings and alert flash from the dash's 0x400). The BN-220 GPS and its
-// frames 0x050 / 0x300 moved to Node F. The modem / SMS is a later step.
+// frames 0x050 / 0x300 / 0x301 moved to Node F. The modem / SMS is a later step.
 //
 // Safety: the relay drive pin is driven low first thing in setup() (it also
 // has an external 10k pull-down). Only the immobilizer task drives it, and
@@ -19,7 +19,7 @@
 //   canRxTask     - drains the TWAI RX queue: heartbeats and shift light frames
 //   canHealthTask - TWAI state changes, bus-off recovery, counters every 5 s
 //   heartbeatTask - 0x703 once a second
-//   frameTask     - 0x301 (5 Hz): immobilizer state, GPS fields not available
+//   frameTask     - 0x310 (5 Hz): immobilizer state
 //   immob         - immobilizer, 10 ms (src/node_c/immobilizer_task.*)
 //   console       - USB console commands (src/node_c/console.*)
 //   shift_light   - 100 Hz: the WS2812B strip (lowest priority of the control tasks)
@@ -107,9 +107,7 @@ void frameTask(void*) {
     elapsed_ms += cfg::kFrameTaskPeriodMs;
     if (elapsed_ms < cfg::kFrameStatusPeriodMs) continue;
     elapsed_ms = 0;
-    // 0x301 carries the immobilizer state. The GPS fields (speed, heading,
-    // satellites, fix) are not available: Node C has no GPS, Node F has it.
-    p914::GpsStatus st;
+    p914::SecurityFrame st;
     const immobilizer_task::Snapshot im = immobilizer_task::snapshot();
     // Bit 7 (cellular link) stays clear until the modem step.
     st.immobilizer_state =
@@ -118,7 +116,7 @@ void frameTask(void*) {
             : cfg::kImmobilizerStateNa;
     st.seq = status_seq++;
     p914::CanFrame f;
-    p914::packGpsStatus(st, f);
+    p914::packSecurity(st, f);
     can_bus::transmit(f);
   }
 }

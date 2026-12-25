@@ -16,9 +16,9 @@ constexpr int32_t kRowH = 30;
 constexpr int32_t kRowGap = 4;
 constexpr int32_t kViewH = StartupPage::kRowsPerPage * kRowH + (StartupPage::kRowsPerPage - 1) * kRowGap;
 
-constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash, p914::kNodeGps,
-                                  p914::kNodeChassis, p914::kNodeKnock};
-const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "CHASSIS", "KNOCK"};
+constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash,  p914::kNodeSecurity,
+                                  p914::kNodeGps,    p914::kNodeKnock, p914::kNodeChassis};
+const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "GPS", "KNOCK", "CHASSIS"};
 
 void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   lv_obj_set_style_border_color(pill, hex(c), 0);

@@ -32,7 +32,7 @@ What already exists and what changes:
 | Who decides | The immobilizer is decided locally on Node C. Nothing received over CAN may cut ignition or fuel | architecture.md, CLAUDE.md |
 | SMS security | Sender numbers can be spoofed, so commands need a changing code, a confirmation reply, and a lockout after 3 bad codes. James chose a fixed passphrase (C5, 2026-12-14), so the changing element is the confirmation number Node C sends back | architecture.md, C5 below |
 | GPS | The BN-220 telemetry GPS is on Node F (rework 2026-12-16). Node C has only the SIM7080G's own GNSS, used for `LOCATE` and the parked position | [node_f_gps.md](node_f_gps.md) |
-| CAN frames | Today: 0x050, 0x300, 0x301 (speed and immobilizer state), 0x703. After the rework: 0x310 security status and 0x703; 0x050 / 0x300 / 0x301 move to Node F | can_map.md, [CAN on Node C](#can-on-node-c) |
+| CAN frames | 0x310 security status and 0x703; 0x050 / 0x300 / 0x301 moved to Node F (protocol 11) | can_map.md, [CAN on Node C](#can-on-node-c) |
 | Dash | Shows the immobilizer as a shield icon; it can never arm, disarm or trigger it | node_b_ui.md |
 
 ## Hardware
@@ -160,7 +160,7 @@ With no relay circuit fitted, GPIO 18 floats (it relies on its external pull-up)
 
 ### Modes
 
-| Mode | What it means | `immobilizer_state` (0x301 today, 0x310 after the rework) | Dash shield |
+| Mode | What it means | `immobilizer_state` (0x310) | Dash shield |
 |---|---|---|---|
 | Disarmed | Security off (workshop, valet, development). KILL is refused. The relay never energizes | 0 | Grey outline |
 | Armed | Security on. A confirmed KILL from an allowed phone with the passphrase can block the car | 1 | Green tick (amber "!" if no cell link) |
@@ -266,7 +266,7 @@ The exact AT command flow for the SIM7080G is written with the modem step, from 
 
 ## CAN on Node C
 
-After the rework (protocol 8, built with the "GPS moves to Node F" change):
+Since protocol 11 (2026-12-25, the "GPS moves to Node F" change):
 
 | ID | Rate | Content |
 |---|---|---|
@@ -274,13 +274,13 @@ After the rework (protocol 8, built with the "GPS moves to Node F" change):
 | 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad passphrases), GNSS last fix age, relay feedback, 12 V supply, board check |
 | 0x703 | 1 Hz | Heartbeat. `node specific` = cellular signal strength (0-31, 0xFF unknown), proposed |
 
-0x050, 0x300 and 0x301 move to Node F with the same layouts; byte 6 of 0x301 (`immobilizer_state`) becomes reserved (0xFF). Node C sends 0x310-0x3FF; Node F sends 0x050 and 0x300-0x30F.
+0x050, 0x300 and 0x301 moved to Node F with the same layouts; byte 6 of 0x301 (once `immobilizer_state`) is reserved (0xFF). Node C sends 0x310-0x3FF; Node F sends 0x050 and 0x300-0x30F.
 
 In this phase Node C receives only heartbeats, to know which nodes are online. It sends no commands, and it never uses CAN data for the immobilizer.
 
 ### CAN changes
 
-Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 0x300 / 0x301 to Node F and the new 0x310 come together in one change (protocol 8), with the dash's security icon reading 0x310. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with the modem step and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
+Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 0x300 / 0x301 to Node F and the new 0x310 came together in one change (protocol 11, 2026-12-25), with the dash's security icon reading 0x310. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with the modem step and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
 
 ## Firmware layout
 
@@ -301,7 +301,7 @@ The retarget (2026-12-18) changed:
 - **Pins:** the plan above in `pins.h`, with a `static_assert` for every rule; the bring-up lists hold every new GPIO.
 - **Board checks:** `chip` expects an ESP32-S3; flash 16 MB and PSRAM 8 MB are expected; the jumpers are 47-48, 17-18 and 11-10 (2-1 until 2026-12-24). Two lines that are not among the 16 board-check bits are added to the bring-up: `pmu` (the AXP2101 answers on I2C and sees VBUS) and `modem` (the rails come on, the power key is pulsed, `AT` is answered). A failing `pmu` or `modem` fails the bring-up.
 - **Modem power-up:** DC3 at 3.0 V, then BLDO1 at 3.3 V, then the power key low 100 ms and high 1 s (what James's probe used). If the modem already answers `AT` (the power chip keeps its rails through an ESP32 reset), the pulse is skipped, because the key toggles the modem.
-- **GPS removed from Node C:** `gps_receiver.*` is deleted. Node C no longer sends 0x050 and 0x300 and its 0x301 carries only the immobilizer state (speed, heading, satellites and fix are "not available"). The dash loses MPH until Node F is built; the dash's security icon still reads 0x301. No layout changed, so no protocol bump.
+- **GPS removed from Node C:** `gps_receiver.*` is deleted. Node C no longer sends 0x050 and 0x300 and its 0x301 carries only the immobilizer state (speed, heading, satellites and fix are "not available"). The dash loses MPH until Node F is built; the dash's security icon still read 0x301 then. No layout changed, so no protocol bump. (0x301 went to Node F and the state to 0x310 with protocol 11, 2026-12-25.)
 - **Consequence for the immobilizer:** with no GPS input the "stationary" test can never pass, so a `kill` stays at **block pending** and never reaches Immobilized. The key-off timer rule (step 5) fixes that and is the next change. This firmware is for the bench only until then.
 - **Not changed:** the immobilizer logic, the button, the console, the CAN driver.
 
@@ -340,7 +340,7 @@ Built for the T-SIM7000G:
 
 After the 2026-12-16 rework:
 
-4. **GPS moves to Node F (protocol 8):** Node F firmware ([node_f_gps.md](node_f_gps.md)), 0x050 / 0x300 / 0x301 from Node F, 0x310 from Node C, the dash shield reads 0x310, GPS code removed from Node C. Needs no new hardware for Node C.
+4. **GPS moves to Node F (protocol 11, built 2026-12-25):** Node F firmware ([node_f_gps.md](node_f_gps.md)), 0x050 / 0x300 / 0x301 from Node F, 0x310 from Node C, the dash shield reads 0x310, GPS code removed from Node C. Needs no new hardware for Node C.
 5. **Key-off timer stationary rule:** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests and Wokwi updated.
 6. **Retarget to the T-SIM7080G (ESP32-S3):** built 2026-12-18 (this change): new pins, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagrams; GPS removed from Node C. First real-board bring-up passed 2026-12-24 (version 3, after ignition sense and the 12 V monitor moved to 11 and 10); the only warning was `can_bus`, with no other node connected.
 7. **Modem and SMS:** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
