@@ -29,7 +29,7 @@ constexpr AlertInfo kNamed[] = {
     {Level::kWarning, "OVER-REV"},
     {Level::kWarning, "KNOCK"},
     {Level::kWarning, "ENGINE NODE LOST"},
-    {Level::kWarning, "GPS NODE LOST"},
+    {Level::kWarning, "SECURITY NODE LOST"},
     {Level::kWarning, "CHASSIS NODE LOST"},
     {Level::kWarning, "KNOCK NODE LOST"},
 };

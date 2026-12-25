@@ -18,7 +18,7 @@ constexpr int32_t kViewH = StartupPage::kRowsPerPage * kRowH + (StartupPage::kRo
 
 constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash, p914::kNodeGps,
                                   p914::kNodeChassis, p914::kNodeKnock};
-const char* const kNodeName[] = {"ENGINE", "DASH", "GPS", "CHASSIS", "KNOCK"};
+const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "CHASSIS", "KNOCK"};
 
 void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   lv_obj_set_style_border_color(pill, hex(c), 0);
@@ -68,7 +68,7 @@ lv_obj_t* StartupPage::addRow(lv_obj_t* list, const char* name, size_t slot) {
   lv_obj_t* n = label(r, &dash_text_18, colour::kText, name);
   lv_obj_align(n, LV_ALIGN_LEFT_MID, 10, 0);
   info_[slot] = label(r, &dash_text_18, colour::kLabel, "");
-  lv_obj_align(info_[slot], LV_ALIGN_LEFT_MID, 94, 0);
+  lv_obj_align(info_[slot], LV_ALIGN_LEFT_MID, 108, 0);
   pill_[slot] = plain(r);
   lv_obj_set_size(pill_[slot], 58, 22);
   lv_obj_align(pill_[slot], LV_ALIGN_RIGHT_MID, -6, 0);

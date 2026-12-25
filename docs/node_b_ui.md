@@ -203,7 +203,7 @@ It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x3
 | Red shield with lock and "!" | Block pending | A stop command was accepted while the car was running or moving; the next safe restart will be blocked (0x301 mode 4, protocol 6) |
 | Amber shield with "!" | Not confirmed working | Node C lost, faulted or degraded, protocol mismatch, no 0x301 for 3 periods, immobilizer fault, or armed with no cellular link |
 
-The Diagnostics screen shows the reason in words (for example "NO LINK" or "GPS NODE LOST"). Losing Node C also raises the usual "GPS NODE LOST" amber banner. The icon never flashes and never sounds the buzzer: it is a glanceable status, not an alert.
+The Diagnostics screen shows the reason in words (for example "NO LINK" or "NODE LOST"). Losing Node C also raises the usual amber banner, "SECURITY NODE LOST". Until Node F exists the dash names Node C "SECURITY" everywhere (James, 2026-12-25). The icon never flashes and never sounds the buzzer: it is a glanceable status, not an alert.
 
 ## Sensor states and startup
 

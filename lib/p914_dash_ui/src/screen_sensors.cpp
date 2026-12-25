@@ -17,7 +17,7 @@ const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL 
                                     "EGT CYL 1-2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
                                     "TRANS TEMP", "EGT CYL 3-4"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
-const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
+const char* const kNodeName[] = {"SECURITY", "KNOCK", "CHASSIS"};
 
 // Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
 // (not shown), so trans temp and EGT cylinders 3-4 use bits 13 and 14.
