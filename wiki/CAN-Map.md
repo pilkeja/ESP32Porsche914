@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **10** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **11** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board, 11 the GPS node, with the security state moved to its own message).
 
 ## Ground rules
 
@@ -33,10 +33,10 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x101 | A | 10 per second | RPM detail: raw RPM, ignition pulse timing, glitch count | Live |
 | 0x102 | A | 20 per second | Oil pressure, fuel pressure, air/fuel ratio | Live (M3) |
 | 0x103 | A | 5 per second | Cylinder head temps 1 and 2, exhaust temp | Live (M6) |
-| 0x105 | A | 5 per second | Second exhaust temp (cylinders 3&4), transmission temperature | Built (sensors PR) |
+| 0x105 | A | 5 per second | Second exhaust temp (cylinders 3&4), transmission temperature | Built (M13) |
 | 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
-| 0x106 | A | every 10 seconds | Air pressure, air temperature, humidity (for the log) | Built (air and fuel PR) |
-| 0x107 | A | when it changes, and every 30 seconds | The fuel blend you set on the dash (for the log) | Built (air and fuel PR) |
+| 0x106 | A | every 10 seconds | Air pressure, air temperature, humidity (for the log) | Built (M12) |
+| 0x107 | A | when it changes, and every 30 seconds | The fuel blend you set on the dash (for the log) | Built (M12) |
 | 0x110 | E | 20 per second | Knock on each side: how loud compared with normal, knock counts, knock level (none, knock, heavy) | Built (M9) |
 | 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |
@@ -45,9 +45,9 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x301 | F | 5 per second | Speed, heading, satellites | Built, waiting for the GPS board |
 | 0x310 | C | 5 per second | Security state (disarmed, armed, block pending, immobilized, fault) | Built (M8) |
 | 0x400 | B | 20 per second | Shift light: on or off, brightness, and when to flash for an alert (Node C drives the strip) | Built |
-| 0x600 + node | B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | Node A answers it; the dash side is ready for the Node B board |
+| 0x600 + node | B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | The dash sends it from Settings > Sensors and Node A answers; not yet tried between real boards |
 | 0x680 + node | Any | Reply | Answers to commands: done, or why not (engine running, busy, ...) | Node A live (0x681) |
-| 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Node E built |
+| 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Nodes E and F built |
 
 The whole bus is expected to run at about 7% of its capacity, so there is plenty of room to grow.
 

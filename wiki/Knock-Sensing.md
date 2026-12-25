@@ -36,7 +36,7 @@ It only listens between 1500 and 7000 RPM. The first time the engine reaches a n
 | Red **HEAVY KNOCK** alert, flashing ring and buzzer | Knock 3 or more times a second, for 2 seconds |
 | Highest reading and a knock count per side on the Peaks screen | Until you reset the peaks |
 
-The dash's side of this is now built and tested on the PC: the bars, both alerts, the Peaks numbers and a "KNOCK NODE LOST" warning if Node E goes quiet. It appears on the real screen once the dash board is up and running (see the [[Roadmap]]). Node E sends one knock level for the whole engine, so the dash works out the side from which bank's knock count went up in the last 2 seconds; if both did, the banner just says KNOCK. The SD black box records all of it automatically, so you can look back at exactly where and when it knocked.
+The dash's side of this is now built and tested on the PC: the bars, both alerts, the Peaks numbers and a "KNOCK NODE LOST" warning if Node E goes quiet. The dash screens now run on the real board, but knock hasn't been tried between real boards yet (see the [[Roadmap]]). Node E sends one knock level for the whole engine, so the dash works out the side from which bank's knock count went up in the last 2 seconds; if both did, the banner just says KNOCK. The SD black box records all of it automatically, so you can look back at exactly where and when it knocked.
 
 ## What it can and can't tell you
 
