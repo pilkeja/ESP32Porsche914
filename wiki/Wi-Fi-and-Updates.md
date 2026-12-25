@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 4 are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, and the switch on the dash (not yet tried on the real boards). You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The power board itself gets built and checked on the bench after the board self-test. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 4 are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, and the switch on the dash (not yet tried on the real boards). You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The car power supply is designed but not built yet. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -51,14 +51,11 @@ To go back to an older version on purpose, type `ota allow-downgrade` over USB f
 
 ## Power with the key off
 
-Today the telemetry nodes are fed from the switched ignition, so they go dark the moment you turn the key off. Step 3 adds a **latched supply** for Nodes A, B and E:
+In the car, the engine node, dash, knock and GPS boxes are powered from your **latched relay**, not from the ignition switch ([[Board Layouts|Board-Layouts]] has the plan). So for a garage session you latch on and leave the ignition and fuel switches off: Wi-Fi has power, and the coil and Ignitor stay off. Node A still sees the key on its ignition sense wire, so it closes the SD card log at key-off and ends a session as soon as the key is turned on.
 
-- **Key on** powers them as before, whatever the firmware does.
-- **Key off:** Node A sees it on its ignition sense wire, finishes writing the SD card log and closes the file, then lets the power go. That takes a second or two.
-- **Garage session or update:** if you asked for Wi-Fi, Node A keeps the power on for the session (up to an hour), and after a firmware update it keeps it on until the new firmware has proven itself.
-- **Safety nets:** a small timer chip on the power board cuts the hold about 75 minutes after key-off whatever happens, so a stuck node can never flatten the battery. And the held power can never leak back into the ignition line, so the coil and the Ignitor stay off with the key off.
+Nothing cuts that power on its own. The session's own time limits end Wi-Fi, but you release the latch yourself when you're done, so the battery doesn't run down.
 
-Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008), because all of its own pins are already in use. Type `power` on the console to see the key, what the hold is doing and why it last let go. The full circuit is in `docs/wifi_service.md` in the repository. Update: in the car, keeping the power on after key-off is now done by a simple timer relay (about 75 minutes), so Node A no longer decides when to let go. The expander code stays in the firmware until a later change removes it.
+An earlier plan had a timer chip and an "expander" chip (MCP23008) hold the power for a while after key-off. That hardware is no longer planned. The code for it is still in the firmware, so you will see it in the Wokwi test and in the `power` command until a later change removes it.
 
 ## The other nodes
 
@@ -71,13 +68,13 @@ Node A switches the power hold through a tiny I2C "expander" chip (an MCP23008),
 |---|---|---|
 | W1 | Car's own Wi-Fi network, or join your home Wi-Fi? | The car's own network: works anywhere, no home password stored in the car |
 | W2 | Can Node C be updated over Wi-Fi? | No, USB only |
-| W3 | How do the nodes stay powered with the key off? | A latched supply for Nodes A, B and E that switches itself off after the session |
+| W3 | How do the nodes stay powered with the key off? | A latched supply. Changed 23 Dec: your latched relay, which you release yourself |
 
 ## Build plan
 
 1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
 2. Signed firmware updates for Node A. **Built.**
-3. The latched power supply and ignition sense (needed before it works in the car). **Built in the firmware;** the power board is next on the bench.
+3. Ignition sense and key-off handling. **Built in the firmware;** the car supply is designed but not built.
 4. The dash's Wi-Fi switch, which also shows the network name to join. **Built,** not yet tried on the boards.
 5. Updates for the dash and knock node through Node A.
 

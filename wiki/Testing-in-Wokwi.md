@@ -43,11 +43,11 @@ At start-up, a short banner like:
 
 ```
 === P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
-Protocol version 7, node 1, bench mode
+Protocol version 12, node 1, bench mode
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
-Sensors: 13/13 initialized
+Sensors: 15/15 initialized
 SD logger: started, looking for a card (SPI3 SCK=GPIO39 MOSI=GPIO40 MISO=GPIO41 CS=GPIO42)
 [LOG] writing /P914/LOG00001.LOG (... KiB free)
 ```
@@ -170,7 +170,7 @@ You should see:
 
 ```
 === P914 Node E - knock monitor ===
-Protocol version 5, node 5, bench mode
+Protocol version 12, node 5, bench mode
 Board check: PASS ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
 Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)
@@ -241,7 +241,7 @@ Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: swit
 
 **Try the dash's switch:** first set both passwords (`wifi pass set` and `wifi webpass set`), then slide the engine switch to the **right** (stopped), leave the key switch on the **left** (key on) and type `dash wifi on`. Node A sends itself the message the dash would send: `[CMD] from node 2: garage Wi-Fi on -> ok`, then `[WIFI] session waiting: key on`. `dash wifi off` ends it: `[WIFI] session off: switched off`. With the engine switch on the left (running), "on" is refused instead: `-> engine running`. Leave the key on for this test, because this switch asks for the real hotspot, which Wokwi can't make.
 
-**What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car it also needs the power board (built after the board self-test).
+**What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car it also needs the latched supply (built after the board self-test).
 
 ## 15. Try a signed firmware update over Wi-Fi
 
@@ -253,7 +253,7 @@ Don't rebuild while the simulator runs in the steps below: Wokwi restarts with t
 
 1. Start the simulator. Near the top of the console: `[OTA] running p914-node-a build 2026-12-.. ..:.. UTC from app0`. (If it says `no signing key built in`, the key step above didn't run before the build.)
 2. Type `wifi on wokwi`, slide both switches to the **right** (engine stopped, key off), wait for `[WIFI] joined Wokwi-GUEST`, open `http://localhost:8180/` and log in.
-3. Under **Firmware**, choose `firmware_signed.bin` from your project's `.pio\build\esp32-s3-devkitc-1\` folder and press **Upload**. It's the same build that's already running, so after the upload you should see `Not installed: not newer than the running firmware (ota allow-downgrade to allow).` That's the "no accidental downgrades" rule working. The console shows `[OTA] refused: ...`.
+3. Under **Firmware**, choose `firmware_signed.bin` from your project's `.pio\build\node_a\` folder and press **Upload**. It's the same build that's already running, so after the upload you should see `Not installed: not newer than the running firmware (ota allow-downgrade to allow).` That's the "no accidental downgrades" rule working. The console shows `[OTA] refused: ...`.
 4. In the console type `ota allow-downgrade`, then upload `firmware_signed.bin` again. The console counts up (`[OTA] 262144 of ... bytes` and so on; it can take a minute in the simulator) and ends with `[OTA] installed build ..., signature OK. It starts at the next restart.` The page shows a **Restart now** button.
 5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot. Also `Power: ... hold already on (kept through the restart)` and `[PWR] key off, new firmware confirming: supply held`: the green LED never goes out.
 6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`, then `[PWR] supply released (new firmware confirmed)` and the LED goes out. Type `ota status` to see it confirmed.
@@ -271,7 +271,7 @@ This uses the normal Node A setup again. There's a **key switch** (left = key on
 4. Slide it back to the **left**: `[PWR] key on`, the LED comes on and a new log file starts (`[LOG] writing ...` with the next number).
 5. Click the expander chip and set **Fault** to 1 (no answer). Within a second or two: `[PWR] supply hold expander (MCP23008 at 0x20) NOT answering: the supply follows the key`. Set it back to 0: `... answering`. Nothing else stops: missing power board = no hold, nothing worse.
 
-**What Wokwi can't show:** the real power board, the relay, the 75-minute safety timer and real ignition noise. Those get checked on the bench once the board has passed its self-test.
+**What Wokwi can't show:** the real latched relay, the car supply and real ignition noise. Those get checked on the bench once the board has passed its self-test.
 
 ## 17. Try the air sensor and the fuel blend
 

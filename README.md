@@ -23,7 +23,7 @@ A handful of small computers ("nodes") sit around the car. Each one reads the se
 
 | Node | Job | Hardware | Status |
 |---|---|---|---|
-| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, intake air, fuel blend, SD card black box, garage Wi-Fi and signed updates | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator |
+| **A: Engine bay** | RPM, oil and fuel pressure, MAP, throttle, air/fuel, battery, cylinder head and exhaust temperatures, oil temperature, fuel level, intake air, fuel blend, SD card black box, garage Wi-Fi and signed updates | ESP32-S3 DevKitC-1 N16R8 | Built and tested in the simulator; RPM path tried on the bench |
 | **B: Dash** | Round touch display with gauges, shift-light LEDs and alerts | Waveshare ESP32-S3-Touch-LCD-2.8C | Redesigned screens, start-up check and alerts built and running on the real board; remaining settings and polish in progress |
 | **C: Security** | Remote immobilizer and texting (stops a *restart*, never a moving car) | LILYGO T-SIM7080G | Board firmware and immobilizer logic built; modem and texting next |
 | **E: Knock monitor** | Listens for engine knock with two sensors | ESP32-S3 DevKitC-1 + TPIC8101 | Built; real-board tuning next |
@@ -96,7 +96,7 @@ On the command line: `pio run -e node_a` builds the engine node and `pio test -e
 
 | Folder | What's in it |
 |---|---|
-| `src/node_a`, `node_b`, `node_c`, `node_e` | Firmware for each node |
+| `src/node_a`, `node_b`, `node_c`, `node_e`, `node_f` | Firmware for each node |
 | `lib/` | Shared libraries (CAN messages, self-test, dash logic and UI, knock, GPS, immobilizer rules...), most with PC unit tests |
 | `test/` | Unit tests that run on a PC |
 | `wokwi/` | Simulator wiring for each node |

@@ -5,22 +5,22 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Sensor | Node | How it's read | CAN message | Milestone | Status |
 |---|---|---|---|---|---|
 | Engine RPM | A | Ignition pulses on GPIO 21 | 0x100, 0x101 | M1 | Done, tested in Wokwi |
-| Oil pressure | A | 0-5 V analog | 0x102 | M3 | Built (PR for M3), test in Wokwi |
-| Fuel pressure | A | 0-5 V analog, low range 0-15 psi (carburettors) | 0x102 | M3 | Built (PR for M3), test in Wokwi |
-| Air/fuel ratio (wideband) | A | 0-5 V analog | 0x102 | M3 | Built (PR for M3), test in Wokwi |
-| Manifold pressure (MAP) | A | 0-5 V analog | 0x100 | M3 | Built (PR for M3), test in Wokwi |
-| Throttle position (TPS) | A | 0-5 V analog | 0x100 | M3 | Built (PR for M3), test in Wokwi |
-| Battery voltage | A | Analog through a divider | 0x104 | M3 | Built (PR for M3), test in Wokwi |
-| 5 V sensor supply | A | Analog | (used to correct the others) | M3 | Built (PR for M3), test in Wokwi |
-| Fuel level | A | Float sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
-| Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built (oil temp / fuel level PR), test in Wokwi |
-| Air pressure, air temperature, humidity | A | BME280 chip on I2C, found by itself (no switch). Logged for tuning, not shown on the dash | 0x106 | Tuning data | Built (air and fuel PR), test in Wokwi; where to mount it is still to decide |
-| Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
-| Exhaust gas temp, cylinders 1&2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
-| Exhaust gas temp, cylinders 3&4 | A | Second Type-K thermocouple on its own MAX31855K chip | 0x105 | M6 | Built (sensors PR), test in Wokwi |
-| Transmission temperature | A | GM-style temperature sender in the gearbox oil, read by the ADS1115 on I2C | 0x105 | M5 | Built (sensors PR), test in Wokwi |
+| Oil pressure | A | 0-5 V analog | 0x102 | M3 | Built, test in Wokwi |
+| Fuel pressure | A | 0-5 V analog, low range 0-15 psi (carburettors) | 0x102 | M3 | Built, test in Wokwi |
+| Air/fuel ratio (wideband) | A | 0-5 V analog | 0x102 | M3 | Built, test in Wokwi |
+| Manifold pressure (MAP) | A | 0-5 V analog | 0x100 | M3 | Built, test in Wokwi |
+| Throttle position (TPS) | A | 0-5 V analog | 0x100 | M3 | Built, test in Wokwi |
+| Battery voltage | A | Analog through a divider | 0x104 | M3 | Built, test in Wokwi |
+| 5 V sensor supply | A | Analog | (used to correct the others) | M3 | Built, test in Wokwi |
+| Fuel level | A | Float sender, read by an ADS1115 on I2C | 0x104 | M5 | Built, test in Wokwi |
+| Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built, test in Wokwi |
+| Air pressure, air temperature, humidity | A | BME280 chip on I2C, found by itself (no switch). Logged for tuning, not shown on the dash | 0x106 | M12 | Built, test in Wokwi; where to mount it is still to decide |
+| Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built, test in Wokwi |
+| Exhaust gas temp, cylinders 1&2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built, test in Wokwi |
+| Exhaust gas temp, cylinders 3&4 | A | Second Type-K thermocouple on its own MAX31855K chip | 0x105 | M13 | Built, test in Wokwi |
+| Transmission temperature | A | GM-style temperature sender in the gearbox oil, read by the ADS1115 on I2C | 0x105 | M13 | Built, test in Wokwi |
 | GPS speed and position | F | Beitian BN-220 | 0x300, 0x301 | M8 | Firmware built, waiting for the board |
-| Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built (knock PR), test in Wokwi |
+| Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built, test in Wokwi |
 | Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
 
 ## How RPM works
@@ -114,7 +114,7 @@ If a sensor reads a little off (say your mechanical gauge says 42 psi and Node A
 
 ## Serial console commands
 
-On the bench (and until the dash board is running) you set these up by typing into the serial monitor (in Wokwi or over USB) and pressing Enter:
+On the bench you can set these up by typing into the serial monitor (in Wokwi or over USB) and pressing Enter:
 
 | Command | What it does |
 |---|---|

@@ -26,7 +26,7 @@ Each pull request (PR) adds one sensor or one feature. Every PR:
 | `area: self-test` | Board self-test and hardware gate |
 | `area: logging` | SD card logger |
 | `area: build` | PlatformIO, toolchain, Wokwi setup |
-| `node-a` ... `node-d` | Which node the change is for |
+| `node-a` ... `node-f` | Which node the change is for |
 | `needs-hardware-test` | Works in the simulator, not yet tried on a real board |
 | `verified-in-wokwi` | James has run it in Wokwi |
 

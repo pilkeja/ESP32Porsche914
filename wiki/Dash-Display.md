@@ -16,7 +16,7 @@ Five main screens, so everything you need while driving is close at hand. Swipe 
 | 4 | Peaks | Knock for each side of the engine at the top (a knock matters), then highest RPM, speed and temperatures and lowest and highest oil pressure. Hold 2 s to reset. |
 | 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
 
-Settings (shift point, brightness, units, alert limits, and the fuel blend that goes into the logs) open only when the car is stopped. Units default to MPH, psi and Fahrenheit.
+Settings (screen brightness, shift light, start-up check time, which sensors are fitted and the fuel blend that goes into the logs) open only when the car is stopped. Changing the shift point, units and alert limits there is planned. Units are MPH, psi and Fahrenheit.
 
 ## How it looks
 
@@ -94,11 +94,11 @@ On the Engine tuning screen each side of the engine gets a segmented bar, in the
 
 Speed and the satellite count come from the BN-220 GPS on its own small board, the [[GPS Node|GPS-Node]]. Until that board is on the bus, MPH shows dashes and Diagnostics says NOT FITTED under GPS satellites. When you plug it in, the dash finds it by itself: nothing to change or upload.
 
-## When it gets built
+## What is built and what is left
 
 The "brains" of the dash are done and tested on the PC: the alert rules, the red ring and buzzer timing, the shift light pattern, the security shield, the knock bars, the peaks, the unit conversions, and how every value looks (white when fine, amber or red with its alert, grey dashes when the sensor is silent, hidden when not fitted). They're checked by automatic tests that feed in a pretend car (low oil, overheating, a sensor unplugged, a node going quiet and so on) and check the dash reacts the right way.
 
-The screens themselves are built too, and GitHub draws pictures of them on every change (above). They now run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are now driven by the board too (wiring on [[Build Node B|Build-Node-B]]). What's left: setting the shift RPM, units and alert limits on the dash, remembering the last screen, and sending the Sensors screen's changes to the engine node. The details are in `docs/node_b_ui.md`.
+The screens themselves are built too, and GitHub draws pictures of them on every change (above). They run on the real board as well (see "Running the screens on the board" below). The shift-light LEDs are driven by the security board (wiring on [[Build Node C|Build-Node-C]]). What's left: setting the shift RPM, units and alert limits on the dash, and remembering the last screen. The details are in `docs/node_b_ui.md`.
 
 ## Testing the board (self-test)
 
