@@ -275,6 +275,20 @@
       "attrs": { "text": "BME280 - air pressure / temperature (logged)" }
     },
     {
+      "type": "chip-ina226",
+      "id": "feed_ina",
+      "top": 860,
+      "left": -190,
+      "attrs": { "volts": "13.8", "amps": "1.5", "fault": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "label_feed",
+      "top": 840,
+      "left": -190,
+      "attrs": { "text": "INA226 - 12 V feed volts / amps" }
+    },
+    {
       "type": "wokwi-text",
       "id": "label_sd",
       "top": 480,
@@ -351,7 +365,11 @@
     ["air_bme:SDA", "esp:17", "blue", []],
     ["air_bme:SCL", "esp:18", "yellow", []],
     ["air_bme:VCC", "esp:3V3.1", "red", []],
-    ["air_bme:GND", "esp:GND.1", "black", []]
+    ["air_bme:GND", "esp:GND.1", "black", []],
+    ["feed_ina:SDA", "esp:17", "blue", []],
+    ["feed_ina:SCL", "esp:18", "yellow", []],
+    ["feed_ina:VCC", "esp:3V3.1", "red", []],
+    ["feed_ina:GND", "esp:GND.1", "black", []]
   ],
   "dependencies": {},
   "serialMonitor": {

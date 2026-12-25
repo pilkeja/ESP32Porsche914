@@ -1,4 +1,4 @@
-VERSION "P914 protocol 13"
+VERSION "P914 protocol 14"
 
 
 NS_ :
@@ -86,6 +86,13 @@ BO_ 263 Fuel: 8 NodeA
  SG_ Fuel2Octane : 16|8@1+ (1,0) [0|255] "" NodeB,NodeC
  SG_ EstOctane : 24|16@1+ (0.1,0) [0|6553.4] "" NodeB,NodeC
  SG_ FuelState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
+
+BO_ 264 Supply: 8 NodeA
+ SG_ SupplyMv : 0|16@1+ (1,0) [0|65534] "mV" NodeB,NodeC
+ SG_ CurrentMa : 16|16@1- (1,0) [-32768|32766] "mA" NodeB,NodeC
+ SG_ SupplyVoltsState : 48|2@1+ (1,0) [0|3] "" NodeB,NodeC
+ SG_ SupplyAmpsState : 50|2@1+ (1,0) [0|3] "" NodeB,NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeB,NodeC
 
 BO_ 272 Knock: 8 NodeE
@@ -239,7 +246,7 @@ BO_ 1798 HeartbeatNodeF: 8 NodeF
  SG_ BootCount : 56|8@1+ (1,0) [0|255] "" NodeA,NodeB
 
 
-CM_ "P914 CAN map, protocol version 13. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
+CM_ "P914 CAN map, protocol version 14. Source of truth: docs/can_map.md and lib/p914_can. 500 kbit/s, 11-bit IDs, little-endian. Missing u16 values are 0xFFFF.";
 CM_ BU_ NodeA "Engine bay, ESP32-S3";
 CM_ BU_ NodeB "Dash, Waveshare ESP32-S3-Touch-LCD-2.8C";
 CM_ BU_ NodeC "Cellular / security and shift light, LILYGO T-SIM7080G";
@@ -279,6 +286,9 @@ CM_ SG_ 263 Fuel1Pct "Share of fuel 1 in percent (0-100). 0xFF = never set.";
 CM_ SG_ 263 Fuel1Octane "Octane number of fuel 1 (80-120). 0xFF = never set.";
 CM_ SG_ 263 Fuel2Octane "Octane number of fuel 2 (80-120). 0xFF = never set.";
 CM_ SG_ 263 EstOctane "Straight-line estimate of the blend's octane number. Real blends are not exactly linear. 0xFFFF = never set.";
+CM_ BO_ 264 "Supply monitor, 2 Hz. Volts and amps of the fused 12 V feed from the latched relay to Nodes A, B, E and F, from an INA226 on Node A (10 mOhm shunt, about +-8.19 A). Not the battery's charging current. Bytes 4-5 are reserved (0xFFFF). Never found: 0xFFFF / 0x7FFF with state 3 (not fitted).";
+CM_ SG_ 264 SupplyMv "Feed voltage. 0xFFFF = not available.";
+CM_ SG_ 264 CurrentMa "Feed current, positive towards the nodes. State 2 (fault) with a value near +-8192 means the real current is that much or more. 0x7FFF = not available.";
 CM_ BO_ 80 "Time sync from Node F, 1 Hz. TimeSource 0 none (UnixS 0xFFFFFFFF, Ms 0xFFFF), 1 GPS, 2 RTC.";
 CM_ BO_ 768 "GPS position from Node F, 10 Hz. 0x7FFFFFFF = no fix. No status or sequence byte; fix and age are in 0x301.";
 CM_ BO_ 1795 "Node C heartbeat, 1 Hz. No sequence byte.";
@@ -360,6 +370,7 @@ BA_ "GenMsgCycleTime" BO_ 260 500;
 BA_ "GenMsgCycleTime" BO_ 261 200;
 BA_ "GenMsgCycleTime" BO_ 262 10000;
 BA_ "GenMsgCycleTime" BO_ 263 30000;
+BA_ "GenMsgCycleTime" BO_ 264 500;
 BA_ "GenMsgCycleTime" BO_ 496 1000;
 BA_ "GenMsgCycleTime" BO_ 80 1000;
 BA_ "GenMsgCycleTime" BO_ 768 100;
@@ -392,6 +403,8 @@ VAL_ 262 BaroState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 262 AirTempState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 262 HumidityState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 263 FuelState 0 "Set" 3 "NeverSet" ;
+VAL_ 264 SupplyVoltsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 264 SupplyAmpsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 496 Index 6 "ThermoCht1" 7 "ThermoCht2" 8 "ThermoEgt1" 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
 VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;

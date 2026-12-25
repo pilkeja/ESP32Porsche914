@@ -124,6 +124,8 @@ struct DashView {
   p914::SignalState sig_state[kSigCount] = {};  // per signal, for the Sensors screen
   size_t fault_count = 0;       // fitted signals in fault or stale
   Sig faults[kMaxFaultList] = {};
+  // Telemetry 12 V feed (INA226 on Node A), in V and A. Hidden while not fitted.
+  ValueView supply_v, supply_a;
   CanCounters can;
 
   // Overlays on every screen

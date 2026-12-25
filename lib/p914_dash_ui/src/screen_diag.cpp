@@ -1,5 +1,6 @@
 // screen_diag.cpp - Screen 5, Diagnostics: online nodes with a status pill,
-// security state, faults, GPS satellites and fix, and Node B's CAN counters.
+// security state, faults, GPS satellites and fix, volts and amps of the
+// telemetry 12 V feed, and Node B's CAN counters.
 // Long-press 2 s opens settings when stopped. Design: diagnostics.jpeg, with
 // the nodes named by their job (James 2026-12-20).
 #include <cstdio>
@@ -15,10 +16,22 @@ constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash,  p914::kNo
                                   p914::kNodeGps,    p914::kNodeKnock, p914::kNodeChassis};
 const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "GPS", "KNOCK", "CHASSIS"};
 
+// Centre of the two columns under the panels (GPS left, node supply right).
+constexpr int32_t kColumnX = 82;
+
 void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   setBorderColour(pill, hex(c));
   setColour(text, hex(c));
   setText(text, s);
+}
+
+// "12.6 V": white, amber with "!" on a fault, grey dashes with no reading.
+void setSupply(lv_obj_t* l, const dash::ValueView& v, const char* unit) {
+  char txt[24];
+  const bool fault = v.tone == dash::Tone::kFault;
+  std::snprintf(txt, sizeof(txt), "%s %s%s", v.text, unit, fault ? " !" : "");
+  setText(l, txt);
+  setColour(l, hex(fault ? colour::kAmber : v.has_value ? colour::kText : colour::kStale));
 }
 
 }  // namespace
@@ -64,16 +77,19 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
   label(faults, &dash_text_18, colour::kAccent, "FAULT LOG", 0, -23);
   fault_value_ = label(faults, &dash_text_18, colour::kGreen, "SYSTEM OK", 0, 11);
 
-  // GPS satellites.
-  label(root, &dash_text_18, colour::kAccent, "GPS SATELLITES", 0, 26);
-  gps_value_ = label(root, &dash_text_18, colour::kText, "GPS --", 0, 50);
+  // GPS satellites, and the 12 V feed of Nodes A, B, E and F beside them.
+  label(root, &dash_text_18, colour::kAccent, "GPS SATELLITES", -kColumnX, 26);
+  gps_value_ = label(root, &dash_text_18, colour::kText, "GPS --", -kColumnX, 50);
+  label(root, &dash_text_18, colour::kAccent, "NODE SUPPLY", kColumnX, 26);
+  supply_v_ = label(root, &dash_text_18, colour::kStale, "NOT FITTED", kColumnX, 50);
+  supply_a_ = label(root, &dash_text_18, colour::kText, "", kColumnX, 76);
   SegBarConfig gb;
-  gb.width = 230;
+  gb.width = 138;
   gb.height = 12;
   gb.segments = 20;
   gb.gap = 2;
   gb.palette = Palette::kCool;
-  gps_bar_.create(root, 0, 76, gb);
+  gps_bar_.create(root, -kColumnX, 76, gb);
 
   // CAN counters.
   label(root, &dash_text_18, colour::kAccent, "CAN COUNTERS", 0, 106);
@@ -153,6 +169,15 @@ void DiagPage::update(const dash::DashView& v) {
   }
   setVisible(gps_bar_.obj(), v.gps_fitted);
   gps_bar_.set(v.sats == 0xFF ? 0.0f : v.sats / 20.0f, -1.0f, v.sats != 0xFF);
+
+  if (v.supply_v.visible || v.supply_a.visible) {
+    setSupply(supply_v_, v.supply_v, "V");
+    setSupply(supply_a_, v.supply_a, "A");
+  } else {
+    setText(supply_v_, "NOT FITTED");
+    setColour(supply_v_, hex(colour::kStale));
+  }
+  setVisible(supply_a_, v.supply_v.visible || v.supply_a.visible);
 
   const uint32_t counts[3] = {v.can.tx_frames, v.can.rx_frames, v.can.errors};
   for (int i = 0; i < 3; ++i) {

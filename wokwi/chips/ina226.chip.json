@@ -1,0 +1,31 @@
+{
+  "name": "INA226 12 V feed monitor (P914 model)",
+  "author": "P914 telemetry project",
+  "pins": ["GND", "VCC", "SCL", "SDA"],
+  "controls": [
+    {
+      "id": "volts",
+      "label": "Supply volts (V)",
+      "type": "range",
+      "min": 0,
+      "max": 40,
+      "step": 0.1
+    },
+    {
+      "id": "amps",
+      "label": "Current (A)",
+      "type": "range",
+      "min": -2,
+      "max": 10,
+      "step": 0.1
+    },
+    {
+      "id": "fault",
+      "label": "Fault: 0 none, 1 no answer, 2 a different chip answers",
+      "type": "range",
+      "min": 0,
+      "max": 2,
+      "step": 1
+    }
+  ]
+}

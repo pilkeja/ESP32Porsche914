@@ -89,7 +89,7 @@ Every task subscribes to the task watchdog and feeds it once per loop. Producers
 | 10 | 5 V sensor supply monitor | ADC1, ratiometric correction |
 | 12 / 13 | SPI2 SCK / MISO | Thermocouple bus (MISO pulled up; no MOSI pin, the MAX31855 only sends) |
 | 14 / 15 / 16 / 11 | CS CHT1 / CHT2 / EGT1 / EGT2 | MAX31855K, one per probe. EGT2 (cylinders 3&4) uses GPIO 11, the old unused MOSI pin |
-| 17 / 18 | I2C SDA / SCL | ADS1115 at 0x48 (fuel level, oil temp, transmission temp, pull-up rail), MCP23008 at 0x20 (supply hold), BME280 at 0x76 (air pressure, temperature, humidity; found by itself, see "Air sensor and fuel blend"), future IMU |
+| 17 / 18 | I2C SDA / SCL | ADS1115 at 0x48 (fuel level, oil temp, transmission temp, pull-up rail), MCP23008 at 0x20 (supply hold), BME280 at 0x76 (air pressure, temperature, humidity; found by itself, see "Air sensor and fuel blend"), INA226 at 0x40 (12 V feed volts and amps; found by itself, see "Supply monitor (INA226)"), future IMU |
 | 21 | RPM input | Digital only |
 | 39 / 40 / 41 / 42 | SPI3 SCK / MOSI / MISO / CS | SD card on its own bus |
 | 47 | Ignition sense | Opto output, low = key on: closes the log at key-off, garage key rule |
@@ -224,7 +224,7 @@ In Wokwi the card is a `wokwi-microsd-card` part (SPI only). `wokwi.toml` loads 
 - **Key-off:** ignition sense on GPIO 47 plus the latched telemetry supply (in the car the held rail simply follows the latched relay, with no timer and no MCP23008 hold; see [supply_board.md](supply_board.md)): the logger closes its file before the supply is released. See [wifi_service.md](wifi_service.md#as-built-step-3). The 1 s commit still limits the loss if power is cut another way.
 - **Garage Wi-Fi (log download and OTA):** approved 2026-12-15, see [wifi_service.md](wifi_service.md). Steps 1 and 2 (session rules and log download; signed updates for Node A) are built: `src/node_a/garage_wifi.*`, `src/node_a/ota_update.*`, rules in `lib/p914_garage` and `lib/p914_ota`. Wi-Fi only in a garage session (key off, engine stopped, judged by Node A's own inputs), signed firmware with automatic rollback, Node C updated over USB only. Keep the two-slot app partition tables.
 - **Board self-test (hardware gate):** see the next section.
-- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_resistive`, `lib/p914_log`, `lib/p914_dash`, `lib/p914_knock`, `lib/p914_garage`, `lib/p914_ota`, `lib/p914_baro`, `lib/p914_fuel`, `lib/p914_rpmgen` (the [bench RPM generator](bench_rpm_generator.md)) and other pure math (scaling, packing). Every test in `test/` is native-only; the board envs set `test_ignore = *` so `pio test` and the VS Code Testing panel never try to run them on a board. They need a host C++ compiler (MinGW-w64 on Windows); GitHub CI runs them on every PR and is the source of truth.
+- **Tests:** `[env:native]` unit tests for `lib/p914_can`, `lib/p914_rpm`, `lib/p914_selftest`, `lib/p914_analog`, `lib/p914_thermo`, `lib/p914_resistive`, `lib/p914_log`, `lib/p914_dash`, `lib/p914_knock`, `lib/p914_garage`, `lib/p914_ota`, `lib/p914_baro`, `lib/p914_supply`, `lib/p914_fuel`, `lib/p914_rpmgen` (the [bench RPM generator](bench_rpm_generator.md)) and other pure math (scaling, packing). Every test in `test/` is native-only; the board envs set `test_ignore = *` so `pio test` and the VS Code Testing panel never try to run them on a board. They need a host C++ compiler (MinGW-w64 on Windows); GitHub CI runs them on every PR and is the source of truth.
 - **Console:** rate-limited summaries only.
 
 ### Board self-test (hardware gate)
@@ -339,17 +339,27 @@ Two things the log needs for tuning a carburettor: the air the engine breathes, 
 - **Tests:** `lib/p914_baro` (Bosch datasheet example, register parsing), `lib/p914_fuel`, the CAN codecs and the dash `FuelSetter` all have native tests. Wokwi has a BME280 model (`wokwi/chips/bme280.chip.*`, sliders for temperature, pressure and humidity, fault 1 = no answer, 2 = BMP280).
 - **Not checked yet:** the real chip on the real bus, the sensor's reading in the car, and the mounting spot. The bring-up firmware does not probe the BME280 (GPIO 17/18 are already tested as plain pins and the sensor is optional); `air` on the console says whether it is found.
 
+## Supply monitor (INA226)
+
+Volts and amps of the 12 V feed that powers Nodes A, B, E and F. Agreed with James 2026-12-25; wiring in [supply_board.md](supply_board.md#supply-monitor-ina226). Information only: no alert, and nothing acts on it. The battery divider on GPIO 9 stays, and with it the battery value in 0x104 and its alerts.
+
+- **Driver** (`src/node_a/sensors/supply_sensor.*`, register maths and fault rules in `lib/p914_supply`): an INA226 with a 10 mOhm shunt at I2C address 0x40, through the `I2cBus` wrapper. Optional and found by itself like the BME280: at boot, and then every 10 s until it answers, the driver reads the manufacturer ID (0x5449) and the die ID (0x226x; the data sheet lists revisions 0 and 1). Never found is "not fitted", never a fault, and the boot check does not look at it.
+- **Settings** (TI data sheet SBOS547C): continuous measuring, 1.1 ms per conversion, average of 64, so a new result every 141 ms; Node A polls every 250 ms and sends 0x108 at 2 Hz. The averages smooth out the converters' switching, so short peaks do not show.
+- **Current** is worked out from the shunt voltage register (2.5 uV per count through 10 mOhm = 0.25 mA per count). The chip's own current register is not used: it reads 0 until a calibration value is written, so a chip that restarted would report 0 A without an error.
+- **First reading:** the data registers hold 0 until the first measurement is finished. The driver waits for the chip's conversion-ready flag, so that never looks like 0 V.
+- **Faults:** amps at the end of the range (+-8.19 A) fault the amps only; more than 36 V faults the volts only; 3 failed reads in a row fault both and keep the last values until the chip answers again (retried at every poll). A chip that restarted (its configuration reads wrong) is set up again. 0 V is a good reading: Node A may be on USB with the latch off.
+- **On the dash:** Diagnostics, "NODE SUPPLY". The dash keeps 0x108 apart from its sensor list on purpose, because every entry there raises SENSOR FAULT alerts.
+- **Console:** `ina` shows the chip, volts, amps, watts and read counts. (`supply` is already the name of the 5 V sensor supply channel, and `power` is the key-off logic.)
+- **Tests:** native tests for the IDs, conversions, clipping, "never found is not fitted", loss and recovery, the CAN codec, and that the dash raises no alert from it. Wokwi has an INA226 model (`wokwi/chips/ina226.chip.*`) with volt and amp sliders.
+- **Not checked yet:** the real module, its accuracy against a meter, and noise from the DROK. The bring-up firmware does not probe it, because it is optional; GPIO 17/18 are already tested as plain pins.
+
 ## Future enhancements
 
 Not planned and not in any milestone. Recorded so they are not lost; each needs its own spec before work starts.
 
-### Battery voltage and charging current (INA226)
+### Battery charging current
 
-James has an INA226 module (I2C, bus voltage up to 36 V, shunt for up to about 20 A). Idea:
-
-- Put it on Node A's I2C bus (GPIO 17/18, `I2cBus` wrapper) next to the ADS1115 and MCP23008. Default address 0x40 (A0/A1 straps give 0x40-0x4F; avoid 0x48, the ADS1115). No clash with the MCP23008 at 0x20.
-- Bus voltage would replace the battery divider on GPIO 9 (freeing an ADC1 pin) and the shunt would give alternator charging current for the dash's battery/charging display (today "charging" is inferred from voltage).
-- Open points before a spec: shunt placement (alternator output lead only, never in the starter path; the module's 20 A rating is below some alternators' peak output, so a higher-rated external shunt may be needed); whether a new signal goes into 0x104 or a new frame (CAN map, DBC and `kProtocolVersion` change together); boot-check and bring-up coverage (I2C probe); fuse on the sense lead; Wokwi needs a custom chip model.
+The dash judges "charging" from the battery voltage. Measuring the alternator's current would need its own high-current sensor (a large external shunt or a hall sensor) in the alternator's output lead, never in the starter path. The INA226 module James has cannot do it: its 10 mOhm shunt ends at about 8.2 A. It measures the telemetry feed instead (see "Supply monitor (INA226)").
 
 ## Implementation status
 
@@ -371,6 +381,7 @@ James has an INA226 module (I2C, bus voltage up to 36 V, shunt for up to about 2
 | Node B logic: `lib/p914_dash` (store, alerts, shift light, security icon, units) with native tests | Done; display code after the board self-test |
 | Node B screens: `lib/p914_dash_ui` (LVGL 9.6.0: Home, Critical, Engine tuning, Peaks, Diagnostics, Settings > Sensors, alert ring and banner, security shield, splash, boot failure), `dash_view` display model and `peaks` in `lib/p914_dash` with native tests, `env:node_b_render` PNG previews in CI ([node_b_ui.md](node_b_ui.md#screen-previews)) | Built (dash screens change, M7); display and touch drivers wait for the Node B board self-test |
 | Air pressure / temperature / humidity (BME280 on I2C, 0x106) and fuel blend (0x107, dash Settings > Fuel, command 2 "set fuel", NVS key `fuel`) logged in the `.TXT` note and the `.LOG`; protocol 8 | Built (air and fuel change); real sensor, mounting spot and the dash on the real board to test |
+| Supply monitor: optional INA226 on I2C (`supply_sensor`, `lib/p914_supply`), 0x108 at 2 Hz, NODE SUPPLY on the dash Diagnostics screen, console `ina`, Wokwi model; protocol 14 | Built 2026-12-25; real module, wiring and accuracy to test |
 | EGT cylinders 3&4 (fourth MAX31855K, chip select GPIO 11, no MOSI pin) and transmission temperature (GM-style NTC on ADS1115 AIN3), frame 0x105, installed flags 13 and 14, settings version 5, dash feeds and EGT alert on the hotter bank; protocol 9 | Built (sensors change); real MAX31855K, probe, trans sender and gearbox port to test |
 | Node C spec ([node_c.md](node_c.md)): GPS, SMS remote immobilizer, pin plan | Approved 2026-12-14 |
 | Node C step 1: `node_c` envs, pins, bring-up firmware and boot check, heartbeat 0x703, relay held off | Built (PR #16) |

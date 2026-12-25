@@ -42,6 +42,9 @@ enum class SignalId : uint8_t {
   kBaroHpa,       // station pressure, hPa
   kAirTempC,      // deg C
   kHumidityPct,   // % relative humidity
+  // 0x108 telemetry 12 V feed (INA226)
+  kFeedMv,  // millivolts
+  kFeedMa,  // milliamps, positive towards the nodes
   // Internal (not on CAN): ratiometric correction for the analog senders
   kSensorSupplyMv,  // millivolts
   // Thermocouple diagnostics (0x1F0 thermocouple records), per channel

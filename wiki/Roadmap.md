@@ -16,17 +16,14 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M11 Garage Wi-Fi** | Download the SD card logs to a phone or PC over Wi-Fi, and install signed firmware updates without a USB cable, only while the car is parked with the key off ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]) | In progress: log download, signed updates for Node A and the key-off handling are built and testable in Wokwi. The car's power supply is designed (no custom board) but not built. The dash's Wi-Fi switch and updates for the dash and knock boards are built, not yet tried on the boards. Next: trying it all on the bench |
 | **M12 Tuning data (air and fuel)** | Air pressure, temperature, humidity and the fuel blend in every log | Built (PR 58); the real sensor and its mounting spot are still to be tried |
 | **M13 More engine sensors** | Exhaust temperature for cylinders 3&4 and transmission temperature | Built (PR 66); the parts, the gearbox port and the alert limits are still open |
+| **M14 Supply monitor** | Volts and amps feeding the telemetry boards, shown on the dash's Diagnostics screen ([[Sensors]]) | Built, testable in Wokwi; the real module still has to be wired and checked |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 
 ## Future ideas
 
 These are ideas we'd like to come back to. They aren't part of the current plan or any milestone yet, and nothing is built for them.
 
-- **Battery and charging monitor (INA226).** The INA226 is a small I2C board that measures voltage (up to 36 V) and, through a low-value shunt resistor, current (up to about 20 A on the module James has). On Node A it could:
-  - read the battery voltage more accurately than today's resistor divider, and free up an analog pin;
-  - measure the alternator's charging current, so the dash can show how hard the battery is being charged, not just guess from the voltage.
-
-  It would sit on the same I2C bus as the ADS1115, so it needs no new pins. Before it's built we'd still need to decide where the shunt goes in the charging wiring (the starter current must not pass through it), add a CAN signal for the current, and add it to the board checks. See the [architecture notes](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#future-enhancements) for the details.
+- **Battery charging current.** Today the dash judges charging from the battery voltage. Measuring the alternator's current would need its own high-current sensor in the alternator wire. The INA226 module James has can't do it: it stops at about 8 A, so it measures the supply to the nodes instead (M14). See the [architecture notes](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#future-enhancements).
 
 ## The hardware gate
 

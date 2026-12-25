@@ -23,14 +23,14 @@ class AnalogSensor;
 class ThermocoupleSensor;
 class ResistiveSensor;
 class AirSensor;
-class AirSensor;
+class SupplySensor;
 
 namespace console {
 
 // The sensors (not owned) are listed by the `sensors` command. Call before
 // starting the task.
 void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
-           size_t thermo_count, ResistiveSensor* resistive, AirSensor* air);
+           size_t thermo_count, ResistiveSensor* resistive, AirSensor* air, SupplySensor* feed);
 
 // FreeRTOS task body.
 void task(void*);

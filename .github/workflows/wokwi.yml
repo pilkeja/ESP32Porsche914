@@ -51,7 +51,7 @@ jobs:
               boards+=("{\"node\":\"$1\",\"env\":\"$2\",\"name\":\"${1^^}\"}")
             fi
           }
-          pick a node_a 'src/node_a/|wokwi/node_a/|wokwi/chips/(ads1115|bme280|max31855|mcp23008)|tools/ota_tools\.py|lib/p914_(analog|auth|baro|fuel|garage|log|ota|power|resistive|rpm|thermo)/'
+          pick a node_a 'src/node_a/|wokwi/node_a/|wokwi/chips/(ads1115|bme280|ina226|max31855|mcp23008)|tools/ota_tools\.py|lib/p914_(analog|auth|baro|fuel|garage|log|ota|power|resistive|rpm|supply|thermo)/'
           pick c node_c_wokwi 'src/node_c/|wokwi/node_c/|lib/p914_(auth|dash|fuel|immob|modem)/'
           pick e node_e_wokwi "src/node_e/|src/node_update/|src/node_a/(spi_bus|ota_update)|$borrowed|wokwi/node_e/|wokwi/chips/tpic8101|tools/ota_tools\.py|lib/p914_(auth|garage|knock|ota|rpm)/"
           pick f node_f_wokwi "src/node_f/|$borrowed|wokwi/node_f/|wokwi/chips/bn220|tools/ota_tools\.py|lib/p914_gps/"

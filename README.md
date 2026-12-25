@@ -69,7 +69,7 @@ Node B is a round 480 x 480 touch display. You swipe through five screens, and t
 | **Critical** | Oil pressure and temperature, fuel pressure, cylinder head and exhaust temperatures |
 | **Engine tuning** | Air/fuel ratio, manifold pressure, throttle, knock |
 | **Peaks** | The highest and lowest readings since you last reset them |
-| **Diagnostics** | Which nodes are alive, security status, GPS satellites, CAN health |
+| **Diagnostics** | Which nodes are alive, security status, GPS satellites, volts and amps feeding the nodes, CAN health |
 
 There is also a start-up check that runs at power-on, a Settings screen (only when the car is stopped) for the shift light, brightness, which sensors are fitted and the fuel blend, and a thick red ring around the edge for critical alerts such as low oil pressure. 28 LEDs act as a shift light.
 

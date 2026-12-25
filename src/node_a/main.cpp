@@ -24,7 +24,8 @@
 //
 // SPI: each bus goes through SpiBus (src/node_a/spi_bus.*), which holds a mutex: the
 // thermocouples on SPI2 (sensor task), the SD card on SPI3 (logger task).
-// I2C: the ADS1115 (oil temperature, fuel level) goes through I2cBus
+// I2C: the ADS1115 (oil temperature, fuel level) and the optional BME280 and
+// INA226 go through I2cBus
 // (src/node_a/i2c_bus.*) the same way.
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -54,6 +55,7 @@
 #include "sensors/node_health_sensor.h"
 #include "sensors/resistive_sensor.h"
 #include "sensors/rpm_sensor.h"
+#include "sensors/supply_sensor.h"
 #include "sensors/thermocouple_sensor.h"
 #include "settings.h"
 #include "signal_store.h"
@@ -110,6 +112,8 @@ I2cBus g_i2c(Wire, "i2c0");
 ResistiveSensor g_resistive(g_i2c);
 // Air pressure, temperature and humidity (BME280) on the same bus: logged only.
 AirSensor g_air(g_i2c);
+// Volts and amps of the telemetry 12 V feed (INA226, optional), same bus.
+SupplySensor g_feed(g_i2c);
 
 logger::AirNote airNoteForLog() {
   const AirSensor::Snapshot s = g_air.snapshot();
@@ -345,6 +349,9 @@ void setup() {
     Serial.printf("Air: BME280 looked for at I2C 0x%02X / 0x%02X (logged, not shown on the dash)\r\n",
                   cfg::kBme280Address, cfg::kBme280AltAddress);
     g_registry.add(&g_air);
+    Serial.printf("12 V feed: INA226 looked for at I2C 0x%02X (optional; type 'ina')\r\n",
+                  cfg::kIna226Address);
+    g_registry.add(&g_feed);
   }
 
   const int64_t now_us = esp_timer_get_time();
@@ -395,7 +402,7 @@ void setup() {
   startTask(canHealthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(sensorTask, "sensors", cfg::kSensorTaskStack, cfg::kSensorTaskPrio);
   console::begin(g_analog, kAnalogChannelCount, g_thermo, kThermoChannelCount, &g_resistive,
-                 g_blocked ? nullptr : &g_air);
+                 g_blocked ? nullptr : &g_air, g_blocked ? nullptr : &g_feed);
   startTask(console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
 }
 

@@ -24,6 +24,7 @@
 #include "logger.h"
 #include "settings.h"
 #include "sensors/air_sensor.h"
+#include "sensors/supply_sensor.h"
 #include "sensors/analog_sensor.h"
 #include "sensors/resistive_sensor.h"
 #include "sensors/thermocouple_sensor.h"
@@ -37,6 +38,7 @@ ThermocoupleSensor* const* g_thermo = nullptr;
 size_t g_thermo_count = 0;
 ResistiveSensor* g_resistive = nullptr;
 AirSensor* g_air = nullptr;
+SupplySensor* g_feed = nullptr;
 
 // The next line is a password (not echoed, not lower-cased, wiped after use).
 enum class SecretInput : uint8_t { kNone, kWifiPass, kWebPass };
@@ -256,6 +258,7 @@ void printHelp() {
   say("  cal <name> reset             offset 0, scale 1");
   say("  sender [oiltemp|fuellevel|transtemp [preset]]  oil temp / fuel / trans temp sender type (saved)");
   say("  air                          air pressure / temperature sensor (BME280) status");
+  say("  ina                          12 V feed monitor (INA226): volts and amps to the nodes");
   say("  fuel                         fuel blend written into the logs");
   say("  fuel <pct1> <oct1> <oct2>    set it: pct1 percent of fuel 1 (octane oct1), rest fuel 2 (oct2)");
   say("  log                          SD card logger status");
@@ -439,6 +442,38 @@ void printAir() {
   if (s.has_humidity) snprintf(hum, sizeof(hum), "%.1f %%", static_cast<double>(s.humidity_pct));
   say("air: %.1f hPa  %.1f C  humidity %s  (reads ok=%lu failed=%lu, faults=0x%02X%s)",
       static_cast<double>(s.press_hpa), static_cast<double>(s.temp_c), hum,
+      static_cast<unsigned long>(s.reads_ok), static_cast<unsigned long>(s.reads_failed), s.faults,
+      s.read_ok ? "" : ", last read FAILED");
+}
+
+// 12 V feed monitor status (INA226 on I2C 0x40).
+void printIna() {
+  if (g_feed == nullptr) {
+    say("ina: sensor not started (board check failed?)");
+    return;
+  }
+  const SupplySensor::Snapshot s = g_feed->snapshot();
+  if (!s.found) {
+    if (s.manufacturer_id != 0 || s.die_id != 0) {
+      say("ina: not fitted - something at 0x%02X answers with IDs 0x%04X / 0x%04X, not an INA226",
+          cfg::kIna226Address, static_cast<unsigned>(s.manufacturer_id),
+          static_cast<unsigned>(s.die_id));
+    } else {
+      say("ina: not fitted (no answer at 0x%02X; looked for again every %lu s)",
+          cfg::kIna226Address, static_cast<unsigned long>(cfg::kInaDetectRetryMs / 1000));
+    }
+    return;
+  }
+  say("ina: INA226 at 0x%02X (die ID 0x%04X), shunt %.0f mOhm", cfg::kIna226Address,
+      static_cast<unsigned>(s.die_id), static_cast<double>(cfg::kInaShuntMilliohm));
+  if (!s.reading_valid) {
+    say("ina: no reading yet (reads ok=%lu failed=%lu)", static_cast<unsigned long>(s.reads_ok),
+        static_cast<unsigned long>(s.reads_failed));
+    return;
+  }
+  say("ina: %.2f V  %.3f A  %.1f W  (reads ok=%lu failed=%lu, faults=0x%02X%s)",
+      static_cast<double>(s.millivolts) / 1000.0, static_cast<double>(s.milliamps) / 1000.0,
+      static_cast<double>(s.millivolts) * static_cast<double>(s.milliamps) / 1.0e6,
       static_cast<unsigned long>(s.reads_ok), static_cast<unsigned long>(s.reads_failed), s.faults,
       s.read_ok ? "" : ", last read FAILED");
 }
@@ -712,6 +747,8 @@ void execute(char* line) {
     doCal(a1, a2, a3);
   } else if (strcmp(cmd, "air") == 0) {
     printAir();
+  } else if (strcmp(cmd, "ina") == 0) {
+    printIna();
   } else if (strcmp(cmd, "fuel") == 0) {
     doFuel(a1, a2, a3);
   } else if (strcmp(cmd, "log") == 0) {
@@ -732,13 +769,14 @@ void execute(char* line) {
 }  // namespace
 
 void begin(AnalogSensor* const* analog, size_t analog_count, ThermocoupleSensor* const* thermo,
-           size_t thermo_count, ResistiveSensor* resistive, AirSensor* air) {
+           size_t thermo_count, ResistiveSensor* resistive, AirSensor* air, SupplySensor* feed) {
   g_sensors = analog;
   g_count = analog_count;
   g_thermo = thermo;
   g_thermo_count = thermo_count;
   g_resistive = resistive;
   g_air = air;
+  g_feed = feed;
 }
 
 void task(void*) {

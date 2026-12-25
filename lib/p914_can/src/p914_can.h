@@ -33,7 +33,8 @@ namespace p914 {
 //     0x1F0 node health record is the garage Wi-Fi state
 // 13: command 4 "update available" (0x601, Node A -> Node B or E) and its status
 //     replies (0x682, 0x685)
-constexpr uint8_t kProtocolVersion = 13;
+// 14: 0x108 supply monitor (volts and amps of the telemetry 12 V feed, Node A)
+constexpr uint8_t kProtocolVersion = 14;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -58,6 +59,7 @@ constexpr uint16_t kIdSlow = 0x104;         // A, 2 Hz: batt, fuel level, oil te
 constexpr uint16_t kIdTemps2 = 0x105;       // A, 5 Hz: egt2 (cylinders 3&4), transmission temp
 constexpr uint16_t kIdAir = 0x106;          // A, every 10 s: air pressure, temperature, humidity
 constexpr uint16_t kIdFuel = 0x107;         // A, on change and every 30 s: fuel blend
+constexpr uint16_t kIdSupply = 0x108;       // A, 2 Hz: telemetry 12 V feed, volts and amps
 constexpr uint16_t kIdKnock = 0x110;        // E, 20 Hz: knock per bank
 constexpr uint16_t kIdKnockDetail = 0x111;  // E, 2 Hz: background levels, diagnostics
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
@@ -81,7 +83,7 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
     kIdTemps,            kIdSlow,             kIdTemps2,           kIdAir,
-    kIdFuel,             kIdShiftLight,
+    kIdFuel,             kIdSupply,           kIdShiftLight,
     kIdKnock,            kIdKnockDetail,
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        kIdSecurity,
     cmdId(kNodeSecurity), replyId(kNodeSecurity), heartbeatId(kNodeSecurity), cmdId(kNodeDash),
@@ -328,6 +330,21 @@ struct Fuel {
   uint8_t fuel2_octane = kNaU8;
   uint16_t est_octane_x10 = kNaU16;
   SignalState state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
+// 0x108 supply monitor (INA226), 2 Hz
+// [u16 supply_mv][i16 current_ma][u16 reserved 0xFFFF][u8 status: volts, amps][u8 seq]
+// The fused 12 V feed from the latched relay to Nodes A, B, E and F. Positive
+// current flows to the nodes. Not the battery's charging current; the battery
+// voltage stays in 0x104.
+// ---------------------------------------------------------------------------
+struct Supply {
+  uint16_t supply_mv = kNaU16;
+  int16_t current_ma = kNaI16;
+  SignalState volts_state = SignalState::kNotFitted;
+  SignalState amps_state = SignalState::kNotFitted;
   uint8_t seq = 0;
 };
 
@@ -921,6 +938,8 @@ void packAir(const Air& in, CanFrame& out);
 bool decodeAir(const CanFrame& in, Air& out);
 void packFuel(const Fuel& in, CanFrame& out);
 bool decodeFuel(const CanFrame& in, Fuel& out);
+void packSupply(const Supply& in, CanFrame& out);
+bool decodeSupply(const CanFrame& in, Supply& out);
 
 void packShiftLight(const ShiftLightState& in, CanFrame& out);
 bool decodeShiftLight(const CanFrame& in, ShiftLightState& out);

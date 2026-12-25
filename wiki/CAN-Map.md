@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **13** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board, 11 the GPS node, with the security state moved to its own message, 12 the garage Wi-Fi switch on the dash, 13 firmware updates for the dash and knock node).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **14** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board, 11 the GPS node, with the security state moved to its own message, 12 the garage Wi-Fi switch on the dash, 13 firmware updates for the dash and knock node, 14 the supply monitor).
 
 ## Ground rules
 
@@ -37,6 +37,7 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x104 | A | 2 per second | Battery voltage, fuel level, oil temperature | Live: battery (M3), fuel level and oil temperature (M5) |
 | 0x106 | A | every 10 seconds | Air pressure, air temperature, humidity (for the log) | Built (M12) |
 | 0x107 | A | when it changes, and every 30 seconds | The fuel blend you set on the dash (for the log) | Built (M12) |
+| 0x108 | A | 2 per second | Volts and amps of the 12 V supply that feeds the nodes | Built (M14), waiting for the module |
 | 0x110 | E | 20 per second | Knock on each side: how loud compared with normal, knock counts, knock level (none, knock, heavy) | Built (M9) |
 | 0x111 | E | 2 per second | Knock detail: learned noise levels, RPM, and what is wrong if anything | Built (M9) |
 | 0x1F0 | A | 1 per second | Diagnostics, taking turns: node health, board check, which sensors are installed, faulty or silent, and one thermocouple's details | Live |

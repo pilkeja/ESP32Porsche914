@@ -119,6 +119,13 @@ class DashStore {
   // counter), or -1 if none yet.
   int64_t knockLastEventUs(size_t bank) const;
 
+  // Volts and amps of the telemetry 12 V feed (0x108, the optional INA226 on
+  // Node A). Kept out of Sig on purpose: every Sig raises SENSOR FAULT alerts
+  // and joins the fault log and the startup check, and this one only shows on
+  // Diagnostics. Same rules as read(): NaN unless OK or fault.
+  Reading supplyVolts(int64_t now_us) const;
+  Reading supplyAmps(int64_t now_us) const;
+
   // Latest 0x301 from Node F, and whether it is fresh.
   const p914::GpsStatus& gpsStatus() const { return gps_; }
   bool gpsStatusFresh(int64_t now_us) const;
@@ -142,6 +149,8 @@ class DashStore {
     bool seen = false;
   };
 
+  Reading supplyReading(float value, bool available, p914::SignalState state,
+                        int64_t now_us) const;
   void put(Sig s, float value, bool available, p914::SignalState state, int64_t now_us);
   bool fresh(int64_t rx_us, uint32_t period_ms, int64_t now_us) const;
 
@@ -158,6 +167,9 @@ class DashStore {
   p914::SecurityFrame security_;
   int64_t security_rx_us_ = 0;
   bool security_seen_ = false;
+  p914::Supply supply_;
+  int64_t supply_rx_us_ = 0;
+  bool supply_seen_ = false;
   p914::Knock knock_;
   int64_t knock_rx_us_ = 0;
   bool knock_seen_ = false;

@@ -41,6 +41,10 @@ struct Car {
   SignalState cht1_state = kOk, cht2_state = kOk, egt_state = kOk;
   SignalState batt_state = kOk, fuel_lvl_state = kOk, oil_temp_state = kOk;
   SignalState egt2_state = kOk, trans_temp_state = kOk;
+  // Optional 12 V feed monitor (0x108): not fitted unless a test says so.
+  float feed_v = 12.0f, feed_a = 1.5f;
+  SignalState feed_v_state = kNf, feed_a_state = kNf;
+  bool feed_frame_on = true;   // 0x108 sent (false = that frame goes silent)
   bool engine_node_on = true;  // sends frames and heartbeats
   bool fluids_on = true;       // 0x102 sent (false = that frame goes silent)
   // Node C (security)
@@ -137,6 +141,16 @@ struct Bench {
       s.oil_temp_state = car.oil_temp_state;
       p914::packSlow(s, f);
       send(f);
+
+      if (car.feed_frame_on) {
+        p914::Supply sup;
+        if (car.feed_v_state != kNf) sup.supply_mv = p914::encodeU16(car.feed_v, 1000.0f);
+        if (car.feed_a_state != kNf) sup.current_ma = p914::encodeI16(car.feed_a, 1000.0f);
+        sup.volts_state = car.feed_v_state;
+        sup.amps_state = car.feed_a_state;
+        p914::packSupply(sup, f);
+        send(f);
+      }
 
       p914::Heartbeat hb;
       hb.node_state = p914::NodeState::kRunning;

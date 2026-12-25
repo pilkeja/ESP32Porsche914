@@ -78,6 +78,7 @@ constexpr uint32_t kFrameTemps2PeriodMs = 200;     // 0x105, 5 Hz
 constexpr uint32_t kFrameNodeDiagPeriodMs = 1000;  // 0x1F0, 1 Hz
 constexpr uint32_t kFrameAirPeriodMs = 10000;      // 0x106, every 10 s (logged, not shown)
 constexpr uint32_t kFrameFuelPeriodMs = 30000;     // 0x107, on change and every 30 s
+constexpr uint32_t kFrameSupplyPeriodMs = 500;     // 0x108, 2 Hz
 constexpr uint32_t kHeartbeatIntervalMs = 1000;    // 0x700 + node, 1 Hz
 
 // ---------------------------------------------------------------------------
@@ -87,7 +88,7 @@ constexpr uint32_t kHeartbeatIntervalMs = 1000;    // 0x700 + node, 1 Hz
 constexpr uint32_t kSignalMaxAgeFastMs = 100;       // rpm, tps, map
 constexpr uint32_t kSignalMaxAgeMediumMs = 250;     // pressures, afr
 constexpr uint32_t kSignalMaxAgeSlowMs = 1000;      // thermocouples
-constexpr uint32_t kSignalMaxAgeVerySlowMs = 2500;  // battery, fuel level, oil temp
+constexpr uint32_t kSignalMaxAgeVerySlowMs = 2500;  // battery, fuel level, oil temp, 12 V feed
 constexpr uint32_t kSignalMaxAgeHealthMs = 3000;    // node health (1 Hz)
 constexpr uint32_t kSignalMaxAgeAirMs = 8000;       // air sensor (polled every kAirPollMs)
 constexpr uint32_t kSignalMaxAgeSupplyMs = 250;     // 5 V sensor supply (internal)
@@ -359,6 +360,23 @@ constexpr float kAirTempMinC = -40.0f;
 constexpr float kAirTempMaxC = 85.0f;
 static_assert(kAirPollMs * 3u < kSignalMaxAgeAirMs, "Air readings would go stale between polls");
 static_assert(kAirPollMs >= kSensorTaskPeriodMs, "Air polls faster than the sensor task");
+
+// ---------------------------------------------------------------------------
+// 12 V feed monitor (INA226 module with an "R010" shunt, optional), I2C,
+// src/node_a/sensors/supply_sensor.*, rules in lib/p914_supply. Found by
+// itself like the air sensor. Not the 5 V sensor supply (GPIO 10) and not the
+// battery divider (GPIO 9).
+// ---------------------------------------------------------------------------
+constexpr uint8_t kIna226Address = 0x40;          // A0 and A1 to GND
+constexpr float kInaShuntMilliohm = 10.0f;        // about +-8.19 A full scale
+constexpr uint32_t kInaPollMs = 250;              // a new measurement every 141 ms
+constexpr uint32_t kInaDetectRetryMs = 10000;     // look for a chip never seen this often
+constexpr uint8_t kInaBadReadsToFault = 3;        // failed reads in a row before a comm error
+static_assert(kInaPollMs * 3u < kSignalMaxAgeVerySlowMs, "Feed readings would go stale between polls");
+static_assert(kInaPollMs * 2u <= kFrameSupplyPeriodMs, "0x108 would repeat old readings");
+static_assert(kIna226Address != kAds1115Address && kIna226Address != kBme280Address &&
+                  kIna226Address != kBme280AltAddress,
+              "I2C address clash");
 constexpr uint8_t kAdsInputOilTemp = 0;
 constexpr uint8_t kAdsInputFuelLevel = 1;
 constexpr uint8_t kAdsInputReference = 2;
@@ -702,7 +720,8 @@ constexpr uint32_t kPowerExpanderRetryMs = 2000;
 static_assert(kOtaGiveUpMs < kPowerOtaHoldMs, "The hold must outlast the update's own give-up time");
 static_assert(kOtaConfirmMs < kPowerOtaHoldMs, "The hold must outlast the update confirmation");
 static_assert(kPowerGarageMaxMs > kGarageMaxMs, "The garage hold must outlast the session cap");
-static_assert(kPowerExpanderAddress != kAds1115Address, "I2C address clash");
+static_assert(kPowerExpanderAddress != kAds1115Address && kPowerExpanderAddress != kIna226Address,
+              "I2C address clash");
 static_assert(kBme280Address != kAds1115Address && kBme280Address != kPowerExpanderAddress &&
                   kBme280AltAddress != kAds1115Address && kBme280AltAddress != kPowerExpanderAddress,
               "I2C address clash");

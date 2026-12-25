@@ -274,6 +274,55 @@ void test_second_egt_and_trans_temp() {
   TEST_ASSERT_FALSE(v.trans_temp.visible);
 }
 
+void test_node_supply_text() {
+  Rig r;
+  r.b.run(1000);
+  dash::DashView v = r.view();  // no INA226: the frame says not fitted
+  TEST_ASSERT_FALSE(v.supply_v.visible);
+  TEST_ASSERT_FALSE(v.supply_a.visible);
+  r.b.car.feed_v = 13.84f;
+  r.b.car.feed_a = 1.46f;
+  r.b.car.feed_v_state = r.b.car.feed_a_state = bench::kOk;
+  r.b.run(1000);
+  v = r.view();
+  TEST_ASSERT_EQUAL_STRING("13.8", v.supply_v.text);
+  TEST_ASSERT_EQUAL_STRING("1.5", v.supply_a.text);
+  r.b.car.feed_v = 0.0f;  // on USB with the car supply off
+  r.b.car.feed_a = -0.004f;
+  r.b.run(1000);
+  v = r.view();
+  TEST_ASSERT_EQUAL_STRING("0.0", v.supply_v.text);
+  TEST_ASSERT_EQUAL_STRING("0.0", v.supply_a.text);  // never "-0.0"
+  TEST_ASSERT_EQUAL(dash::Tone::kNormal, v.supply_v.tone);
+  r.b.car.feed_a = 8.19f;  // amps at the end of the shunt's range
+  r.b.car.feed_a_state = bench::kFault;
+  r.b.run(1000);
+  v = r.view();
+  TEST_ASSERT_EQUAL_STRING("8.2", v.supply_a.text);
+  TEST_ASSERT_EQUAL(dash::Tone::kFault, v.supply_a.tone);
+  TEST_ASSERT_EQUAL(dash::Tone::kNormal, v.supply_v.tone);
+}
+
+// The feed monitor is information only: a fault, a low voltage or a silent
+// frame raises no alert and does not join the fault log.
+void test_node_supply_never_alerts() {
+  Rig r;
+  r.b.car.feed_v = 5.0f;
+  r.b.car.feed_v_state = r.b.car.feed_a_state = bench::kFault;
+  r.b.run(10000);
+  dash::DashView v = r.view();
+  TEST_ASSERT_EQUAL_UINT8(0, v.alert.active);
+  TEST_ASSERT_EQUAL_UINT(0, v.fault_count);
+  r.b.car.feed_frame_on = false;
+  r.b.run(10000);
+  v = r.view();
+  TEST_ASSERT_TRUE(v.supply_v.visible);
+  TEST_ASSERT_FALSE(v.supply_v.has_value);
+  TEST_ASSERT_EQUAL_STRING("---", v.supply_v.text);
+  TEST_ASSERT_EQUAL_UINT8(0, v.alert.active);
+  TEST_ASSERT_EQUAL_UINT(0, v.fault_count);
+}
+
 void test_waiting_for_engine_node() {
   Rig r;
   r.b.car.engine_node_on = false;
@@ -348,6 +397,8 @@ int main() {
   RUN_TEST(test_cht_tile_shows_the_problem_head);
   RUN_TEST(test_alert_tone_stays_on_hot_side_when_other_faulted);
   RUN_TEST(test_second_egt_and_trans_temp);
+  RUN_TEST(test_node_supply_text);
+  RUN_TEST(test_node_supply_never_alerts);
   RUN_TEST(test_waiting_for_engine_node);
   RUN_TEST(test_nodes_on_diagnostics);
   RUN_TEST(test_knock_text);

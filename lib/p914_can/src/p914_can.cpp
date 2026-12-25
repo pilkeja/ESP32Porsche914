@@ -231,6 +231,28 @@ bool decodeFuel(const CanFrame& in, Fuel& out) {
 }
 
 // ---------------------------------------------------------------------------
+// 0x108
+// ---------------------------------------------------------------------------
+void packSupply(const Supply& in, CanFrame& out) {
+  startFrame(kIdSupply, out);
+  putU16(&out.data[0], in.supply_mv);
+  putI16(&out.data[2], in.current_ma);
+  putU16(&out.data[4], kNaU16);  // reserved
+  out.data[6] = statusByte(in.volts_state, in.amps_state);
+  out.data[7] = in.seq;
+}
+
+bool decodeSupply(const CanFrame& in, Supply& out) {
+  if (!matches(in, kIdSupply)) return false;
+  out.supply_mv = getU16(&in.data[0]);
+  out.current_ma = getI16(&in.data[2]);
+  out.volts_state = statusAt(in.data[6], 0);
+  out.amps_state = statusAt(in.data[6], 1);
+  out.seq = in.data[7];
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 0x104
 // ---------------------------------------------------------------------------
 void packSlow(const Slow& in, CanFrame& out) {

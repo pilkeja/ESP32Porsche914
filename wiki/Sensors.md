@@ -15,6 +15,7 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Fuel level | A | Float sender, read by an ADS1115 on I2C | 0x104 | M5 | Built, test in Wokwi |
 | Oil temperature | A | Temperature sender, read by an ADS1115 on I2C | 0x104 | M5 | Built, test in Wokwi |
 | Air pressure, air temperature, humidity | A | BME280 chip on I2C, found by itself (no switch). Logged for tuning, not shown on the dash | 0x106 | M12 | Built, test in Wokwi; where to mount it is still to decide |
+| Volts and amps feeding the nodes | A | INA226 module on I2C, found by itself (no switch) | 0x108 | M14 | Built, test in Wokwi |
 | Cylinder head temp 1 and 2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built, test in Wokwi |
 | Exhaust gas temp, cylinders 1&2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built, test in Wokwi |
 | Exhaust gas temp, cylinders 3&4 | A | Second Type-K thermocouple on its own MAX31855K chip | 0x105 | M13 | Built, test in Wokwi |
@@ -128,6 +129,7 @@ On the bench you can set these up by typing into the serial monitor (in Wokwi or
 | `cal fuellevel -3 1.0` | Takes 3 % off the fuel level |
 | `sender` | Lists the oil temperature, fuel and transmission sender types and which one is chosen |
 | `sender fuellevel 0-90` | Picks the GM 0-90 ohm fuel sender |
+| `ina` | Shows the supply monitor: volts, amps and watts feeding the nodes, or "not fitted" |
 | `dash install oil on` | Bench test only: Node A pretends to be the dash and sends itself the dash's CAN command, so you can watch the whole round trip in Wokwi |
 
 The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#analog-senders) (analog senders), [the thermocouple section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#thermocouples) and [the oil temperature and fuel level section](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#slow-resistive-senders-oil-temperature-fuel-level).
@@ -140,6 +142,15 @@ The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](h
 | Stale | No new reading recently |
 | Fault | Out of range, open circuit, short circuit or similar |
 | Not fitted | No sensor installed for this signal yet |
+
+## Volts and amps feeding the nodes
+
+A small INA226 module sits in the fused 12 V wire that feeds the telemetry boards (engine node, dash, knock and GPS). Node A reads it, and the dash shows it on Diagnostics under **NODE SUPPLY**. It tells you what the electronics draw and what voltage reaches them, which helps when a board restarts or a fuse gets warm.
+
+- **No switch to flip.** Node A finds the module on its own. Without one it just says "not fitted", never a fault.
+- **No alerts.** It's there to look at. The battery voltage and its alerts still come from the battery sensor, as before.
+- **It can't measure charging.** The module stops at about 8 A and an alternator makes far more, so it must not go in the alternator or battery cable. Above about 8.2 A the number stops climbing and turns amber.
+- **0 V is normal** when Node A runs from USB with the car supply off.
 
 ## Air pressure and temperature, and the fuel blend (for tuning)
 

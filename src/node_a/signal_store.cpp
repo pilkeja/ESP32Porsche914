@@ -33,6 +33,8 @@ constexpr SignalInfo kSignalInfo[] = {
     {SignalId::kBaroHpa, "baro_hpa", cfg::kSignalMaxAgeAirMs},
     {SignalId::kAirTempC, "air_temp_c", cfg::kSignalMaxAgeAirMs},
     {SignalId::kHumidityPct, "humidity_pct", cfg::kSignalMaxAgeAirMs},
+    {SignalId::kFeedMv, "feed_12v_mv", cfg::kSignalMaxAgeVerySlowMs},
+    {SignalId::kFeedMa, "feed_12v_ma", cfg::kSignalMaxAgeVerySlowMs},
     {SignalId::kSensorSupplyMv, "supply_5v_mv", cfg::kSignalMaxAgeSupplyMs},
     {SignalId::kCht1ColdJunction, "cht1_cj_c", cfg::kSignalMaxAgeSlowMs},
     {SignalId::kCht2ColdJunction, "cht2_cj_c", cfg::kSignalMaxAgeSlowMs},
