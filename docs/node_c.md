@@ -74,9 +74,9 @@ The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used onl
 
 ### Power
 
-Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an ordinary 12 V to 5 V step-down converter rated for 40 V input, behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). A lithium battery on the board is there to keep Node C running while the car's voltage dips during cranking, so no buck-boost is needed (James, 2026-12-24). The board is mounted under the dash. The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip).
+Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an ordinary 12 V to 5 V step-down converter rated for 40 V input, behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). A lithium battery on the board is there to keep Node C running while the car's voltage dips during cranking, so no buck-boost is needed (James, 2026-12-24). The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip).
 
-**Lithium cell in a hot car:** summer cabin temperatures can be outside what lithium cells tolerate. Check the temperature rating of the cell before fitting it, keep it out of direct sun and away from heater outlets, and check it now and then for swelling. Not yet tested on the bench: that the board rides through a cranking dip on the battery without a reset.
+**Lithium cell in a hot car:** summer temperatures in a parked car can be outside what lithium cells tolerate. Check the temperature rating of the cell before fitting it, keep it out of direct sun and away from heater outlets, and check it now and then for swelling. Not yet tested on the bench: that the board rides through a cranking dip on the battery without a reset.
 
 ### Pin plan (agreed by James, 2026-12-18)
 
@@ -201,13 +201,13 @@ The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immo
 - **Inputs:** ignition sense GPIO 11 and relay feedback GPIO 18 are opto outputs, low = voltage present. The button on GPIO 21 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
 - **Boot:** the key state counts only after a steady 20 ms reading, and a key that is on then is never a fresh key-on. So a Node C reset while the engine runs never blocks it. The other side of this: a reset during cranking (for example a brownout) releases the block for that key cycle. Fixing that needs a local "engine turning" input (choice C3), not a guess.
 - **Stationary:** the key-off time is measured from the moment Node C sees the key go off, or from boot if it is off then. After a reset the 2 minutes start again, so an Immobilized car could be started in the first 2 minutes after Node C reboots with the key off.
-- **KILL:** with the key off for 2 minutes, KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized when the key has been off for 2 minutes.
+- **KILL:** with the key off for 2 minutes, KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized when the key has been off for 2 minutes. During a fault the command is saved the same way, but the reply and the console say FAULT and that the car is not blocked: the relay stays off until the fault is fixed and cleared.
 - **Immobilized:** blocks at every fresh key-on that meets rule 3. A key-on that does not (for example just after a Node C reboot) is not blocked and is reported on the console.
 - **Relay feedback:** expected "live" exactly when the key is on and the relay off. After 300 ms of settling, a disagreement lasting 500 ms is a fault: relay off, 0x310 mode 3, heartbeat degraded. Three kinds are reported: relay on but circuit live (welded contact, coil wire), key on but circuit dead (fuse, wiring), live with the key off (ignition sense or feedback wiring). The fault stays until `immob clear` or a reboot; after `clear` the relay waits for the next key-on that meets rule 3. The saved mode is kept through a fault.
 - **NVS:** the mode (`immob_mode`) is written on every change, after the relay has been driven. An empty NVS starts Disarmed. The NVS handle is opened once at boot and stays open.
 - **Hidden button tap code:** 4 digits, each 1 to 9 taps; a pause of 1 s ends a digit, a pause of 6 s throws away an unfinished entry, more than 9 taps makes the digit wrong. It works only with the key on. A right code releases the block (mode Armed). 3 wrong codes lock the button for 15 minutes. The code is set on USB with `button set` (asked on the next line, not echoed) and kept only as a salted SHA-256 hash (`btn_code`: 16 random salt bytes from `esp_fill_random` plus the hash); `button clear` removes it. No code set = the button does nothing.
 - **USB console:** `help`, `immob status | arm | disarm | kill | release | clear`, `button set | clear`. Anyone with USB access can also re-flash the board, so the console needs no passphrase.
-- **Alerts** (choice C11) print on the console as `[IMMOB] ALERT: ...` and go to the allowed numbers by SMS (step 7): restart blocked, key on while Armed (at most every 10 minutes), fault, button lockout, boot after a power loss while not Disarmed.
+- **Alerts** (choice C11) print on the console as `[IMMOB] ALERT: ...` and go to the allowed numbers by SMS (step 7): restart blocked, key on while Armed (at most every 10 minutes), fault, button lockout, boot after a power loss while not Disarmed. A change of the passphrase or numbers has its own notice, see [Modem and texting](#modem-and-texting).
 - **0x310:** mode bits from the immobilizer (fault overrides as 3); bit 7 is set while the modem is registered on the network, otherwise the dash shows Armed as amber "no link".
 - `lib/p914_auth` holds SHA-256, salted secret records with a constant-time check, the lockout counter and the SMS rules (`sms_gate`).
 
@@ -216,11 +216,12 @@ The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immo
 Built 2026-12-25 **without a SIM card, so nothing that needs the network has been tried**: registration, receiving and sending texts, the AT+CMGS exchange and alerts by SMS. The command rules are unit tested, and the console command `sms <number> <text>` runs a pretend message through them on the board: replies are printed, not sent, but the commands are real and move the relay.
 
 - **Files:** `src/node_c/sim_modem.*` (AT commands on UART1), `src/node_c/remote_task.*` (one low-priority task: modem, texts, alerts, position, battery), `lib/p914_modem` (answer parsing, map link, low-battery rule, send limit).
-- **Modem:** powered as in the bring-up. Text mode, `IRA` character set, LTE-M only (`AT+CNMP=38`, `AT+CMNB=1`). Messages are polled every 5 s, deleted as soon as they are read, and the sender is taken only from the message header. No APN or data connection is set up; if the SIM needs one to register, that is found when it arrives.
-- **Limits:** at most 20 texts an hour. Alerts wait until there is a network and an allowed number; one of each kind is kept. They are held in RAM, so a reset drops them.
+- **Modem:** powered as in the bring-up. Text mode, `IRA` character set, LTE-M only (`AT+CNMP=38`, `AT+CMNB=1`). Every time Node C connects to the modem it first switches the GNSS off and the radio on (`AT+CGNSPWR=0`, `AT+CFUN=1`), because the modem keeps its state through an ESP32 reset. Messages are polled every 5 s, deleted as soon as they are read, and the sender is taken only from the message header. No APN or data connection is set up; if the SIM needs one to register, that is found when it arrives.
+- **Limits:** at most 20 texts an hour. Routine replies (`STATUS`, help, "not accepted" and the like) may use 8 of them; the rest is kept for confirmations, command results and alerts. Alerts wait until there is a network and an allowed number; one of each kind is kept. They are held in RAM, so a reset drops them.
 - **Passphrase:** `secret set` on USB, 6 to 100 characters. Letters, digits and spaces are safest. It is stored only as a salted hash.
 - **Numbers:** `phone add` (with `+` and country code), up to 3, stored on the board. `phone list` shows only the last two digits.
-- **Lockout:** wrong passphrases and wrong YES numbers are counted apart, so sending a command again does not give more YES guesses.
+- **Settings changed:** when the passphrase or the numbers are set, added or cleared on USB, the numbers that were allowed **before** the change get a text saying so. It names neither the passphrase nor any number. A failed one is tried again every 5 minutes, up to 5 times per number.
+- **Lockout:** wrong passphrases and wrong YES numbers are counted apart, so sending a command again does not give more YES guesses. A YES number counts only while that phone has a confirmation waiting. What each lockout stops is in [Authentication](#authentication).
 - **Position:** 3 minutes after key-off, and for `LOCATE` and `gps fix`, the cellular radio is switched off (`AT+CFUN=0`), the antenna rail (BLDO2) on, and `AT+CGNSINF` polled. The last fix and its UTC time are kept in NVS.
 - **Car 12 V:** the low-battery rule is built but switched off (`cfg::kCar12vMonitorFitted`) until the divider is wired.
 - **Not built:** 0x3F0 and the signal byte in 0x703 (they need a protocol bump), and sleep to save power while parked.
@@ -246,7 +247,9 @@ SMS sender numbers can be faked, so a command needs all of these:
 1. **Allowed number:** the sender must be on a short list (up to 3 numbers) kept in NVS. Texts from other numbers are ignored silently: no reply (no hint to an attacker, no SMS cost), only a counter.
 2. **The passphrase** (choice C5, James's decision): a fixed passphrase that James chooses, in the text after the command word. Matching ignores case and extra spaces.
 3. **Confirmation for every command that changes something:** Node C replies "Confirm KILL: reply YES 4821 within 5 min", with a fresh random number, **to the allowed number**. Only that reply, from that number, within 5 minutes, carries the command out. A faked sender never sees the reply (it goes to the real phone), so knowing the passphrase alone is not enough. This also catches typos and texts sent to the wrong person.
-4. **Lockout:** 3 wrong passphrases or wrong YES numbers in a row lock out all remote commands for 1 hour, and every allowed number gets an alert. The hidden button still works during a lockout.
+4. **Lockout** (1 hour, and every allowed number gets an alert). The hidden button works during both kinds:
+   - 3 wrong **passphrases** in a row: wrong passphrases are then ignored without a reply. The right passphrase, `STATUS` and a confirmation that is already waiting still work.
+   - 3 wrong **YES numbers** while a confirmation is waiting: all texts are ignored. A YES with nothing waiting is not a wrong try.
 
 **The passphrase is a secret.** It is never written in the repo, the docs, the wiki, a PR, a log, the serial console output or on CAN. It is set on the device over USB (`secret set`, typed without echo), and Node C stores only a salted hash (SHA-256 with a random per-board salt) in NVS, never the passphrase itself. Choice C9 covers encrypting NVS before the car.
 
@@ -260,10 +263,10 @@ SMS sender numbers can be faked, so a command needs all of these:
 | `LOCATE <passphrase>` | Yes | A map link with a fresh GNSS position (the cellular link pauses for up to about a minute to get it), or the last position and its age if there is no fix |
 | `ARM <passphrase>` | Yes, plus YES reply | "Armed" |
 | `DISARM <passphrase>` | Yes, plus YES reply | "Disarmed" (also releases a block) |
-| `KILL <passphrase>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized" |
+| `KILL <passphrase>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized"; during a fault, that the car is **not** blocked |
 | `RELEASE <passphrase>` | Yes, plus YES reply | "Released, car can start" |
 
-Commands are not case-sensitive. Node C also sends alerts (choice C11): key turned on while Armed or Immobilized, a restart blocked, a fault, a lockout, and a boot after a power loss.
+Commands are not case-sensitive. Node C also sends alerts (choice C11): key turned on while Armed or Immobilized, a restart blocked, a fault, a lockout, a boot after a power loss, and a change of the passphrase or numbers over USB.
 
 ## GNSS use on Node C
 
@@ -387,7 +390,7 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 - [x] **C5 Code type.** Decided by James (2026-12-14): a fixed passphrase that he chooses, set on the device over USB and stored only as a salted hash. Kept with it: allowed numbers, YES confirmation for every change, lockout. See the trade-off under Authentication.
 - [x] **C5b One-time codes later?** Recommended: optional later change, adding authenticator-app codes on top of the passphrase.
 - [ ] **C6 Allowed numbers.** Which phone numbers (up to 3)? They are stored on Node C only, entered over USB, never in the repo.
-- [x] **C7 Lockout.** Recommended: 3 wrong passphrases or YES numbers lock remote commands for 1 hour, with an alert.
+- [x] **C7 Lockout.** Recommended: 3 wrong passphrases or YES numbers lock remote commands for 1 hour, with an alert. Since 2026-12-25 the right passphrase still works during a passphrase lockout (see [Authentication](#authentication)).
 - [x] **C8 STATUS without the passphrase?** Recommended: yes, from allowed numbers only (it reveals the mode but not the location).
 - [x] **C9 Protecting the secret.** Recommended: plain NVS during development; turn on ESP32 flash and NVS encryption before the car (one-way eFuse step, done once per board, separate PR).
 
@@ -400,7 +403,7 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 
 - [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (LTE-M) and SMS: the SIM7080G has no 2G fallback. Many IoT-only SIMs do not support SMS.
 - [x] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
-- [x] **C14 Board supply.** A lithium battery on the board and an ordinary 40 V-rated 5 V step-down from the permanent feed, board mounted under the dash (James, 2026-12-24; this replaces the earlier no-battery recommendation). The exact entry point (the 5 V pad or the battery terminals, through the AXP2101) is chosen after the schematic check of the T-SIM7080G.
+- [x] **C14 Board supply.** A lithium battery on the board and an ordinary 40 V-rated 5 V step-down from the permanent feed (James, 2026-12-24; this replaces the earlier no-battery recommendation). The exact entry point (the 5 V pad or the battery terminals, through the AXP2101) is chosen after the schematic check of the T-SIM7080G.
 - [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope. Note: with the battery now fitted (C14), a pulled fuse no longer restarts Node C, so this hint would not fire as described; to be revisited.
 - [x] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
 

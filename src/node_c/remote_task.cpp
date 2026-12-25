@@ -11,6 +11,7 @@
 
 #include <atomic>
 
+#include <change_notice.h>
 #include <immobilizer.h>
 #include <modem.h>
 
@@ -44,6 +45,8 @@ constexpr const char* kAlertText[] = {
     "P914 alert: 3 wrong codes on the hidden button.",
     "P914 alert: security board restarted after losing power.",
 };
+constexpr const char* kChangeText =
+    "P914 alert: the passphrase or allowed numbers were changed over USB.";
 static_assert(sizeof(kAlertText) / sizeof(kAlertText[0]) == static_cast<size_t>(Alert::kCount),
               "one text per alert");
 
@@ -64,7 +67,9 @@ modem::Position g_pos;
 bool g_pos_this_boot = false;
 uint32_t g_pos_ms = 0;
 modem::LowBattery g_battery;
-modem::SendCap g_cap(cfg::kSmsPerHour, 3600u * 1000u);
+modem::SendCap g_cap(cfg::kSmsPerHour, cfg::kSmsRoutinePerHour, 3600u * 1000u);
+sms::ChangeNotice g_notice;
+uint32_t g_notice_ms = 0;  // when to try sending it
 Link g_link = Link::kOff;
 bool g_configured = false;
 int g_signal = -1;
@@ -82,13 +87,15 @@ const char* tail(const char* number) {
 // --- sending -------------------------------------------------------------
 
 // `simulated`: the message came from the console, so print instead of send.
-bool reply(const char* number, const char* text, bool simulated) {
+// `routine`: only a part of the hourly texts is for these.
+bool reply(const char* number, const char* text, bool simulated, bool routine = false) {
   if (simulated) {
     Serial.printf("[SMS sim] reply to ..%s: %s\r\n", tail(number), text);
     return true;
   }
-  if (!g_cap.take(nowMs())) {
-    Serial.println("[SMS] hourly send limit reached: not sent");
+  if (!g_cap.take(nowMs(), routine)) {
+    Serial.printf("[SMS] hourly send limit reached%s: not sent\r\n",
+                  routine ? " for routine replies" : "");
     return false;
   }
   const bool ok = sim_modem::sendSms(number, text);
@@ -133,11 +140,35 @@ void sendAlerts() {
   }
 }
 
+// The passphrase or the numbers were changed. `before` is the list as it was,
+// so the notice reaches the numbers that were allowed until now.
+void noteChange(const sms::NumberList& before) {
+  g_notice.add(before);
+  g_notice_ms = nowMs();
+  if (before.count > 0) {
+    Serial.printf("[ALERT] settings changed: telling the %u number(s) allowed before%s\r\n",
+                  before.count, g_link == Link::kRegistered ? "" : " once there is a network");
+  }
+}
+
+void sendNotices() {
+  if (g_notice.count() == 0 || g_link != Link::kRegistered || !due(g_notice_ms)) return;
+  uint8_t i = 0;
+  // Held back by the hourly limit is not a failed try.
+  while (i < g_notice.count() && g_cap.ready(nowMs())) {
+    const bool sent = reply(g_notice.number(i), kChangeText, false);
+    if (!g_notice.result(i, sent)) ++i;
+  }
+  g_notice_ms = nowMs() + cfg::kNoticeRetryMs;
+}
+
 // --- position ------------------------------------------------------------
 
 // An alert that could go out now is worth giving up a fix for.
 bool urgent() {
-  return g_alerts.load() != 0 && g_link == Link::kRegistered && g_numbers.count > 0;
+  if (g_link != Link::kRegistered) return false;
+  return (g_alerts.load() != 0 && g_numbers.count > 0) ||
+         (g_notice.count() > 0 && due(g_notice_ms));
 }
 bool busy() { return urgent() || uxQueueMessagesWaiting(g_queue) > 0; }
 
@@ -228,6 +259,9 @@ const char* runCommand(sms::Verb v) {
     case immob::Result::kPending:
       return "Block pending: blocks the next start once the key has been off 2 minutes.";
     case immob::Result::kImmobilized: return "Immobilized: the next start is blocked.";
+    case immob::Result::kFaultNotBlocked:
+      return "FAULT: the car is NOT blocked. KILL is saved and works only after the fault is "
+             "fixed and cleared.";
     case immob::Result::kRefused: return "Refused: disarmed. Send ARM first.";
     case immob::Result::kAlready: return "Nothing to change.";
     case immob::Result::kDone: break;
@@ -244,21 +278,34 @@ void handleText(const char* from, const char* text, bool simulated) {
     return;
   }
   const char* to = g_numbers.number[d.sender];
+  const bool routine = sms::isRoutine(d.action);
   char out[sms::kTextCap];
   switch (d.action) {
     case sms::Action::kIgnore: return;
     case sms::Action::kHelp:
-      reply(to, "Commands: STATUS, or LOCATE ARM DISARM KILL RELEASE + passphrase.", simulated);
+      reply(to, "Commands: STATUS, or LOCATE ARM DISARM KILL RELEASE + passphrase.", simulated,
+            routine);
       return;
     case sms::Action::kNoPassphrase:
-      reply(to, "No passphrase set on the board yet.", simulated);
+      reply(to, "No passphrase set on the board yet.", simulated, routine);
       return;
-    case sms::Action::kWrong: reply(to, "Not accepted.", simulated); return;
-    case sms::Action::kLockedNow:
-      Serial.println("[SMS] ALERT: 3 wrong tries - remote commands locked for 1 hour");
-      textEveryone("P914 alert: 3 wrong tries. Remote commands locked for 1 hour.", simulated);
+    case sms::Action::kWrong: reply(to, "Not accepted.", simulated, routine); return;
+    case sms::Action::kPassLocked:
+      Serial.println("[SMS] ALERT: 3 wrong passphrases - wrong ones are ignored for 1 hour");
+      textEveryone("P914 alert: 3 wrong passphrases. For 1 hour wrong ones get no answer. "
+                   "The right one still works.", simulated);
       return;
-    case sms::Action::kExpired: reply(to, "Too late. Send the command again.", simulated); return;
+    case sms::Action::kConfirmLocked:
+      Serial.println("[SMS] ALERT: 3 wrong YES numbers - remote commands locked for 1 hour");
+      textEveryone("P914 alert: 3 wrong YES numbers. Remote commands locked for 1 hour.",
+                   simulated);
+      return;
+    case sms::Action::kNotWaiting:
+      reply(to, "Nothing is waiting for a YES.", simulated, routine);
+      return;
+    case sms::Action::kExpired:
+      reply(to, "Too late. Send the command again.", simulated, routine);
+      return;
     case sms::Action::kConfirm:
       snprintf(out, sizeof(out), "Confirm %s: reply YES %u within 5 min", sms::verbName(d.verb),
                d.code);
@@ -266,7 +313,7 @@ void handleText(const char* from, const char* text, bool simulated) {
       return;
     case sms::Action::kStatus:
       formatStatus(out, sizeof(out));
-      reply(to, out, simulated);
+      reply(to, out, simulated, routine);
       return;
     case sms::Action::kLocate: {
       // `to` points into the number list, which only this task changes.
@@ -320,12 +367,14 @@ void handleRequest(Request& r) {
       if (ok) {
         g_secret = r.record;
         g_gate.forget();
+        noteChange(g_numbers);
       }
       Serial.println(ok ? "[REMOTE] passphrase set (stored as a salted hash)"
                         : "[REMOTE] passphrase NOT saved: NVS unavailable");
       return;
     }
     case RequestKind::kClearPassphrase:
+      if (auth::isSet(g_secret)) noteChange(g_numbers);
       if (g_prefs_ok) g_prefs.remove(cfg::kNvsKeyPassphrase);
       g_secret = auth::SecretRecord();
       g_gate.forget();
@@ -337,6 +386,7 @@ void handleRequest(Request& r) {
       } else if (g_numbers.count >= sms::kMaxNumbers) {
         Serial.println("[REMOTE] list full (3). 'phone clear' first");
       } else {
+        noteChange(g_numbers);  // before the new one is on it
         strlcpy(g_numbers.number[g_numbers.count++], r.number, sms::kNumberCap);
         g_gate.forget();
         Serial.println(saveNumbers() ? "[REMOTE] number added"
@@ -344,6 +394,7 @@ void handleRequest(Request& r) {
       }
       return;
     case RequestKind::kClearNumbers:
+      noteChange(g_numbers);
       g_numbers = sms::NumberList();
       g_gate.forget();
       if (g_prefs_ok) g_prefs.remove(cfg::kNvsKeyNumbers);
@@ -457,6 +508,7 @@ void remoteTask(void*) {
       updateLink();
       next_link_ms = nowMs() + cfg::kModemStatusPeriodMs;
     }
+    sendNotices();
     sendAlerts();
     if (g_link == Link::kRegistered && due(next_receive_ms)) {
       receive();

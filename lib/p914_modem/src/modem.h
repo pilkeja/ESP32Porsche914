@@ -57,16 +57,22 @@ class LowBattery {
 };
 
 // At most `max` texts in any one window, so a fault or a flood of faked
-// messages cannot run up the bill.
+// messages cannot run up the bill. Routine answers (status, help) may use only
+// `max_routine` of them; the rest is kept for confirmations and alerts.
 class SendCap {
  public:
-  SendCap(uint8_t max, uint32_t window_ms) : max_(max), window_ms_(window_ms) {}
-  bool take(uint32_t now_ms);
+  SendCap(uint8_t max, uint8_t max_routine, uint32_t window_ms)
+      : max_(max), max_routine_(max_routine), window_ms_(window_ms) {}
+  bool take(uint32_t now_ms, bool routine);
+  // True if a text that is not routine could go now.
+  bool ready(uint32_t now_ms) const;
 
  private:
   uint8_t max_;
+  uint8_t max_routine_;
   uint32_t window_ms_;
   uint8_t used_ = 0;
+  uint8_t used_routine_ = 0;
   uint32_t start_ms_ = 0;
 };
 

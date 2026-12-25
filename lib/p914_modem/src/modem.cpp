@@ -136,12 +136,18 @@ bool LowBattery::update(uint32_t mv, bool key_on, uint32_t now_ms) {
   return low_;
 }
 
-bool SendCap::take(uint32_t now_ms) {
+bool SendCap::ready(uint32_t now_ms) const {
+  return used_ < max_ || static_cast<uint32_t>(now_ms - start_ms_) >= window_ms_;
+}
+
+bool SendCap::take(uint32_t now_ms, bool routine) {
   if (used_ == 0 || static_cast<uint32_t>(now_ms - start_ms_) >= window_ms_) {
     start_ms_ = now_ms;
     used_ = 0;
+    used_routine_ = 0;
   }
-  if (used_ >= max_) return false;
+  if (used_ >= max_ || (routine && used_routine_ >= max_routine_)) return false;
+  if (routine) ++used_routine_;
   ++used_;
   return true;
 }

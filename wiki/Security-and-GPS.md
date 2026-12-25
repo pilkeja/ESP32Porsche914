@@ -37,14 +37,23 @@ You text the car from your own phone. Because a text's sender can be faked, a co
 - it includes your secret passphrase (you set it on the board over USB; it's never written down anywhere in the project),
 - and you confirm with a second text ("reply YES 4821"). That reply goes to your real phone, so someone faking your number never sees it.
 
-Three wrong tries lock out remote commands for an hour and alert you. To release the block you can text `RELEASE` with your passphrase, or (if chosen) use a hidden button with a tap code, so you're never stranded somewhere without signal.
+Wrong tries are limited, and you get an alert:
+
+- **Three wrong passphrases:** for an hour, wrong ones get no answer at all. The right passphrase still works, so you can always reach your car.
+- **Three wrong "YES" numbers** while a confirmation is waiting: all texts are ignored for an hour. A stray "YES" when nothing is waiting doesn't count.
+
+You also get a text whenever someone changes the passphrase or the allowed numbers over USB. It goes to the numbers that were allowed before the change.
+
+The car sends at most 20 texts an hour, and part of that is always kept for confirmations and alerts.
+
+To release the block you can text `RELEASE` with your passphrase, or (if chosen) use a hidden button with a tap code, so you're never stranded somewhere without signal.
 
 | Text | What it does |
 |---|---|
 | `STATUS` | Tells you whether security is on, when the position was last saved, and signal (battery volts once its monitor is wired) |
 | `LOCATE` + passphrase | Sends you a map link to the car |
 | `ARM` / `DISARM` + passphrase | Turns security on or off (off for the workshop or valet) |
-| `KILL` + passphrase | Blocks the next restart, once it is safe |
+| `KILL` + passphrase | Blocks the next restart, once it is safe. If there's a fault, the reply says the car is **not** blocked |
 | `RELEASE` + passphrase | Lets the car start again |
 
 On the dash, the shield icon at the top shows the state: green when armed and working, a red lock when the restart is blocked, a red lock with "!" while a block is waiting for a safe moment, amber when something needs a look.
