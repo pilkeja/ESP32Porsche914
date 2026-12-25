@@ -42,7 +42,7 @@ The `can_bus` warning is normal with no other node connected. A `[FAIL]` line na
 You should see:
 
 ```
-Protocol version 11, node 1, bench mode
+Protocol version 12, node 1, bench mode
 --- Board check (every boot) ---
   [PASS] chip ...
   ...

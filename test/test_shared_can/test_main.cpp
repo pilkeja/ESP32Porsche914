@@ -270,7 +270,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(11, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(12, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------

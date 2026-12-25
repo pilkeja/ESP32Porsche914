@@ -3,6 +3,7 @@
 #include <esp_heap_caps.h>
 
 #include "../config.h"
+#include "../garage_wifi.h"
 #include "../logger.h"
 #include "../signal_store.h"
 
@@ -33,6 +34,8 @@ SensorStatus NodeHealthSensor::sample(int64_t now_us, SignalStore& store) {
   store.set(SignalId::kFreeHeapKib, heap_kib, SignalState::kOk, now_us);
   store.set(SignalId::kFreePsramKib, psram_kib, SignalState::kOk, now_us);
   store.set(SignalId::kLoggerState, static_cast<float>(static_cast<uint8_t>(logger_state)),
+            SignalState::kOk, now_us);
+  store.set(SignalId::kGarageWifi, static_cast<float>(garage_wifi::wifiStatusByte()),
             SignalState::kOk, now_us);
   store.set(SignalId::kBoardVerdict, static_cast<float>(static_cast<uint8_t>(board_.verdict)),
             SignalState::kOk, now_us);

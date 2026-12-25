@@ -335,6 +335,31 @@ void renderAll() {
     capture("16_settings_fuel", "Settings > Fuel: blend of two fuels, written into every log");
   }
 
+  {  // Settings > Wi-Fi: waiting for the ignition, then open with a network to join.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 0;
+    r.b.car.stopped_bit = true;
+    r.b.car.speed_kph_x10 = 0;
+    r.run(2000);
+    const auto answer = [](p914::WifiState state, p914::WifiReason reason) {
+      p914::GarageWifiReply reply;
+      reply.wifi = p914::wifiByte(state, reason);
+      reply.ssid_suffix = 0xA1B2;
+      p914::CanFrame f;
+      p914::packReply(p914::makeGarageWifiReply(p914::kNodeDash, reply), f);
+      dash::WifiLink link;
+      link.onFrame(f, 0);
+      g_ui.setWifi(dash::wifiView(link, 0));
+    };
+    answer(p914::WifiState::kWaiting, p914::WifiReason::kKeyOn);
+    show(Screen::kWifi, r.view());
+    capture("21_wifi_waiting", "Settings > Wi-Fi: asked for, waiting for the ignition to go off");
+    answer(p914::WifiState::kOn, p914::WifiReason::kNone);
+    show(Screen::kWifi, r.view());
+    capture("22_wifi_on", "Settings > Wi-Fi: on, with the network to join");
+  }
+
   {  // Low oil pressure: critical takeover, then acknowledged.
     Rig r;
     cruise(r.b.car);

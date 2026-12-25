@@ -29,7 +29,9 @@ namespace p914 {
 //     which drives the strip)
 // 11: Node F (node 6) sends the GPS frames 0x050, 0x300 and 0x301; 0x310 security
 //     status from Node C; byte 6 of 0x301 is reserved
-constexpr uint8_t kProtocolVersion = 11;
+// 12: command 3 "garage Wi-Fi" (0x602 -> Node A, reply 0x681); byte 7 of the
+//     0x1F0 node health record is the garage Wi-Fi state
+constexpr uint8_t kProtocolVersion = 12;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -494,6 +496,7 @@ namespace cmd {
 constexpr uint8_t kSelfTestEcho = 0;  // reply only: boot-time CAN path check
 constexpr uint8_t kSetInstalled = 1;  // B -> A: switch sensor channels installed or not
 constexpr uint8_t kSetFuel = 2;       // B -> A: set the fuel blend that goes into the log
+constexpr uint8_t kGarageWifi = 3;    // B -> A: garage Wi-Fi off, on, or just say
 }  // namespace cmd
 
 enum class CmdResult : uint8_t {
@@ -606,6 +609,39 @@ constexpr CmdResult checkSetFuel(uint8_t sender, const SetFuel& req, bool engine
 }
 
 // ---------------------------------------------------------------------------
+// Command 3, garage Wi-Fi (0x602, Node B -> Node A).
+// params: [u8 action][u8 token][u8 rsv 0 x4]
+// action: 0 off, 1 on, 2 query (change nothing, just answer).
+// Reply (0x681): data [u8 wifiByte(state, reason)][u16 ssid_suffix][u8 token][u8 rsv 0]
+// ssid_suffix: the hotspot is "P914-" plus these four hex digits.
+// "On" is a request: the radio starts only when Node A's own rules hold (key
+// off, engine stopped, ...), and the reason says what it is waiting for.
+// ---------------------------------------------------------------------------
+enum class WifiAction : uint8_t { kOff = 0, kOn = 1, kQuery = 2 };
+
+struct GarageWifi {
+  WifiAction action = WifiAction::kQuery;
+  uint8_t token = 0;
+};
+
+struct GarageWifiReply {
+  CmdResult result = CmdResult::kOk;
+  uint8_t wifi = 0;  // wifiByte()
+  uint16_t ssid_suffix = 0;
+  uint8_t token = 0;
+};
+
+// Node A's rule: only the dash may send it, and "on" is refused while the
+// engine turns. "Off" and "query" are always allowed.
+constexpr CmdResult checkGarageWifi(uint8_t sender, const GarageWifi& req, bool engine_running) {
+  return sender != kNodeDash ? CmdResult::kNotAllowed
+         : static_cast<uint8_t>(req.action) > static_cast<uint8_t>(WifiAction::kQuery)
+             ? CmdResult::kBadParam
+         : (req.action == WifiAction::kOn && engine_running) ? CmdResult::kEngineRunning
+                                                            : CmdResult::kOk;
+}
+
+// ---------------------------------------------------------------------------
 // 0x400 shift light (Node B -> Node C), 20 Hz
 // [u8 flags][u8 brightness_pct][5 x u8 rsv 0][u8 seq]
 // flags: bit 0 RPM lights switched on, bit 1 a critical alert takes over the
@@ -648,11 +684,47 @@ struct Diag {
   uint32_t detail = 0xFFFFFFFFu;
 };
 
+// Garage Wi-Fi on Node A, as told to the dash (docs/wifi_service.md). The
+// numbers of WifiReason match garage::Reason in lib/p914_garage (Node A
+// checks that at compile time).
+enum class WifiState : uint8_t {
+  kOff = 0,        // radio off, nothing asked for
+  kWaiting = 1,    // asked for; waiting for the reason to clear (radio off)
+  kOn = 2,         // hotspot open, no device yet
+  kConnected = 3,  // a phone or PC is connected
+  kUpdating = 4,   // a firmware file is being installed
+};
+
+enum class WifiReason : uint8_t {
+  kNone = 0,
+  kStoppedByUser = 1,
+  kBoardFailed = 2,
+  kNoPasswords = 3,
+  kIgnitionNotFitted = 4,
+  kRpmNotInstalled = 5,
+  kKeyOn = 6,
+  kEngineTurning = 7,
+  kMoving = 8,
+  kSettling = 9,
+  kRequestExpired = 10,
+  kIdleTimeout = 11,
+  kMaxTime = 12,
+};
+
+// One byte: state in bits 0-3, reason in bits 4-7.
+constexpr uint8_t wifiByte(WifiState state, WifiReason reason) {
+  return static_cast<uint8_t>((static_cast<uint8_t>(state) & 0x0Fu) |
+                              (static_cast<uint8_t>(reason) << 4));
+}
+constexpr WifiState wifiStateOf(uint8_t b) { return static_cast<WifiState>(b & 0x0Fu); }
+constexpr WifiReason wifiReasonOf(uint8_t b) { return static_cast<WifiReason>(b >> 4); }
+
 struct NodeHealth {
   uint8_t fault_flags = fault::kNone;
   uint16_t free_heap_kib = kNaU16;
   uint16_t free_psram_kib = kNaU16;
   LoggerState logger_state = LoggerState::kNotFitted;
+  uint8_t wifi = 0;  // wifiByte(); 0 = off
 };
 
 // ---------------------------------------------------------------------------
@@ -846,6 +918,11 @@ Command makeSetFuel(uint8_t sender, const SetFuel& in);
 bool decodeSetFuel(const Command& in, SetFuel& out);
 Reply makeSetFuelReply(uint8_t to_node, const SetFuelReply& in);
 bool decodeSetFuelReply(const Reply& in, SetFuelReply& out);
+
+Command makeGarageWifi(uint8_t sender, const GarageWifi& in);
+bool decodeGarageWifi(const Command& in, GarageWifi& out);
+Reply makeGarageWifiReply(uint8_t to_node, const GarageWifiReply& in);
+bool decodeGarageWifiReply(const Reply& in, GarageWifiReply& out);
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

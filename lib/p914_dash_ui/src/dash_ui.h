@@ -39,6 +39,7 @@ enum class Screen : uint8_t {
   kSettings = kLoopCount,  // Settings: screen and shift light brightness (only when stopped)
   kSensors,                // Settings > Sensors
   kFuel,                   // Settings > Fuel: the blend written into the logs
+  kWifi,                   // Settings > Wi-Fi: Node A's garage Wi-Fi switch
   kStartup,                // startup check after the splash: not in the swipe loop
   kCount
 };
@@ -54,6 +55,8 @@ enum class UiEvent : uint8_t {
   kLightsCommit,   // the finger came off the slider or the box was tapped (save in NVS)
   kFuelSave,       // Save on the Fuel screen (send fuelBlend() to Node A)
   kFuelCancel,     // Back on the Fuel screen (leave without sending)
+  kWifiOn,         // the Wi-Fi switch was turned on (ask Node A)
+  kWifiOff,        // ... or off
 };
 
 // What the status line of the Fuel and Sensors screens says (set by the application).
@@ -115,6 +118,9 @@ class DashUi {
   void setFuelStatus(SaveStatus status);
   // Node A has no blend saved yet: the screen says so.
   void setFuelKnown(bool known);
+
+  // Settings > Wi-Fi: what Node A says about its garage Wi-Fi. Sends no event.
+  void setWifi(const dash::WifiView& view);
 
   // Startup splash (3 s, cfg::kSplashMs): "914" and the firmware version, or
   // the owner's own picture. The picture is a 480x480 RGB565 image kept in

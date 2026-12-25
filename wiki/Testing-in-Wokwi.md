@@ -43,7 +43,7 @@ At start-up, a short banner like:
 
 ```
 === P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
-Protocol version 11, node 1, bench mode
+Protocol version 12, node 1, bench mode
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
@@ -172,7 +172,7 @@ You should see:
 
 ```
 === P914 Node E - knock monitor ===
-Protocol version 11, node 5, bench mode
+Protocol version 12, node 5, bench mode
 Board check: PASS ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
 Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)
@@ -240,6 +240,8 @@ There's a small **slide switch** above the clock generator: left = engine runnin
 9. Type `wifi status` again: it shows how many sessions, downloads and wrong passwords there were since boot.
 
 Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: switched off`); or leave the page alone for 15 minutes with the engine stopped and the session closes by itself (`no device for 15 min`).
+
+**Try the dash's switch:** first set both passwords (`wifi pass set` and `wifi webpass set`), then slide the engine switch to the **right** (stopped), leave the key switch on the **left** (key on) and type `dash wifi on`. Node A sends itself the message the dash would send: `[CMD] from node 2: garage Wi-Fi on -> ok`, then `[WIFI] session waiting: key on`. `dash wifi off` ends it: `[WIFI] session off: switched off`. With the engine switch on the left (running), "on" is refused instead: `-> engine running`. Leave the key on for this test, because this switch asks for the real hotspot, which Wokwi can't make.
 
 **What Wokwi can't show:** the real hotspot (`wifi on` without `wokwi`, with a Wi-Fi password set using `wifi pass set`), joining it from your phone, and real download speed. Those wait for a real board after its self-test. In the car it also needs the latched supply (built after the board self-test).
 

@@ -1,6 +1,6 @@
 # Garage Wi-Fi: log download and firmware updates (spec)
 
-**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Steps 1 to 3 (garage session and log download, signed firmware updates for Node A, ignition sense and the latched supply) are built; see [As built (step 1)](#as-built-step-1), [As built (step 2)](#as-built-step-2) and [As built (step 3)](#as-built-step-3). The build order is below.
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Steps 1 to 4 (garage session and log download, signed firmware updates for Node A, ignition sense and the latched supply, the dash switch) are built; see [As built (step 1)](#as-built-step-1), [As built (step 2)](#as-built-step-2), [As built (step 3)](#as-built-step-3) and [CAN changes](#can-changes) for step 4. The build order is below.
 
 Two features, both for the garage only:
 
@@ -49,7 +49,7 @@ Alternative: Node A joins James's home Wi-Fi as a client. The page then opens fr
 
 A **garage session** starts only when **all** of these are true, judged by Node A:
 
-1. **Requested:** James asked for it, with the USB console (`wifi on`) or, once Node B runs, the dash Settings > Garage Wi-Fi switch (a new CAN command, see [CAN changes](#can-changes)). The request is remembered until the next key-off for up to 10 minutes, so James can ask with the key on and then turn the key off.
+1. **Requested:** James asked for it, with the USB console (`wifi on`) or the dash switch, Settings > Wi-Fi (see [CAN changes](#can-changes)). The request is remembered until the next key-off for up to 10 minutes, so James can ask with the key on and then turn the key off.
 2. **Key off:** Node A's ignition sense input (GPIO 47) reads off for 5 s. Node A stays powered after key-off through the latched telemetry supply (choice W3).
 3. **Engine stopped:** Node A's own RPM input (GPIO 21) has seen no pulse for 5 s.
 4. **Not moving:** if Node C sends a trusted GPS speed (0x301), it is under 3 km/h. CAN data is used only to *refuse* or *end* a session, never to start one.
@@ -193,11 +193,14 @@ Alternative if James wants Wi-Fi updates for Node C too: only through Node A's h
 
 ## CAN changes
 
-None in this spec. In the build step that adds the dash switch (protocol bump then, with `can_map.md`, `p914.dbc` and `lib/p914_can` in the same commit):
+Step 4 (protocol 12, layouts in [can_map.md](can_map.md)):
 
-- **Command 2 "garage Wi-Fi"** from Node B (0x602) to Node A: request on or off; answered on 0x681 with the session state. Refused while the engine turns.
-- **Wi-Fi state** in Node A's 0x1F0 node health record (off, requested, on, device connected, update in progress), so the dash can show a Wi-Fi icon and the network name.
-- **Command 3 "update available"** and its reply, for the hub step (Node B and Node E).
+- **Command 3 "garage Wi-Fi"** from Node B (0x602) to Node A: off, on or query, answered on 0x681 with the session state, the reason and the hotspot's four hex digits. (The spec first called this command 2; that number went to "set fuel".) "On" is refused while the engine turns; otherwise it is exactly `wifi on`, so the key, engine, speed and password rules above still decide.
+- **Wi-Fi state** in byte 7 of Node A's 0x1F0 node health record (state and reason), every 4 s.
+- **Dash:** Settings > Wi-Fi, see [node_b_ui.md](node_b_ui.md#garage-wi-fi). The Wi-Fi icon on the other screens is not built.
+- **Bench:** `dash wifi on|off` on Node A's console sends the dash's command through the self-test loopback.
+
+Step 5 adds the "update available" command and its reply for the hub (Node B and Node E).
 
 ## Console commands (Node A, USB)
 
@@ -229,10 +232,10 @@ The Wi-Fi password is stored in NVS (the access point needs it in clear, so it c
 1. **Garage session and log download** on Node A: session rules, hotspot, login, log list, download and delete, console commands, Wokwi network test, CLAUDE.md heap exception.
 2. **Node A firmware updates:** signing script, public key, upload, header and version checks, signature, rollback confirmation, key-pair instructions for James.
 3. **Latched telemetry supply and ignition sense** (hardware design plus the logger's clean key-off): makes sessions work in the car with the key off.
-4. **Dash Garage Wi-Fi switch and Wi-Fi icon** (CAN commands, protocol bump).
+4. **Dash Garage Wi-Fi switch** (CAN command, protocol 12).
 5. **Node B and Node E updates through Node A.**
 
-Steps 1 to 3 are built. In the car they still wait for the supply board itself (built and checked on the bench after the board self-test).
+Steps 1 to 4 are built. In the car they still wait for the supply board itself (built and checked on the bench after the board self-test).
 
 ## Later options
 

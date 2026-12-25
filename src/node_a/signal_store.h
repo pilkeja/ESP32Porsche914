@@ -66,6 +66,7 @@ enum class SignalId : uint8_t {
   kFreeHeapKib,   // free internal RAM
   kFreePsramKib,  // free PSRAM
   kLoggerState,   // p914::LoggerState of the SD card logger
+  kGarageWifi,    // p914::wifiByte() of the garage Wi-Fi
   // Board check (0x1F0 index 0xFE)
   kBoardVerdict,   // p914::BoardVerdict
   kBoardFailMask,  // p914::board_check bits that failed

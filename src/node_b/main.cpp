@@ -94,6 +94,7 @@ uint8_t g_backlight_pct = 0;  // what the backlight is driven with now
 portMUX_TYPE g_setter_mux = portMUX_INITIALIZER_UNLOCKED;
 dash::FuelSetter g_fuel_setter;
 dash::InstalledSetter g_installed_setter;
+dash::WifiLink g_wifi_link;
 // UI task only.
 dash_ui::Screen g_fuel_prev_screen = dash_ui::Screen::kHome;
 dash::FuelSetter::State g_fuel_shown = dash::FuelSetter::State::kIdle;
@@ -122,6 +123,7 @@ const char* screenName(dash_ui::Screen s) {
     case dash_ui::Screen::kSettings: return "Settings";
     case dash_ui::Screen::kSensors: return "Settings > Sensors";
     case dash_ui::Screen::kFuel: return "Settings > Fuel";
+    case dash_ui::Screen::kWifi: return "Settings > Wi-Fi";
     default: return "?";
   }
 }
@@ -202,6 +204,12 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
     }
     case UiEvent::kFuelCancel:
       g_ui.show(Screen::kSettings);
+      break;
+    case UiEvent::kWifiOn:
+    case UiEvent::kWifiOff:
+      portENTER_CRITICAL(&g_setter_mux);
+      g_wifi_link.set(ev == UiEvent::kWifiOn, esp_timer_get_time());
+      portEXIT_CRITICAL(&g_setter_mux);
       break;
     case UiEvent::kLightsCommit:
       if (!settings_store::saveLights(g_ui.lights())) {
@@ -329,6 +337,20 @@ void applyBacklight() {
   dash_hw::backlight(pct);
 }
 
+// Wi-Fi screen: send the switch (and its repeats), ask Node A how it stands
+// while the screen is open, and show it. UI task, every cycle.
+void serviceWifi() {
+  const int64_t now_us = esp_timer_get_time();
+  const bool open = g_ui.current() == dash_ui::Screen::kWifi;
+  p914::CanFrame frame;
+  portENTER_CRITICAL(&g_setter_mux);
+  const bool send = g_wifi_link.poll(now_us, open, frame);
+  const dash::WifiLink link = g_wifi_link;
+  portEXIT_CRITICAL(&g_setter_mux);
+  if (send && g_can_ok) can_bus::transmit(frame);  // failures are counted by the driver
+  if (open) g_ui.setWifi(dash::wifiView(link, now_us));
+}
+
 // The shift light strip hangs off Node C: tell it what only the dash knows.
 void sendShiftLight() {
   if (!g_can_ok) return;
@@ -413,6 +435,7 @@ void uiTask(void*) {
     if (!g_blocked) {
       serviceFuel();
       serviceSensors();
+      serviceWifi();
       refreshNeedle();
       if (view_timer.due(now_us)) refreshView();
     }
@@ -442,6 +465,7 @@ void canRxTask(void*) {
     portENTER_CRITICAL(&g_setter_mux);
     g_fuel_setter.onFrame(frame);
     g_installed_setter.onFrame(frame);
+    g_wifi_link.onFrame(frame, now_us);
     portEXIT_CRITICAL(&g_setter_mux);
   }
 }

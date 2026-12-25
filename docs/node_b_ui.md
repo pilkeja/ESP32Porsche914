@@ -92,7 +92,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
 | 5 | Diagnostics | Nodes A-F online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x310, 0x70x |
-| S | Settings | Screen brightness (built), shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
+| S | Settings | Screen brightness (built), shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built), Wi-Fi screen (garage Wi-Fi switch, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
 
@@ -121,6 +121,16 @@ Settings > Fuel (a FUEL button on Settings, so only when the car is stopped) set
 - **Fuel 1 and fuel 2:** two fuels, each an octane number 80-120 with a - and + stepper (defaults 110 and 93). A slider sets fuel 1's share in 5 % steps (fuel 2 is the rest). The big line shows the blend as text, for example "75% 93 + 25% 110", and under it "ABOUT 97.3 OCTANE" (a straight-line estimate). 100 % 110 is the slider at 100 %.
 - **Save** sends command 2 "set fuel" to Node A (0x602, answer on 0x681; `FuelSetter` in `lib/p914_dash`, resent after 0.5 s, up to 4 times) and the status line says SAVING..., then SAVED: GOES INTO THE LOGS, or why not (ENGINE RUNNING: NOT SAVED, ENGINE NODE REFUSED IT, ENGINE NODE DID NOT ANSWER). **Back** leaves without sending. Nothing is saved on the dash itself: Node A keeps the blend in its NVS and sends it in 0x107, which is how the screen opens on what is saved ("NOT SET YET: LOGS SAY SO" until the first save).
 - Layout in `lib/p914_dash_ui/src/screen_fuel.cpp`; the picture is `docs/screens/16_settings_fuel.png`.
+
+### Garage Wi-Fi
+
+Settings > Wi-Fi (a WI-FI button on Settings, so only when the car is stopped) has one switch: ask Node A to open or close its garage Wi-Fi ([wifi_service.md](wifi_service.md)). The dash has no say in whether the radio starts; Node A's own rules decide.
+
+- Flipping the switch sends command 3 "garage Wi-Fi" to Node A (`WifiLink` in `lib/p914_dash`, resent after 0.5 s, up to 4 times). While the screen is open the dash also asks once a second how things stand, so the screen follows the session by itself.
+- The words come from `dash::wifiView()` (native tests): WAITING with what to do (TURN THE IGNITION OFF), WI-FI ON with the network name to join and the address to open, DEVICE CONNECTED, UPDATING, WI-FI OFF with the reason it closed or cannot start (for example SET THE PASSWORDS OVER USB), or NO ANSWER when Node A is not heard for 5 s.
+- The passwords are never shown and never sent on CAN. The dash does not save the switch: every session is asked for by hand.
+- There is no Wi-Fi icon on the other screens yet; the state is already in Node A's 0x1F0 frame for it.
+- Layout in `lib/p914_dash_ui/src/screen_wifi.cpp`; pictures `docs/screens/21_wifi_waiting.png` and `22_wifi_on.png`.
 
 ## Screen brightness
 

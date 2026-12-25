@@ -207,11 +207,14 @@ void settingsTests(const dash::DashView& v) {
   drag(370, 304, 110, 304);
   check("startup time slider follows the finger", g_ui->lights().startup_check_s < long_check);
 
-  tap(176, 358);
+  tap(130, 358);
   check("SENSORS button opens Sensors", g_ui->current() == Screen::kSensors);
   open(Screen::kSettings, v);
-  tap(304, 358);
+  tap(240, 358);
   check("FUEL button opens Fuel", g_ui->current() == Screen::kFuel);
+  open(Screen::kSettings, v);
+  tap(350, 358);
+  check("WI-FI button opens Wi-Fi", g_ui->current() == Screen::kWifi);
   open(Screen::kSettings, v);
   tap(240, 410);
   check("Settings BACK returns to Diagnostics", g_ui->current() == Screen::kDiagnostics);
@@ -257,6 +260,22 @@ void fuelTests(const dash::DashView& v) {
   check("Fuel BACK is reported", count(UiEvent::kFuelCancel) == 1);
 }
 
+void wifiTests(const dash::DashView& v) {
+  g_ui->setWifi(dash::WifiView{});
+  open(Screen::kWifi, v);
+  tap(240, 148);
+  check("Wi-Fi switch on is reported", count(UiEvent::kWifiOn) == 1);
+  g_ui->setWifi(dash::WifiView{});  // Node A says it is still off
+  check("showing Node A's answer is not a switch", count(UiEvent::kWifiOff) == 0);
+  dash::WifiView on;
+  on.on = true;
+  g_ui->setWifi(on);
+  tap(240, 148);
+  check("Wi-Fi switch off is reported", count(UiEvent::kWifiOff) == 1);
+  tap(240, 410);
+  check("Wi-Fi BACK returns to Settings", g_ui->current() == Screen::kSettings);
+}
+
 }  // namespace
 
 int runTouchTests(dash_ui::DashUi& ui, lv_display_t* disp, uint32_t& tick_ms,
@@ -278,6 +297,7 @@ int runTouchTests(dash_ui::DashUi& ui, lv_display_t* disp, uint32_t& tick_ms,
   settingsTests(normal);
   sensorTests(normal);
   fuelTests(normal);
+  wifiTests(normal);
 
   std::printf("Touch tests: %d checks, %d failed\n", g_checks, g_failed);
   return g_failed;

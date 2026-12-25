@@ -1,10 +1,12 @@
 // screen_settings.cpp - Settings: screen brightness slider, shift light on/off
-// checkbox and brightness slider, startup check time, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
+// checkbox and brightness slider, startup check time, and the way on to Settings > Sensors, Fuel and Wi-Fi. Opened from Diagnostics with a
 // 2 s hold, only when the car is stopped (the application checks that).
 // Changes apply live (kLightsChanged) and are saved when the finger comes off
 // the slider or the box is tapped (kLightsCommit).
 // docs/node_b_ui.md "Settings".
 #include <stdio.h>
+
+#include <initializer_list>
 
 #include "screens.h"
 
@@ -68,11 +70,15 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(startup_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  sensors_button_ = actionButton(root, "SENSORS", -64, 118, false);
-  fuel_button_ = actionButton(root, "FUEL", 64, 118, false);
+  sensors_button_ = actionButton(root, "SENSORS", -110, 118, false);
+  fuel_button_ = actionButton(root, "FUEL", 0, 118, false);
+  wifi_button_ = actionButton(root, "WI-FI", 110, 118, false);
+  // Three in a row inside the red ring: a little narrower than elsewhere.
+  for (lv_obj_t* b : {sensors_button_, fuel_button_, wifi_button_}) lv_obj_set_width(b, 100);
   back_button_ = actionButton(root, "BACK", 0, 170, true);
   lv_obj_add_event_cb(sensors_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(fuel_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
+  lv_obj_add_event_cb(wifi_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(back_button_, &SettingsPage::onButton, LV_EVENT_CLICKED, this);
 
   setLights(dash::LightSettings{});
@@ -122,6 +128,7 @@ void SettingsPage::onButton(lv_event_t* e) {
   lv_obj_t* target = static_cast<lv_obj_t*>(lv_event_get_target(e));
   self->ui_->show(target == self->sensors_button_ ? Screen::kSensors
                   : target == self->fuel_button_  ? Screen::kFuel
+                  : target == self->wifi_button_  ? Screen::kWifi
                                                   : Screen::kDiagnostics);
 }
 

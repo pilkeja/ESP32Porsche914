@@ -219,6 +219,7 @@ void packNodeDiag(const SignalStore& s, int64_t now_us, uint8_t count, p914::Can
   h.free_psram_kib = u16Of(s.get(SignalId::kFreePsramKib, now_us), 1.0f);
   h.logger_state = static_cast<p914::LoggerState>(
       u8Of(s.get(SignalId::kLoggerState, now_us), static_cast<uint8_t>(p914::LoggerState::kNotFitted)));
+  h.wifi = u8Of(s.get(SignalId::kGarageWifi, now_us), 0);
   p914::packNodeHealth(h, out);
 }
 
