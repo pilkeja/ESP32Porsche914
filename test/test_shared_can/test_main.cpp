@@ -3,6 +3,7 @@
 //
 // Run with: pio test -e native
 #include <math.h>
+#include <string.h>
 #include <unity.h>
 
 #include <p914_can.h>
@@ -782,6 +783,21 @@ void test_thermo_diag_defaults_not_available() {
   TEST_ASSERT_EQUAL_HEX8(0x7F, f.data[3]);
 }
 
+// Every channel that can arrive in a thermocouple record has its own name, and
+// any other number gets "?" (Node A's console looks the name up by channel).
+void test_thermo_channel_names() {
+  namespace sc = p914::sensor_channel;
+  TEST_ASSERT_EQUAL_STRING("CHT1", p914::thermoChannelName(sc::kCht1));
+  TEST_ASSERT_EQUAL_STRING("CHT2", p914::thermoChannelName(sc::kCht2));
+  TEST_ASSERT_EQUAL_STRING("EGT1", p914::thermoChannelName(sc::kEgt1));
+  TEST_ASSERT_EQUAL_STRING("EGT2", p914::thermoChannelName(sc::kEgt2));
+  for (unsigned i = 0; i <= 0xFFu; ++i) {
+    const uint8_t channel = static_cast<uint8_t>(i);
+    const bool named = strcmp(p914::thermoChannelName(channel), "?") != 0;
+    TEST_ASSERT_EQUAL(p914::isThermoDiagIndex(channel), named);
+  }
+}
+
 void test_sensor_channel_masks() {
   namespace sc = p914::sensor_channel;
   TEST_ASSERT_EQUAL_HEX16(0x0001, sc::mask(sc::kRpm));
@@ -1149,6 +1165,7 @@ int main() {
   RUN_TEST(test_sensor_setup_round_trip_and_layout);
   RUN_TEST(test_thermo_diag_round_trip_and_layout);
   RUN_TEST(test_thermo_diag_defaults_not_available);
+  RUN_TEST(test_thermo_channel_names);
   RUN_TEST(test_sensor_channel_masks);
   RUN_TEST(test_ids_match_can_map);
   RUN_TEST(test_knock_round_trip_and_layout);

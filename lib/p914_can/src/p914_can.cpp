@@ -466,6 +466,16 @@ void packThermoDiag(const ThermoDiag& in, CanFrame& out) {
   packDiag(d, out);
 }
 
+const char* thermoChannelName(uint8_t channel) {
+  switch (channel) {
+    case sensor_channel::kCht1: return "CHT1";
+    case sensor_channel::kCht2: return "CHT2";
+    case sensor_channel::kEgt1: return "EGT1";
+    case sensor_channel::kEgt2: return "EGT2";
+    default: return "?";
+  }
+}
+
 bool decodeThermoDiag(const CanFrame& in, ThermoDiag& out) {
   Diag d;
   if (!decodeDiag(in, d) || !isThermoDiagIndex(d.index)) return false;

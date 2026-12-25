@@ -230,7 +230,11 @@ bool DashStore::heartbeatSeen(uint8_t node) const {
 
 bool DashStore::engineRunning(int64_t now_us) const {
   const Reading rpm = read(Sig::kRpm, now_us);
-  if (rpm.state != SignalState::kOk || !(rpm.value > 0.0f)) return false;
+  // Node A sends a reading over its plausible limit as a fault and keeps the
+  // value: the engine is certainly turning then, so the oil watch stays on.
+  if ((rpm.state != SignalState::kOk && rpm.state != SignalState::kFault) || !(rpm.value > 0.0f)) {
+    return false;
+  }
   const bool detail_fresh =
       rpm_detail_seen_ && fresh(rpm_detail_rx_us_, kPeriodRpmDetailMs, now_us);
   return !(detail_fresh && (rpm_detail_.bits & p914::rpm_bits::kEngineStopped) != 0);

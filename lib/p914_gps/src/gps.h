@@ -33,6 +33,9 @@ constexpr uint8_t kIdCfgRate = 0x08;
 
 constexpr uint16_t kNavPvtLen = 92;
 constexpr size_t kMaxPayload = kNavPvtLen;  // longer messages are checked and skipped
+// A header that claims more than this is line noise: look for the next sync
+// instead of swallowing up to 64 KB of real messages.
+constexpr uint16_t kMaxSkipLen = 1024;
 constexpr size_t kMaxSetupFrame = kFrameOverhead + 20;  // CFG-PRT is the longest we send
 
 // 8-bit Fletcher checksum over class, id, length and payload.

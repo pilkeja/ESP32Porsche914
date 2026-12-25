@@ -810,6 +810,9 @@ constexpr bool isThermoDiagIndex(uint8_t index) {
          index == sensor_channel::kEgt1 || index == sensor_channel::kEgt2;
 }
 
+// "CHT1", "CHT2", "EGT1" or "EGT2"; "?" for any other channel.
+const char* thermoChannelName(uint8_t channel);
+
 struct ThermoDiag {
   uint8_t channel = sensor_channel::kCht1;  // sensor_channel::kCht1 / kCht2 / kEgt1 / kEgt2
   uint8_t fault_flags = fault::kNone;
