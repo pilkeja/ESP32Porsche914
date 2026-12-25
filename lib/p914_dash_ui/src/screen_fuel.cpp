@@ -86,7 +86,7 @@ void FuelPage::show(const fuel::Blend& blend) {
 
 void FuelPage::setBlend(const fuel::Blend& blend) {
   show(blend);
-  setStatus(FuelStatus::kEditing);
+  setStatus(SaveStatus::kEditing);
 }
 
 void FuelPage::setKnown(bool known) {
@@ -94,19 +94,19 @@ void FuelPage::setKnown(bool known) {
   setStatus(status_state_);
 }
 
-void FuelPage::setStatus(FuelStatus status) {
+void FuelPage::setStatus(SaveStatus status) {
   status_state_ = status;
   const char* text = "";
   uint32_t c = colour::kLabel;
   switch (status) {
-    case FuelStatus::kEditing:
+    case SaveStatus::kEditing:
       text = known_ ? "SAVED ON THE ENGINE NODE" : "NOT SET YET: LOGS SAY SO";
       break;
-    case FuelStatus::kSending: text = "SAVING..."; break;
-    case FuelStatus::kSaved: text = "SAVED: GOES INTO THE LOGS"; c = colour::kGreen; break;
-    case FuelStatus::kEngineRunning: text = "ENGINE RUNNING: NOT SAVED"; c = colour::kAmber; break;
-    case FuelStatus::kRefused: text = "ENGINE NODE REFUSED IT"; c = colour::kAmber; break;
-    case FuelStatus::kNoAnswer: text = "ENGINE NODE DID NOT ANSWER"; c = colour::kAmber; break;
+    case SaveStatus::kSending: text = "SAVING..."; break;
+    case SaveStatus::kSaved: text = "SAVED: GOES INTO THE LOGS"; c = colour::kGreen; break;
+    case SaveStatus::kEngineRunning: text = "ENGINE RUNNING: NOT SAVED"; c = colour::kAmber; break;
+    case SaveStatus::kRefused: text = "ENGINE NODE REFUSED IT"; c = colour::kAmber; break;
+    case SaveStatus::kNoAnswer: text = "ENGINE NODE DID NOT ANSWER"; c = colour::kAmber; break;
   }
   setText(status_, text);
   setColour(status_, hex(c));

@@ -36,4 +36,24 @@ bool saveLights(const dash::LightSettings& lights) {
   return ok;
 }
 
+uint8_t loadNodes() {
+  constexpr uint8_t kAlways = 1u << p914::kNodeEngine;
+  Preferences prefs;
+  if (!prefs.begin(cfg::kNvsNamespace, true)) return kAlways;  // read-only
+  const uint8_t mask = prefs.getUChar(cfg::kNvsKeyNodes, kAlways);
+  prefs.end();
+  return static_cast<uint8_t>(mask | kAlways);
+}
+
+bool saveNodes(uint8_t mask) {
+  Preferences prefs;
+  if (!prefs.begin(cfg::kNvsNamespace, false)) return false;
+  bool ok = true;
+  if (prefs.getUChar(cfg::kNvsKeyNodes, 0) != mask) {
+    ok = prefs.putUChar(cfg::kNvsKeyNodes, mask) == sizeof(uint8_t);
+  }
+  prefs.end();
+  return ok;
+}
+
 }  // namespace settings_store

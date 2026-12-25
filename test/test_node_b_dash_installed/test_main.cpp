@@ -154,6 +154,56 @@ void test_installed_bits_outside_change_are_dropped() {
   TEST_ASSERT_EQUAL(CmdResult::kOk, p914::checkSetInstalled(c.sender, req, false));
 }
 
+namespace {
+
+p914::CanFrame setupRecord(uint16_t mask) {
+  p914::SensorSetup ss;
+  ss.installed_mask = mask;
+  p914::CanFrame f;
+  p914::packSensorSetup(ss, f);
+  return f;
+}
+
+}  // namespace
+
+void test_save_sends_only_what_differs_from_node_a() {
+  InstalledSetter s;
+  p914::CanFrame f;
+  TEST_ASSERT_FALSE(s.onFrame(setupRecord(0x1009)));  // RPM, oil pressure, 5 V monitor
+  TEST_ASSERT_TRUE(s.known());
+  // Oil pressure off, EGT 3-4 on. The 5 V monitor is not on the screen: left alone.
+  TEST_ASSERT_TRUE(s.save(0x4001, 0));
+  TEST_ASSERT_TRUE(s.poll(0, f));
+  p914::Command c;
+  p914::SetInstalled req;
+  TEST_ASSERT_TRUE(p914::decodeCommand(f, c));
+  TEST_ASSERT_TRUE(p914::decodeSetInstalled(c, req));
+  TEST_ASSERT_EQUAL_HEX16(0x4008, req.change_mask);
+  TEST_ASSERT_EQUAL_HEX16(0x4000, req.installed_bits);
+  // Every channel on the screen is one Node A accepts.
+  req.change_mask = InstalledSetter::kScreenChannels;
+  req.installed_bits = InstalledSetter::kScreenChannels;
+  TEST_ASSERT_EQUAL(CmdResult::kOk, p914::checkSetInstalled(p914::kNodeDash, req, false));
+}
+
+void test_save_without_changes_is_done_at_once() {
+  InstalledSetter s;
+  p914::CanFrame f;
+  s.onFrame(setupRecord(0x1009));
+  TEST_ASSERT_TRUE(s.save(0x0009, 0));
+  TEST_ASSERT_EQUAL(InstalledSetter::State::kDone, s.state());
+  TEST_ASSERT_FALSE(s.poll(0, f));
+}
+
+void test_save_before_the_list_is_known_sends_nothing() {
+  InstalledSetter s;
+  p914::CanFrame f;
+  TEST_ASSERT_FALSE(s.known());
+  TEST_ASSERT_TRUE(s.save(0x0009, 0));
+  TEST_ASSERT_EQUAL(InstalledSetter::State::kNoAnswer, s.state());
+  TEST_ASSERT_FALSE(s.poll(0, f));
+}
+
 void test_state_names() {
   TEST_ASSERT_EQUAL_STRING("saved", dash::installedSetterStateName(InstalledSetter::State::kDone));
   TEST_ASSERT_EQUAL_STRING("no answer",
@@ -170,6 +220,9 @@ int main() {
   RUN_TEST(test_ignores_other_replies);
   RUN_TEST(test_one_request_at_a_time_and_new_token);
   RUN_TEST(test_installed_bits_outside_change_are_dropped);
+  RUN_TEST(test_save_sends_only_what_differs_from_node_a);
+  RUN_TEST(test_save_without_changes_is_done_at_once);
+  RUN_TEST(test_save_before_the_list_is_known_sends_nothing);
   RUN_TEST(test_state_names);
   return UNITY_END();
 }

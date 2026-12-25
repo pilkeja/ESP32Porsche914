@@ -1,8 +1,8 @@
 // screen_sensors.cpp - Settings > Sensors: one switch per sensor channel
 // (installed or not) and per optional node (fitted or not). Opened from
 // Settings only when the car is stopped. Changes are kept here until Save;
-// the application then sends them to Node A (0x602, M5) and stores the
-// fitted nodes in Node B's NVS. docs/node_b_ui.md "Installed sensors";
+// the application then sends them to Node A (0x602) and stores the fitted
+// nodes in Node B's NVS. docs/node_b_ui.md "Installed sensors";
 // design sensor-settings.jpeg.
 #include "screens.h"
 
@@ -46,7 +46,7 @@ lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {
   return cb;
 }
 
-// Plain grey text that takes a tap (RESET, CANCEL).
+// Plain text that takes a tap (RESET, BACK).
 lv_obj_t* textButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y) {
   lv_obj_t* b = lv_button_create(parent);
   lv_obj_set_size(b, LV_SIZE_CONTENT, 34);
@@ -65,7 +65,7 @@ void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
   makeRoot(parent);
   tickRing(root);
 
-  label(root, &dash_text_18, colour::kAccent, "SENSORS (TAP TO TOGGLE)", 0, -154);
+  status_ = label(root, &dash_text_18, colour::kAccent, "", 0, -154);
   for (size_t i = 0; i < kChannels; ++i) {
     box_[i] = checkbox(root, kChannelName[i]);
     const int32_t col = static_cast<int32_t>(i % 2);
@@ -81,12 +81,13 @@ void SensorsPage::create(lv_obj_t* parent, DashUi& ui) {
     lv_obj_add_event_cb(node_box_[i], &SensorsPage::onToggle, LV_EVENT_VALUE_CHANGED, this);
   }
   reset_ = textButton(root, "RESET TO DEFAULT", -64, 148);
-  cancel_ = textButton(root, "CANCEL", 84, 148);
+  cancel_ = textButton(root, "BACK", 84, 148);
   save_ = actionButton(root, "SAVE & APPLY", 0, 186, true);
   lv_obj_set_size(save_, 176, 34);
   lv_obj_add_event_cb(reset_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(cancel_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
   lv_obj_add_event_cb(save_, &SensorsPage::onButton, LV_EVENT_CLICKED, this);
+  setStatus(SaveStatus::kEditing);
 }
 
 void SensorsPage::onToggle(lv_event_t* e) {
@@ -117,6 +118,31 @@ void SensorsPage::setSetup(const SensorSetup& s) {
   for (size_t i = 0; i < kNodes; ++i) {
     lv_obj_set_checked(node_box_[i], ((s.fitted_nodes >> kNodeIds[i]) & 1u) != 0);
   }
+  setStatus(SaveStatus::kEditing);
+}
+
+void SensorsPage::setKnown(bool known) {
+  known_ = known;
+  setStatus(status_state_);
+}
+
+void SensorsPage::setStatus(SaveStatus status) {
+  status_state_ = status;
+  const char* text = "";
+  uint32_t c = colour::kAmber;
+  switch (status) {
+    case SaveStatus::kEditing:
+      text = known_ ? "SENSORS (TAP TO TOGGLE)" : "WAITING FOR ENGINE NODE";
+      if (known_) c = colour::kAccent;
+      break;
+    case SaveStatus::kSending: text = "SAVING..."; c = colour::kLabel; break;
+    case SaveStatus::kSaved: text = "SAVED"; c = colour::kGreen; break;
+    case SaveStatus::kEngineRunning: text = "ENGINE RUNNING: NOT SAVED"; break;
+    case SaveStatus::kRefused: text = "ENGINE NODE REFUSED IT"; break;
+    case SaveStatus::kNoAnswer: text = "ENGINE NODE DID NOT ANSWER"; break;
+  }
+  setText(status_, text);
+  setColour(status_, hex(c));
 }
 
 void SensorsPage::update(const dash::DashView& v) {

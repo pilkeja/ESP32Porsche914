@@ -87,14 +87,18 @@ dash_ui::DashUi g_ui;
 dash::NeedleGlide g_needle(cfg::kNeedleGlideMs);
 bool g_buzzer_on = false;
 
-// Fuel blend entry (Settings > Fuel): the "set fuel" command to Node A. The
-// can_rx task feeds the setter with every frame, the UI task starts and polls
-// it, so both go through this spinlock.
-portMUX_TYPE g_fuel_mux = portMUX_INITIALIZER_UNLOCKED;
+// Settings > Fuel and Settings > Sensors: the "set fuel" and "set installed"
+// commands to Node A. The can_rx task feeds the setters with every frame, the
+// UI task starts and polls them, so all of it goes through this spinlock.
+portMUX_TYPE g_setter_mux = portMUX_INITIALIZER_UNLOCKED;
 dash::FuelSetter g_fuel_setter;
+dash::InstalledSetter g_installed_setter;
 // UI task only.
 dash_ui::Screen g_fuel_prev_screen = dash_ui::Screen::kHome;
 dash::FuelSetter::State g_fuel_shown = dash::FuelSetter::State::kIdle;
+dash_ui::Screen g_sensors_prev_screen = dash_ui::Screen::kHome;
+bool g_sensors_filled = false;  // the boxes show Node A's list
+dash::InstalledSetter::State g_sensors_shown = dash::InstalledSetter::State::kIdle;
 
 // Sequence number of 0x400, the shift light frame to Node C. UI task only.
 uint8_t g_shift_seq = 0;
@@ -121,6 +125,37 @@ const char* screenName(dash_ui::Screen s) {
   }
 }
 
+// Fitted nodes: the ones saved on the Sensors screen plus every node heard
+// since power-on. can_rx adds the heard ones.
+uint8_t fittedNodes() {
+  portENTER_CRITICAL(&g_store_mux);
+  const uint8_t mask = g_store.config().fitted_nodes;
+  portEXIT_CRITICAL(&g_store_mux);
+  return mask;
+}
+
+// Save on the Sensors screen: the fitted nodes are this board's own setting,
+// the sensors go to Node A. serviceSensors() shows how it went.
+void saveSensors() {
+  const int64_t now_us = esp_timer_get_time();
+  if (g_snapshot.engineRunning(now_us)) {
+    // Same rule as the rest of Settings; Node A checks it too.
+    g_ui.setSensorStatus(dash_ui::SaveStatus::kEngineRunning);
+    return;
+  }
+  const dash_ui::SensorSetup setup = g_ui.sensorSetup();
+  if (!settings_store::saveNodes(setup.fitted_nodes)) {
+    Serial.println("[DASH] could not save the fitted nodes to NVS");
+  }
+  portENTER_CRITICAL(&g_store_mux);
+  g_store.setFittedNodes(setup.fitted_nodes);  // a node still talking comes back by itself
+  portEXIT_CRITICAL(&g_store_mux);
+  portENTER_CRITICAL(&g_setter_mux);
+  const bool started = g_installed_setter.save(setup.installed, now_us);
+  portEXIT_CRITICAL(&g_setter_mux);
+  if (started) g_sensors_shown = dash::InstalledSetter::State::kIdle;  // show this save's outcome
+}
+
 // Touch events, from inside lv_timer_handler() in the UI task.
 void onUiEvent(dash_ui::UiEvent ev, void*) {
   using dash_ui::Screen;
@@ -144,8 +179,7 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
       }
       break;
     case UiEvent::kSensorsSave:
-      Serial.println("[DASH] Sensors: Save is not sent to Node A yet (later step)");
-      g_ui.show(Screen::kSettings);
+      saveSensors();
       break;
     case UiEvent::kSensorsCancel:
       g_ui.show(Screen::kSettings);
@@ -153,15 +187,15 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
     case UiEvent::kFuelSave: {
       const int64_t now_us = esp_timer_get_time();
       if (!g_can_ok) {
-        g_ui.setFuelStatus(dash_ui::FuelStatus::kNoAnswer);
+        g_ui.setFuelStatus(dash_ui::SaveStatus::kNoAnswer);
       } else if (g_snapshot.engineRunning(now_us)) {
         // Same rule as the rest of Settings; Node A checks it too.
-        g_ui.setFuelStatus(dash_ui::FuelStatus::kEngineRunning);
+        g_ui.setFuelStatus(dash_ui::SaveStatus::kEngineRunning);
       } else {
-        portENTER_CRITICAL(&g_fuel_mux);
+        portENTER_CRITICAL(&g_setter_mux);
         const bool started = g_fuel_setter.start(g_ui.fuelBlend(), now_us);
-        portEXIT_CRITICAL(&g_fuel_mux);
-        if (started) g_ui.setFuelStatus(dash_ui::FuelStatus::kSending);
+        portEXIT_CRITICAL(&g_setter_mux);
+        if (started) g_ui.setFuelStatus(dash_ui::SaveStatus::kSending);
       }
       break;
     }
@@ -185,13 +219,13 @@ void onUiEvent(dash_ui::UiEvent ev, void*) {
 void serviceFuel() {
   const int64_t now_us = esp_timer_get_time();
   p914::CanFrame frame;
-  portENTER_CRITICAL(&g_fuel_mux);
+  portENTER_CRITICAL(&g_setter_mux);
   const bool send = g_fuel_setter.poll(now_us, frame);
   const dash::FuelSetter::State state = g_fuel_setter.state();
   const p914::CmdResult result = g_fuel_setter.result();
   const bool known = g_fuel_setter.known();
   const fuel::Blend saved = g_fuel_setter.saved();
-  portEXIT_CRITICAL(&g_fuel_mux);
+  portEXIT_CRITICAL(&g_setter_mux);
   if (send) can_bus::transmit(frame);  // failures are counted by the driver
 
   const dash_ui::Screen screen = g_ui.current();
@@ -204,24 +238,84 @@ void serviceFuel() {
 
   if (state == g_fuel_shown) return;
   g_fuel_shown = state;
-  using dash_ui::FuelStatus;
+  using dash_ui::SaveStatus;
   switch (state) {
-    case dash::FuelSetter::State::kSending: g_ui.setFuelStatus(FuelStatus::kSending); break;
+    case dash::FuelSetter::State::kSending: g_ui.setFuelStatus(SaveStatus::kSending); break;
     case dash::FuelSetter::State::kDone:
       g_ui.setFuelKnown(true);
-      g_ui.setFuelStatus(FuelStatus::kSaved);
+      g_ui.setFuelStatus(SaveStatus::kSaved);
       Serial.println("[DASH] fuel blend saved on Node A");
       break;
     case dash::FuelSetter::State::kRefused:
-      g_ui.setFuelStatus(result == p914::CmdResult::kEngineRunning ? FuelStatus::kEngineRunning
-                                                                    : FuelStatus::kRefused);
+      g_ui.setFuelStatus(result == p914::CmdResult::kEngineRunning ? SaveStatus::kEngineRunning
+                                                                    : SaveStatus::kRefused);
       Serial.printf("[DASH] Node A refused the fuel blend: %s\r\n", p914::cmdResultName(result));
       break;
     case dash::FuelSetter::State::kNoAnswer:
-      g_ui.setFuelStatus(FuelStatus::kNoAnswer);
+      g_ui.setFuelStatus(SaveStatus::kNoAnswer);
       Serial.println("[DASH] Node A did not answer the fuel blend");
       break;
     case dash::FuelSetter::State::kIdle: break;
+  }
+}
+
+// Sensors screen: send the set-installed command (and its repeats) and show
+// how it went; open the screen on Node A's list. UI task, every cycle.
+void serviceSensors() {
+  using dash::InstalledSetter;
+  using dash_ui::SaveStatus;
+  const int64_t now_us = esp_timer_get_time();
+  p914::CanFrame frame;
+  portENTER_CRITICAL(&g_setter_mux);
+  const bool send = g_installed_setter.poll(now_us, frame);
+  const InstalledSetter::State state = g_installed_setter.state();
+  const p914::CmdResult result = g_installed_setter.result();
+  const bool known = g_installed_setter.known();
+  const uint16_t installed = g_installed_setter.installedMask();
+  portEXIT_CRITICAL(&g_setter_mux);
+  if (send) can_bus::transmit(frame);  // failures are counted by the driver
+
+  const auto showList = [&]() {
+    dash_ui::SensorSetup setup;
+    if (known) setup.installed = installed;
+    setup.fitted_nodes = fittedNodes();
+    g_ui.setSensorsKnown(known);
+    g_ui.setSensorSetup(setup);
+    g_sensors_filled = known;
+  };
+
+  const dash_ui::Screen screen = g_ui.current();
+  const bool on_screen = screen == dash_ui::Screen::kSensors;
+  if (on_screen && g_sensors_prev_screen != dash_ui::Screen::kSensors) {
+    showList();
+    g_sensors_shown = state;  // an old answer is not news
+  } else if (on_screen && known && !g_sensors_filled) {
+    showList();  // Node A's list arrived while the screen was open
+  }
+  g_sensors_prev_screen = screen;
+
+  if (state == g_sensors_shown) return;
+  g_sensors_shown = state;
+  switch (state) {
+    case InstalledSetter::State::kSending: g_ui.setSensorStatus(SaveStatus::kSending); break;
+    case InstalledSetter::State::kDone:
+      showList();
+      g_ui.setSensorStatus(SaveStatus::kSaved);
+      Serial.printf("[DASH] sensors saved on Node A, installed 0x%04X\r\n",
+                    static_cast<unsigned>(installed));
+      break;
+    case InstalledSetter::State::kRefused:
+      showList();  // nothing changed: back to Node A's list
+      g_ui.setSensorStatus(result == p914::CmdResult::kEngineRunning ? SaveStatus::kEngineRunning
+                                                                     : SaveStatus::kRefused);
+      Serial.printf("[DASH] Node A refused the sensor change: %s\r\n",
+                    p914::cmdResultName(result));
+      break;
+    case InstalledSetter::State::kNoAnswer:
+      g_ui.setSensorStatus(SaveStatus::kNoAnswer);
+      Serial.println("[DASH] Node A did not answer the sensor change");
+      break;
+    case InstalledSetter::State::kIdle: break;
   }
 }
 
@@ -308,6 +402,7 @@ void uiTask(void*) {
     }
     if (!g_blocked) {
       serviceFuel();
+      serviceSensors();
       refreshNeedle();
       if (view_timer.due(now_us)) refreshView();
     }
@@ -327,16 +422,16 @@ void canRxTask(void*) {
     const int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&g_store_mux);
     g_store.onFrame(frame, now_us);
-    // Sensors > Nodes is not saved yet, so a node counts as fitted from its
-    // first heartbeat until power-off.
+    // A node that talks is fitted, saved on the Sensors screen or not.
     if (p914::decodeHeartbeat(frame, node, hb) && node <= p914::kNodeMax) {
       g_store.setFittedNodes(
           static_cast<uint8_t>(g_store.config().fitted_nodes | (1u << node)));
     }
     portEXIT_CRITICAL(&g_store_mux);
-    portENTER_CRITICAL(&g_fuel_mux);
+    portENTER_CRITICAL(&g_setter_mux);
     g_fuel_setter.onFrame(frame);
-    portEXIT_CRITICAL(&g_fuel_mux);
+    g_installed_setter.onFrame(frame);
+    portEXIT_CRITICAL(&g_setter_mux);
   }
 }
 
@@ -500,6 +595,7 @@ void setup() {
                    "GPIO19-GPIO20 jumper or the transceiver)");
   }
 
+  g_store.setFittedNodes(settings_store::loadNodes());
   g_store.begin(esp_timer_get_time());
   const dash::LightSettings lights = settings_store::loadLights();
   Serial.printf("Shift light settings (sent to Node C): %s, brightness %u%%\r\n",

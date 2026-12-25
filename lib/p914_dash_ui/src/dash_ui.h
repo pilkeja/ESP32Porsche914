@@ -49,15 +49,15 @@ enum class UiEvent : uint8_t {
   kScreenChanged,  // swipe moved to another screen (save it in NVS)
   kSensorToggled,  // a switch on the Sensors screen changed (see sensorToggled())
   kSensorsSave,    // Save on the Sensors screen
-  kSensorsCancel,  // Cancel on the Sensors screen
+  kSensorsCancel,  // Back on the Sensors screen (leave without sending)
   kLightsChanged,  // shift light switch or brightness slider moved (see lights(); apply live)
   kLightsCommit,   // the finger came off the slider or the switch was flipped (save in NVS)
   kFuelSave,       // Save on the Fuel screen (send fuelBlend() to Node A)
   kFuelCancel,     // Back on the Fuel screen (leave without sending)
 };
 
-// What the Fuel screen's status line says (set by the application).
-enum class FuelStatus : uint8_t {
+// What the status line of the Fuel and Sensors screens says (set by the application).
+enum class SaveStatus : uint8_t {
   kEditing,        // nothing sent yet
   kSending,        // waiting for Node A
   kSaved,          // Node A saved it
@@ -94,9 +94,13 @@ class DashUi {
   int startupPages() const;
   void showStartupPage(int page);
 
-  // Settings > Sensors switches (from Node A's diagnostics, M5).
+  // Settings > Sensors: set the switches to Node A's list when the screen
+  // opens (sends no event); kSensorsSave asks the application to send them.
   void setSensorSetup(const SensorSetup& setup);
   const SensorSetup& sensorSetup() const { return sensors_; }
+  void setSensorStatus(SaveStatus status);
+  // Node A's list has not been heard yet: the screen says so.
+  void setSensorsKnown(bool known);
 
   // Settings screen: shift light on/off and brightness (kLightsChanged,
   // kLightsCommit). Set the saved values at boot with setLights().
@@ -108,7 +112,7 @@ class DashUi {
   // buttons change it, and kFuelSave asks the application to send it.
   void setFuelBlend(const fuel::Blend& blend);
   const fuel::Blend& fuelBlend() const { return fuel_; }
-  void setFuelStatus(FuelStatus status);
+  void setFuelStatus(SaveStatus status);
   // Node A has no blend saved yet: the screen says so.
   void setFuelKnown(bool known);
 
