@@ -2,6 +2,21 @@
 
 namespace dash {
 
+bool InstalledSetter::save(uint16_t wanted, int64_t now_us) {
+  if (state_ == State::kSending) return false;
+  if (!known_) {
+    state_ = State::kNoAnswer;
+    return true;
+  }
+  const uint16_t change = static_cast<uint16_t>((wanted ^ installed_mask_) & kScreenChannels);
+  if (change == 0) {
+    result_ = p914::CmdResult::kOk;
+    state_ = State::kDone;
+    return true;
+  }
+  return start(change, wanted, now_us);
+}
+
 bool InstalledSetter::start(uint16_t change_mask, uint16_t installed_bits, int64_t now_us) {
   if (state_ == State::kSending) return false;
   req_.change_mask = change_mask;
@@ -27,6 +42,12 @@ bool InstalledSetter::poll(int64_t now_us, p914::CanFrame& out) {
 }
 
 bool InstalledSetter::onFrame(const p914::CanFrame& frame) {
+  p914::SensorSetup setup;
+  if (p914::decodeSensorSetup(frame, setup)) {
+    installed_mask_ = setup.installed_mask;
+    known_ = true;
+    return false;
+  }
   if (state_ != State::kSending) return false;
   p914::Reply reply;
   p914::SetInstalledReply r;
@@ -36,6 +57,7 @@ bool InstalledSetter::onFrame(const p914::CanFrame& frame) {
   }
   result_ = r.result;
   installed_mask_ = r.installed_mask;
+  known_ = true;
   if (r.result == p914::CmdResult::kBusy) return false;  // poll() sends it again
   state_ = r.result == p914::CmdResult::kOk ? State::kDone : State::kRefused;
   return true;

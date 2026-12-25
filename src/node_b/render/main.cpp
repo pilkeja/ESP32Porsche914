@@ -297,9 +297,12 @@ void renderAll() {
                    (1u << p914::sensor_channel::kEgt2)) &
                   ~(1u << p914::sensor_channel::kEgt1);
     s.fitted_nodes = kAllNodes;
+    g_ui.setSensorsKnown(true);
     g_ui.setSensorSetup(s);
     show(Screen::kSensors, r.view());
     capture("10_settings_sensors", "Settings > Sensors: installed switches and fitted nodes");
+    g_ui.setSensorStatus(dash_ui::SaveStatus::kNoAnswer);  // the longest message
+    capture("20_sensors_no_answer", "Settings > Sensors: the engine node did not answer a save");
   }
 
   {  // Settings: shift light switch and brightness.
