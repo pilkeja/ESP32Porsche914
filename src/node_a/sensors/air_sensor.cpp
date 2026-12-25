@@ -70,11 +70,13 @@ bool AirSensor::detect() {
 
 SensorStatus AirSensor::sample(int64_t now_us, SignalStore& store) {
   if (need_setup_) {
-    if (now_us < next_detect_us_) return SensorStatus::kNotReady;
-    next_detect_us_ = now_us + static_cast<int64_t>(cfg::kAirDetectRetryMs) * 1000;
-    // A chip that was lost is looked for at every poll, not every 10 s.
-    if (ever_found_) next_detect_us_ = now_us;
+    // A chip never found is looked for every 10 s, a lost one at every poll.
+    if (!ever_found_) {
+      if (now_us < next_detect_us_) return SensorStatus::kNotReady;
+      next_detect_us_ = now_us + static_cast<int64_t>(cfg::kAirDetectRetryMs) * 1000;
+    }
     if (!detect()) {
+      keepFault(now_us, store);
       publish(local_);
       return ever_found_ ? SensorStatus::kError : SensorStatus::kNotReady;
     }
@@ -89,14 +91,8 @@ SensorStatus AirSensor::sample(int64_t now_us, SignalStore& store) {
     if (bad_reads_ >= cfg::kAirBadReadsToFault) {
       local_.faults = SensorFault::kCommError;
       need_setup_ = true;  // set the chip up again when it answers
-      if (local_.reading_valid) {
-        store.set(SignalId::kBaroHpa, local_.press_hpa, SignalState::kFault, now_us);
-        store.set(SignalId::kAirTempC, local_.temp_c, SignalState::kFault, now_us);
-        if (local_.has_humidity) {
-          store.set(SignalId::kHumidityPct, local_.humidity_pct, SignalState::kFault, now_us);
-        }
-      }
     }
+    keepFault(now_us, store);
     publish(local_);
     return SensorStatus::kError;
   }
@@ -129,6 +125,15 @@ SensorStatus AirSensor::sample(int64_t now_us, SignalStore& store) {
   if (r.has_humidity) store.set(SignalId::kHumidityPct, r.humidity_pct, SignalState::kOk, now_us);
   publish(local_);
   return SensorStatus::kOk;
+}
+
+void AirSensor::keepFault(int64_t now_us, SignalStore& store) const {
+  if ((local_.faults & SensorFault::kCommError) == 0 || !local_.reading_valid) return;
+  store.set(SignalId::kBaroHpa, local_.press_hpa, SignalState::kFault, now_us);
+  store.set(SignalId::kAirTempC, local_.temp_c, SignalState::kFault, now_us);
+  if (local_.has_humidity) {
+    store.set(SignalId::kHumidityPct, local_.humidity_pct, SignalState::kFault, now_us);
+  }
 }
 
 uint8_t AirSensor::faults() const { return snapshot().faults; }

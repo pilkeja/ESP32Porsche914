@@ -53,6 +53,9 @@ class AirSensor final : public ISensor {
   // Look for the chip at both addresses, read its calibration and start it.
   bool detect();
   bool configure(uint8_t address, bme280::Chip chip);
+  // While the chip is lost (comm error), write the last values as faulted
+  // again, so they do not turn stale.
+  void keepFault(int64_t now_us, SignalStore& store) const;
   void publish(const Snapshot& s);
 
   I2cBus& bus_;
