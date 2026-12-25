@@ -75,9 +75,9 @@ lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y,
   lv_obj_set_style_radius(b, 12, 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_bg_color(b, hex(primary ? colour::kTab : colour::kBg), 0);
-  lv_obj_set_style_border_color(b, hex(primary ? colour::kGreen : colour::kPanelBorder), 0);
+  lv_obj_set_style_border_color(b, hex(colour::kNav), 0);
   lv_obj_set_style_border_width(b, 2, 0);
-  label(b, &dash_text_18, primary ? colour::kGreen : colour::kLabel, text);
+  label(b, &dash_text_18, colour::kNav, text);
   return b;
 }
 

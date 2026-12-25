@@ -37,6 +37,7 @@ constexpr uint32_t kStale = 0x6B7078;
 constexpr uint32_t kAccent = 0x6FB7C0;
 constexpr uint32_t kRed = 0xE8262B;
 constexpr uint32_t kRedDim = 0x3A1012;
+constexpr uint32_t kNav = 0xFFF000;  // buttons and touch hints; amber stays for warnings
 constexpr uint32_t kAmber = 0xF5B300;
 constexpr uint32_t kGreen = 0x4CC36A;
 constexpr uint32_t kGreenSoft = 0x7FD69A;

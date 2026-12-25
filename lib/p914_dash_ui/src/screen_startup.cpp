@@ -134,7 +134,7 @@ void StartupPage::setHold(bool hold) {
     std::snprintf(txt, sizeof(txt), "%d/%d  TAP FOR NEXT", page_ + 1, pageCount());
   }
   setText(page_label_, txt);
-  setColour(page_label_, hex(hold ? colour::kAmber : (last ? colour::kText : colour::kDim)));
+  setColour(page_label_, hex(hold ? colour::kAmber : colour::kNav));
 }
 
 void StartupPage::update(const dash::DashView& v) {

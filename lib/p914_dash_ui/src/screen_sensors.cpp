@@ -53,7 +53,7 @@ lv_obj_t* textButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y) {
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_border_width(b, 0, 0);
-  label(b, &dash_text_18, colour::kLabel, text);
+  label(b, &dash_text_18, colour::kNav, text);
   return b;
 }
 

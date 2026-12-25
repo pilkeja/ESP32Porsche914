@@ -85,7 +85,7 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
   }
 
   // The way into Settings and Sensors has no button (James, 2026-12-25).
-  label(root, &dash_text_18, colour::kAccent, "HOLD 2 s: SENSOR SETUP", 0, 182);
+  label(root, &dash_text_18, colour::kNav, "HOLD 2 s: SENSOR SETUP", 0, 182);
 }
 
 void DiagPage::update(const dash::DashView& v) {

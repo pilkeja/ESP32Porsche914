@@ -67,7 +67,7 @@ void Overlay::create(lv_obj_t* parent) {
   lv_label_set_long_mode(take_title_, LV_LABEL_LONG_MODE_WRAP);
   take_value_ = label(takeover_, &dash_digits_64, colour::kText, "", 0, 24);
   take_more_ = label(takeover_, &dash_text_18, colour::kAmber, "", 0, 78);
-  label(takeover_, &dash_text_18, colour::kLabel, "TAP TO ACKNOWLEDGE", 0, 118);
+  label(takeover_, &dash_text_18, colour::kNav, "TAP TO ACKNOWLEDGE", 0, 118);
   setVisible(takeover_, false);
 
   // After a tap: the ring stays, steady, with the alert on a pill at its foot.

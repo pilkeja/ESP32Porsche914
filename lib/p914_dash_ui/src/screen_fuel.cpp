@@ -23,9 +23,9 @@ lv_obj_t* FuelPage::stepButton(lv_obj_t* parent, const char* text, int32_t x, in
   lv_obj_set_style_radius(b, 12, 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_bg_color(b, hex(colour::kBg), 0);
-  lv_obj_set_style_border_color(b, hex(colour::kPanelBorder), 0);
+  lv_obj_set_style_border_color(b, hex(colour::kNav), 0);
   lv_obj_set_style_border_width(b, 2, 0);
-  label(b, &dash_text_24, colour::kText, text);
+  label(b, &dash_text_24, colour::kNav, text);
   lv_obj_add_event_cb(b, &FuelPage::onStep, LV_EVENT_CLICKED, this);
   return b;
 }
