@@ -106,6 +106,7 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
   p914::Slow sl;
   p914::Air air;
   p914::Fuel fuel;
+  p914::Supply feed;
   p914::SetFuel sf;
   p914::SetFuelReply sfr;
   p914::ThermoDiag td;
@@ -183,6 +184,11 @@ void CanMonitor::print(const p914::CanFrame& f, uint32_t count) {
     } else {
       line.add(" FUEL not set seq=%u", fuel.seq);
     }
+  } else if (p914::decodeSupply(f, feed)) {
+    line.add(" SUPPLY");
+    line.addU16("supply_mv", feed.supply_mv, 1, feed.volts_state);
+    line.addI16("current_ma", feed.current_ma, 1, feed.amps_state);
+    line.add(" seq=%u", feed.seq);
   } else if (p914::decodeSensorSetup(f, ss)) {
     line.add(" SENSOR_SETUP installed=0x%04X fault=0x%04X stale=0x%04X",
              static_cast<unsigned>(ss.installed_mask), static_cast<unsigned>(ss.fault_mask),

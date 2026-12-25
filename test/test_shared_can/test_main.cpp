@@ -270,7 +270,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(13, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(14, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -606,6 +606,7 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x106, p914::kIdAir);
   TEST_ASSERT_EQUAL_HEX16(0x400, p914::kIdShiftLight);
   TEST_ASSERT_EQUAL_HEX16(0x107, p914::kIdFuel);
+  TEST_ASSERT_EQUAL_HEX16(0x108, p914::kIdSupply);
   TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
   TEST_ASSERT_EQUAL_HEX16(0x111, p914::kIdKnockDetail);
   TEST_ASSERT_EQUAL_HEX16(0x705, p914::heartbeatId(p914::kNodeKnock));
@@ -1016,6 +1017,38 @@ void test_air_round_trip_and_layout() {
   TEST_ASSERT_FALSE(p914::decodeAir(g, out));
 }
 
+void test_supply_round_trip_and_layout() {
+  p914::Supply in;
+  in.supply_mv = 13800;     // 0x35E8
+  in.current_ma = -1500;    // 0xFA24
+  in.volts_state = SignalState::kOk;
+  in.amps_state = SignalState::kFault;
+  in.seq = 200;
+  CanFrame f;
+  p914::packSupply(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x108, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  // volts ok, amps fault, two unused slots not fitted: 0b11111000
+  const uint8_t expected[8] = {0xE8, 0x35, 0x24, 0xFA, 0xFF, 0xFF, 0xF8, 200};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+  p914::Supply out;
+  TEST_ASSERT_TRUE(p914::decodeSupply(f, out));
+  TEST_ASSERT_EQUAL_UINT16(13800, out.supply_mv);
+  TEST_ASSERT_EQUAL_INT16(-1500, out.current_ma);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.volts_state);
+  TEST_ASSERT_EQUAL(SignalState::kFault, out.amps_state);
+  TEST_ASSERT_EQUAL_UINT8(200, out.seq);
+  f.id = p914::kIdSlow;
+  TEST_ASSERT_FALSE(p914::decodeSupply(f, out));
+}
+
+void test_supply_defaults_are_not_fitted() {
+  CanFrame f;
+  p914::packSupply(p914::Supply{}, f);
+  const uint8_t expected[8] = {0xFF, 0xFF, 0xFF, 0x7F, 0xFF, 0xFF, 0xFF, 0};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+}
+
 void test_air_defaults_are_not_available() {
   p914::CanFrame f;
   p914::packAir(p914::Air{}, f);
@@ -1182,6 +1215,8 @@ int main() {
   RUN_TEST(test_shift_light_round_trip_and_layout);
   RUN_TEST(test_air_round_trip_and_layout);
   RUN_TEST(test_air_defaults_are_not_available);
+  RUN_TEST(test_supply_round_trip_and_layout);
+  RUN_TEST(test_supply_defaults_are_not_fitted);
   RUN_TEST(test_fuel_round_trip_and_layout);
   RUN_TEST(test_fuel_defaults_mean_never_set);
   RUN_TEST(test_set_fuel_command_and_reply_layout);

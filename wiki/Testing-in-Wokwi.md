@@ -43,11 +43,11 @@ At start-up, a short banner like:
 
 ```
 === P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
-Protocol version 13, node 1, bench mode
+Protocol version 14, node 1, bench mode
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
-Sensors: 15/15 initialized
+Sensors: 16/16 initialized
 SD logger: started, looking for a card (SPI3 SCK=GPIO39 MOSI=GPIO40 MISO=GPIO41 CS=GPIO42)
 [LOG] writing /P914/LOG00001.LOG (... KiB free)
 ```
@@ -172,7 +172,7 @@ You should see:
 
 ```
 === P914 Node E - knock monitor ===
-Protocol version 13, node 5, bench mode
+Protocol version 14, node 5, bench mode
 Board check: PASS ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
 Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)
@@ -297,5 +297,16 @@ What Wokwi can't show: the real chip's accuracy, heat in the engine bay and the 
 You should see `=== P914 Node F - GPS ===`, the board check, `GPS: started ...`, and every 5 seconds a line starting with `[GPS] link=`. After a few seconds it should show a 3D fix, satellites and a speed. Click the pretend GPS while it runs for its sliders: change **Speed**, **Satellites** or **Fix** and the next line follows. Set **Fault** to 1 (unplugged) and the fix goes away; back to 0 and it returns by itself.
 
 When you're done, switch back to **env:node_a** and `wokwi/node_a/wokwi.toml`.
+
+## 19. Try the supply monitor (volts and amps feeding the nodes)
+
+This uses the normal Node A setup (**env:node_a**, `wokwi/node_a/wokwi.toml`). A pretend INA226 module sits at the bottom left, below the air sensor, with sliders for **Supply volts**, **Current** and **Fault**.
+
+1. Start the simulator. Within a couple of seconds you should see, once a second, `[RX] 0x108 x2 SUPPLY supply_mv=13800(ok) current_ma=1500(ok)`.
+2. Type `ina`: `ina: INA226 at 0x40 (die ID 0x2260), shunt 10 mOhm`, then `ina: 13.80 V  1.500 A  20.7 W`.
+3. Click the module and move **Supply volts** to 12 and **Current** to 3: the next line shows `supply_mv=12000(ok) current_ma=3000(ok)`.
+4. Move **Current** to 10: `current_ma=8192(fault)`. That's the module's limit, about 8.2 A. The volts stay `(ok)`. Move it back.
+5. Set **Fault** to 1 (no answer): within about a second both values say `(fault)` and keep their last numbers. Back to 0 and they return to `(ok)` by themselves.
+6. Stop the simulator, set `"fault": "1"` for `feed_ina` in `wokwi/node_a/diagram.json` and start again: `supply_mv=--(n/f) current_ma=--(n/f)`, and `ina` says `not fitted`. Nothing counts it as a fault. Put it back to `"0"`.
 
 ## Things that are normal in Wokwi

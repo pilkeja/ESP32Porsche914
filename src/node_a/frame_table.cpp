@@ -131,6 +131,18 @@ void packAir(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& 
   p914::packAir(f, out);
 }
 
+void packSupply(const SignalStore& s, int64_t now_us, uint8_t seq, p914::CanFrame& out) {
+  const SignalReading volts = s.get(SignalId::kFeedMv, now_us);
+  const SignalReading amps = s.get(SignalId::kFeedMa, now_us);
+  p914::Supply f;
+  f.supply_mv = u16Of(volts, 1.0f);
+  f.current_ma = i16Of(amps, 1.0f);
+  f.volts_state = volts.state;
+  f.amps_state = amps.state;
+  f.seq = seq;
+  p914::packSupply(f, out);
+}
+
 // The blend lives in the settings, not the signal store.
 void packFuel(const SignalStore&, int64_t, uint8_t seq, p914::CanFrame& out) {
   p914::packFuel(fuel::toFrame(settings::fuelBlend(), settings::fuelSet(), seq), out);
@@ -249,6 +261,7 @@ constexpr FrameDef kFrames[] = {
     {p914::kIdTemps2, cfg::kFrameTemps2PeriodMs, &packTemps2, "temps2", false},
     {p914::kIdAir, cfg::kFrameAirPeriodMs, &packAir, "air", false},
     {p914::kIdFuel, cfg::kFrameFuelPeriodMs, &packFuel, "fuel", false},
+    {p914::kIdSupply, cfg::kFrameSupplyPeriodMs, &packSupply, "supply", false},
     {p914::kIdNodeADiag, cfg::kFrameNodeDiagPeriodMs, &packNodeDiag, "node_diag", true},
     {p914::heartbeatId(cfg::kNodeId), cfg::kHeartbeatIntervalMs, &packHeartbeat, "heartbeat", true},
 };

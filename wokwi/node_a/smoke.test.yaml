@@ -1,9 +1,11 @@
 # Short automated run of Node A in Wokwi (.github/workflows/wokwi.yml): it
-# boots, starts CAN and hears its own frames over the loopback jumper.
+# boots, starts CAN, hears its own frames over the loopback jumper and reads
+# the INA226 model (13.8 V, 1.5 A) over I2C.
 name: Node A starts
 version: 1
 steps:
   - wait-serial: "=== P914 Telemetry Node A"
   - wait-serial: "CAN: started"
   - wait-serial: "rpm=3000(ok)"
+  - wait-serial: "supply_mv=13800(ok) current_ma=1500(ok)"
   - wait-serial: "[CAN] state="

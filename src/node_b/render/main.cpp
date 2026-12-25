@@ -135,6 +135,10 @@ void cruise(bench::Car& c) {
   c.batt_v = 14.2f;
   c.fuel_pct = 72.0f;
   c.oil_temp_c = 98.0f;
+  c.feed_v = 14.0f;
+  c.feed_a = 1.4f;
+  c.feed_v_state = bench::kOk;
+  c.feed_a_state = bench::kOk;
   c.gps_node_on = true;
   c.sec_node_on = true;
   c.speed_kph_x10 = 998;  // 62 MPH
@@ -282,7 +286,7 @@ void renderAll() {
   show(Screen::kPeaks, cruising.view());
   capture("08_peaks", "Peaks: knock by cylinder pair and engine peaks (hold 2 s to reset)");
   show(Screen::kDiagnostics, cruising.view());
-  capture("09_diagnostics", "Diagnostics: nodes, security, faults, GPS, CAN");
+  capture("09_diagnostics", "Diagnostics: nodes, security, faults, GPS, node supply, CAN");
 
   {
     Rig r;

@@ -18,6 +18,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | 12 V to 5 V step-down, 40 V-rated input, for Node C | 1 | 0 | 1, ordinary part, model to choose. See supply_board.md |
 | Lithium battery for Node C | 1 | 0 | 1, check its temperature rating. See node_c.md |
 | DROK buck-boost 5.5-30 V in, 12 V out, 4 A / 35 W | 1 | 0 | 1, James's pick (2026-12-22); set 12.0 V and lock the knobs. See supply_board.md |
+| INA226 module, "R010" shunt (volts and amps of the 12 V feed) | 1 | 1 | -. See supply_board.md "Supply monitor (INA226)" |
 
 ## Chips and switching parts
 
@@ -42,7 +43,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | 100 nF ceramic capacitors | about 15 | 50 | - |
 | 10 nF ceramic capacitors | 3 | 0 | 3 |
 | 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output (A, B, E, F and Node C's) |
-| TVS surge clamp, 18 V, through-hole (e.g. 5KP18A) | 1 | 0 | 1, across 12 V and ground right after the fuse |
+| TVS surge clamp, 18 V, through-hole (e.g. 5KP18A) | 2 | 0 | 2, across 12 V and ground: one right after the always-on fuse, one at the INA226's VIN on the latched feed |
 | Reverse-polarity diode (e.g. 6A10, 6 A 1000 V) | 1 | 0 | 1, across 12 V and ground, wired backwards |
 | Flyback diode | 1 | 0 | 1, 1N4007 for Node C's kill relay. Recheck before ordering |
 | 1N4148 diode | 4 | 0 | 4 |
@@ -73,7 +74,6 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 
 ## Bought but not on the list
 
-- INA226 current and voltage monitor (1)
 - 2-channel 3.3 V relay module (1)
 - 16 V 2200 uF capacitors (10)
 - Dupont jumper wires, 10 cm female-male

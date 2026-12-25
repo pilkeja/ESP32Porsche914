@@ -14,7 +14,7 @@ Five main screens, so everything you need while driving is close at hand. Swipe 
 | 2 | Critical | Oil pressure and temperature, fuel pressure, both cylinder head temperatures (cylinders 1-2 and 3-4) and exhaust temperature. Trans temp and the second exhaust temperature (cylinders 3-4) show up once those sensors are switched on. The exhaust warning watches whichever of the two exhaust temperatures is hotter. |
 | 3 | Engine tuning | Air/fuel ratio, manifold pressure and throttle position |
 | 4 | Peaks | Knock for each side of the engine at the top (a knock matters), then highest RPM (an over-rev past 8500 counts too), speed and temperatures and lowest and highest oil pressure. Hold 2 s to reset. |
-| 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, CAN counters |
+| 5 | Diagnostics | Which nodes are online, security state, faults, GPS satellites, volts and amps feeding the nodes, CAN counters |
 
 Settings (screen brightness, shift light, start-up check time, which sensors are fitted and the fuel blend that goes into the logs) open only when the car is stopped. Changing the shift point, units and alert limits there is planned. Units are MPH, psi and Fahrenheit.
 
@@ -95,6 +95,10 @@ On the Engine tuning screen each side of the engine gets a segmented bar, in the
 The CAN counters on Diagnostics shorten big numbers (100k, 1.2M) so they stay readable on a long drive.
 
 Speed and the satellite count come from the BN-220 GPS on its own small board, the [[GPS Node|GPS-Node]]. Until that board is on the bus, MPH shows dashes and Diagnostics says NOT FITTED under GPS satellites. When you plug it in, the dash finds it by itself: nothing to change or upload.
+
+## Node supply (volts and amps)
+
+Diagnostics shows **NODE SUPPLY** next to the GPS satellites: the voltage and current feeding the telemetry boards, measured by a small module on the engine node ([[Sensors]]). It says NOT FITTED until that module is wired in, then appears by itself. It is only information and never raises an alert.
 
 ## What is built and what is left
 

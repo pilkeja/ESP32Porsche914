@@ -29,6 +29,8 @@ constexpr Scale kScaleEgt = {200.0f, 1000.0f};      // C
 constexpr Scale kScaleAfr = {10.0f, 18.0f};
 constexpr Scale kScaleMap = {0.0f, 105.0f};         // kPa absolute
 constexpr Scale kScaleTps = {0.0f, 100.0f};
+constexpr Scale kScaleSupplyV = {0.0f, 16.0f};
+constexpr Scale kScaleSupplyA = {0.0f, 8.0f};  // the INA226 module ends at about 8.2 A
 
 float frac(float v, Scale s) {
   const float f = (v - s.lo) / (s.hi - s.lo);
@@ -421,6 +423,14 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
     const bool bad = r.state == SignalState::kFault ||
                      (r.state == SignalState::kStale && !sigStaleIsNormal(s));
     if (bad && out.fault_count < kMaxFaultList) out.faults[out.fault_count++] = s;
+  }
+  const Reading feed_v = st.supplyVolts(now_us);
+  if (fromReading(feed_v, kScaleSupplyV, out.supply_v)) fmt1(out.supply_v, feed_v.value);
+  const Reading feed_a = st.supplyAmps(now_us);
+  if (fromReading(feed_a, kScaleSupplyA, out.supply_a)) {
+    // With nothing drawing, the reading wanders a few mA either side of 0:
+    // never show "-0.0".
+    fmt1(out.supply_a, std::fabs(feed_a.value) < 0.05f ? 0.0f : feed_a.value);
   }
   out.can = src.can;
 

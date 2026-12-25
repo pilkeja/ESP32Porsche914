@@ -14,6 +14,7 @@ constexpr uint32_t kPeriodFluidsMs = 50;       // 0x102
 constexpr uint32_t kPeriodTempsMs = 200;       // 0x103
 constexpr uint32_t kPeriodSlowMs = 500;        // 0x104
 constexpr uint32_t kPeriodTemps2Ms = 200;      // 0x105
+constexpr uint32_t kPeriodSupplyMs = 500;      // 0x108
 constexpr uint32_t kPeriodGpsStatusMs = 200;   // 0x301
 constexpr uint32_t kPeriodSecurityMs = 200;    // 0x310
 constexpr uint32_t kPeriodKnockMs = 50;        // 0x110
@@ -120,6 +121,13 @@ bool DashStore::onFrame(const p914::CanFrame& f, int64_t now_us) {
         now_us);
     put(Sig::kOilTemp, sl.oil_temp_c_x10 / 10.0f, sl.oil_temp_c_x10 != kNaI16,
         sl.oil_temp_state, now_us);
+    return true;
+  }
+  p914::Supply sup;
+  if (p914::decodeSupply(f, sup)) {
+    supply_ = sup;
+    supply_rx_us_ = now_us;
+    supply_seen_ = true;
     return true;
   }
   p914::GpsStatus gs;
@@ -269,6 +277,31 @@ uint32_t DashStore::knockEvents(size_t bank) const {
 
 int64_t DashStore::knockLastEventUs(size_t bank) const {
   return bank < kKnockBanks ? knock_last_event_us_[bank] : -1;
+}
+
+Reading DashStore::supplyReading(float value, bool available, SignalState state,
+                                 int64_t now_us) const {
+  Reading r;
+  r.value = NAN;
+  if (!supply_seen_ || state == SignalState::kNotFitted) return r;  // not fitted
+  if (nodeLost(p914::kNodeEngine, now_us) || !fresh(supply_rx_us_, kPeriodSupplyMs, now_us) ||
+      (state == SignalState::kOk && !available)) {
+    r.state = SignalState::kStale;
+    return r;
+  }
+  r.state = state;
+  if (available && state != SignalState::kStale) r.value = value;
+  return r;
+}
+
+Reading DashStore::supplyVolts(int64_t now_us) const {
+  return supplyReading(supply_.supply_mv / 1000.0f, supply_.supply_mv != p914::kNaU16,
+                       supply_.volts_state, now_us);
+}
+
+Reading DashStore::supplyAmps(int64_t now_us) const {
+  return supplyReading(supply_.current_ma / 1000.0f, supply_.current_ma != p914::kNaI16,
+                       supply_.amps_state, now_us);
 }
 
 bool DashStore::gpsStatusFresh(int64_t now_us) const {

@@ -186,6 +186,8 @@ class DiagPage : public Page {
   lv_obj_t* fault_value_ = nullptr;
   lv_obj_t* gps_value_ = nullptr;
   SegBar gps_bar_;
+  lv_obj_t* supply_v_ = nullptr;  // 12 V feed: volts (or NOT FITTED), then amps
+  lv_obj_t* supply_a_ = nullptr;
   lv_obj_t* can_val_[3] = {};  // TX, RX, errors
 };
 

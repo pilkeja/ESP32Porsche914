@@ -1,12 +1,13 @@
 # Wokwi custom chips
 
-Wokwi has no MAX31855, ADS1115, MCP23008 or TPIC8101 part, so the project brings small models of them:
+Wokwi has no MAX31855, ADS1115, MCP23008, INA226 or TPIC8101 part, so the project brings small models of them:
 
 - `max31855.chip.*`: used by `wokwi/node_a/diagram.json` (Node A) for the CHT1, CHT2, EGT1 and EGT2 (cylinders 3&4) thermocouple converters.
 - `ads1115.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the ADS1115 slow-sender board (oil temperature on AIN0,
   fuel level on AIN1, the 3.3 V pull-up rail on AIN2, transmission temperature on AIN3, a 1 k pull-up to each sender), at I2C address 0x48.
 - `tpic8101.chip.*`: the knock interface, used by `wokwi/node_e/diagram.json` (Node E).
 - `bme280.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the BME280 air sensor at I2C address 0x76. Sliders for air temperature, air pressure and humidity, and a fault slider (0 none, 1 no answer, 2 acts as a BMP280 without humidity). It holds the Bosch datasheet example calibration for temperature and pressure and turns the slider values into the raw numbers the real chip would report, so the firmware's own compensation maths is exercised. It builds like `ads1115.chip.c` (plain clang, no sysroot).
+- `ina226.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the volt and amp monitor of the telemetry 12 V feed, with its 10 mOhm shunt, at I2C address 0x40.
 - `mcp23008.chip.*`: used by `wokwi/node_a/diagram.json` (Node A): the I2C GPIO expander on the latched supply board, at
   0x20. Its GP0 (the supply hold output) lights the green "Supply held" LED.
 
@@ -17,6 +18,7 @@ Wokwi has no MAX31855, ADS1115, MCP23008 or TPIC8101 part, so the project brings
 | `max31855.chip.wasm` | The compiled model that Wokwi loads (`wokwi/<node>/wokwi.toml`, `[[chip]]`) |
 | `ads1115.chip.c` / `.json` / `.wasm` | Same three files for the ADS1115 model (pins GND, VCC, SCL, SDA) |
 | `mcp23008.chip.c` / `.json` / `.wasm` | The MCP23008 supply hold expander: source, pins (GND, VCC, SCL, SDA, GP0) and the fault slider (0 none, 1 no answer), compiled model. Builds like `ads1115.chip.c` |
+| `ina226.chip.c` / `.json` / `.wasm` | The INA226 12 V feed monitor: source, pins (GND, VCC, SCL, SDA) and sliders, compiled model. Builds like `ads1115.chip.c` |
 | `tpic8101.chip.c` / `.json` / `.wasm` | The TPIC8101 knock interface model: source, pins (GND, VDD, SCLK, SI, SO, CS, INT) and sliders, compiled model |
 | `wokwi-api.h` | Wokwi's chip API header, copied from [wokwi/inverter-chip](https://github.com/wokwi/inverter-chip) |
 
@@ -43,6 +45,14 @@ Click a chip while the simulation runs:
 
 The model converts instantly and has no noise; real sender curves, ground offsets and noise get checked on the
 real board.
+
+### INA226 (12 V feed monitor)
+
+- **Supply volts (V)**: 13.8 to start. 0 is a valid reading; above 36 V the firmware reports a fault on the volts.
+- **Current (A)**: 1.5 to start. Above about 8.2 A the 10 mOhm shunt is past the chip's range, so the reading stops at 8.19 A and the firmware reports a fault on the amps.
+- **Fault**: 0 none, 1 no answer (like a missing module), 2 a different chip answers at this address (set it before starting the simulator: the firmware checks the IDs only when it looks for the chip).
+
+The model takes 141 ms for its first measurement, like the real chip with the firmware's settings. It has no noise or offset.
 
 ### TPIC8101 (Node E)
 
