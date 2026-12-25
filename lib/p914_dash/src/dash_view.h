@@ -148,6 +148,11 @@ struct ViewSources {
 // Fill `out` from the sources at time now_us. Every source must be set.
 void buildView(const ViewSources& src, int64_t now_us, DashView& out);
 
+// A counter in at most four or five characters, so the three CAN counters
+// never run into each other: "99999", then "100k", "1.2M", "12M", "1.2G".
+// Rounds down, so a count is never shown larger than it is.
+void formatCount(uint32_t count, char* out, size_t size);
+
 // Text for a reset reason code from a heartbeat (ESP-IDF esp_reset_reason_t).
 const char* resetReasonText(uint8_t code);
 

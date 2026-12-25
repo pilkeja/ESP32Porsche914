@@ -151,6 +151,21 @@ void alertText(const AlertEngine& a, AlertId id, char* out, size_t n) {
 
 }  // namespace
 
+void formatCount(uint32_t count, char* out, size_t size) {
+  const unsigned long n = count;
+  if (n < 100000UL) {
+    std::snprintf(out, size, "%lu", n);
+  } else if (n < 1000000UL) {
+    std::snprintf(out, size, "%luk", n / 1000UL);
+  } else if (n < 10000000UL) {
+    std::snprintf(out, size, "%lu.%luM", n / 1000000UL, (n / 100000UL) % 10UL);
+  } else if (n < 1000000000UL) {
+    std::snprintf(out, size, "%luM", n / 1000000UL);
+  } else {
+    std::snprintf(out, size, "%lu.%luG", n / 1000000000UL, (n / 100000000UL) % 10UL);
+  }
+}
+
 const char* resetReasonText(uint8_t code) {
   switch (code) {
     case 1: return "POWER ON";

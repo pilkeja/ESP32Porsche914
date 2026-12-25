@@ -92,6 +92,8 @@ On the Engine tuning screen each side of the engine gets a segmented bar, in the
 
 ## Speed (MPH)
 
+The CAN counters on Diagnostics shorten big numbers (100k, 1.2M) so they stay readable on a long drive.
+
 Speed and the satellite count come from the BN-220 GPS on its own small board, the [[GPS Node|GPS-Node]]. Until that board is on the bus, MPH shows dashes and Diagnostics says NOT FITTED under GPS satellites. When you plug it in, the dash finds it by itself: nothing to change or upload.
 
 ## When it gets built
