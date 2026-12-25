@@ -8,9 +8,8 @@
 | Wokwi chip API header | `wokwi/chips/wokwi-api.h` (used to build the simulator chip models) | Copied from Wokwi's published chip examples; carries no license header. It is only used for the simulator, never in firmware. |
 | XPowersLib (AXP2101 power chip driver, Node C) | Downloaded by PlatformIO at build time (`platformio.ini`); not copied into this repository | MIT |
 | `break-ui` Claude skill by Emil Kowalski, from [emilkowalski/skills](https://github.com/emilkowalski/skills) at `82d613b` (unchanged) | `.claude/skills/break-ui/` | MIT, text in `.claude/skills/break-ui/LICENSE` |
-| `frontend-design` Claude skill by Anthropic, from [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) at `c9308d8` (unchanged) | `.claude/skills/frontend-design/` | Apache 2.0, text in `.claude/skills/frontend-design/LICENSE.txt` |
-| `esp32-development` Claude skill by Magnus Hedemark, from [magnus919/agent-skills](https://github.com/magnus919/agent-skills) at `6308548` (unchanged) | `.claude/skills/esp32-development/` | MIT, text in `.claude/skills/esp32-development/LICENSE.md` |
-| `esp32` Claude skill, from [ziphercx/ESP32-Agent-Skill](https://github.com/ziphercx/ESP32-Agent-Skill) at `b57c80d`, a fork of [ezrover/ESP32-AI-Agent-Skill](https://github.com/ezrover/ESP32-AI-Agent-Skill) (trimmed to `SKILL.md`) | `.claude/skills/esp32/` | MIT, text in `.claude/skills/esp32/LICENSE` |
+| `verification-before-completion` and `systematic-debugging` Claude skills by Jesse Vincent, from [obra/superpowers](https://github.com/obra/superpowers) at `522986d` (unchanged; no plugin or hooks) | `.claude/skills/verification-before-completion/`, `.claude/skills/systematic-debugging/` | MIT, text in each folder's `LICENSE` |
+| `lvgl-v9` Claude skill, from [lordofthesticks0/lvgl-v9-skill](https://github.com/lordofthesticks0/lvgl-v9-skill) at `35d37c3` (unchanged) | `.claude/skills/lvgl-v9/` | Apache 2.0, text in `.claude/skills/lvgl-v9/LICENSE` (the upstream README says MIT) |
 | Unity test framework | Downloaded by PlatformIO for `pio test` | MIT |
 | GitHub Actions used in CI | `.github/workflows/` | Their own licenses; not copied |
 
