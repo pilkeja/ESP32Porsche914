@@ -7,6 +7,8 @@
 | Chakra Petch font | `tools/fonts/` (used to make the dash fonts) | SIL Open Font License 1.1, text in `tools/fonts/OFL-ChakraPetch.txt` |
 | Wokwi chip API header | `wokwi/chips/wokwi-api.h` (used to build the simulator chip models) | Copied from Wokwi's published chip examples; carries no license header. It is only used for the simulator, never in firmware. |
 | XPowersLib (AXP2101 power chip driver, Node C) | Downloaded by PlatformIO at build time (`platformio.ini`); not copied into this repository | MIT |
+| `break-ui` Claude skill by Emil Kowalski, from [emilkowalski/skills](https://github.com/emilkowalski/skills) at `82d613b` (unchanged) | `.claude/skills/break-ui/` | MIT, text in `.claude/skills/break-ui/LICENSE` |
+| `frontend-design` Claude skill by Anthropic, from [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) at `c9308d8` (unchanged) | `.claude/skills/frontend-design/` | Apache 2.0, text in `.claude/skills/frontend-design/LICENSE.txt` |
 | Unity test framework | Downloaded by PlatformIO for `pio test` | MIT |
 | GitHub Actions used in CI | `.github/workflows/` | Their own licenses; not copied |
 
