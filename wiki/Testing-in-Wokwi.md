@@ -43,7 +43,7 @@ At start-up, a short banner like:
 
 ```
 === P914 Telemetry Node A - RPM, analog, thermocouples, oil temp, fuel level, SD log / CAN Loopback ===
-Protocol version 12, node 1, bench mode
+Protocol version 13, node 1, bench mode
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 Thermocouples: SPI2 started (...)
 Oil temp / fuel level: I2C0 started (SDA=GPIO17 SCL=GPIO18, 400000 Hz), ADS1115 at 0x48
@@ -172,7 +172,7 @@ You should see:
 
 ```
 === P914 Node E - knock monitor ===
-Protocol version 12, node 5, bench mode
+Protocol version 13, node 5, bench mode
 Board check: PASS ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, self-test loopback)
 Knock: TPIC8101 answered (filter 5.48 kHz, gain 1.000, window 20-80 deg, threshold 2.0x, 1500-7000 rpm)

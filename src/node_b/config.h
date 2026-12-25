@@ -157,6 +157,7 @@ constexpr uint32_t kCanHealthTaskStack = 4096;
 constexpr uint32_t kCanHealthTaskPrio = 3;
 constexpr uint32_t kHeartbeatTaskStack = 3072;
 constexpr uint32_t kHeartbeatTaskPrio = 1;
+constexpr uint16_t kUpdateMovingKphX10 = 30;  // 3 km/h: no firmware update while the car moves (GPS speed)
 
 // Wokwi cannot simulate this board: there is no Node B simulator build.
 constexpr bool kSimulator = false;

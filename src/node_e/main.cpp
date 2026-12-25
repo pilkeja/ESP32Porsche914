@@ -12,13 +12,16 @@
 // Tasks (periodic work uses vTaskDelayUntil; every task feeds the watchdog):
 //   knock      - woken by each spark: read the last window, arm the next
 //   frames     - 0x110, 0x111, heartbeat, console summary
-//   can_rx     - drains received frames (Node E listens to nothing yet)
+//   can_rx     - drains received frames; passes on firmware offers from Node A
 //   can_health - bus-off recovery with backoff
-//   console    - knock status and settings
+//   console    - knock status and settings, Wi-Fi password for updates
+//   update     - firmware updates through Node A (src/node_update); radio off otherwise
 #include <Arduino.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 
+#include <ota_image.h>
+#include <p914_build_stamp.h>
 #include <p914_can.h>
 
 #include "../node_a/board_checks.h"
@@ -26,11 +29,20 @@
 #include "../node_a/can_bus.h"
 #include "../node_a/config.h"
 #include "../node_a/pins.h"
+#include "../node_update/node_update.h"
 #include "knock_console.h"
 #include "knock_sensor.h"
 #include "knock_settings.h"
 
+// A new firmware is confirmed by src/node_update after 60 s of clean running,
+// not by Arduino-ESP32 at start; until then a reset brings the old one back.
+extern "C" bool verifyRollbackLater() { return true; }
+
 namespace {
+
+// Update files are accepted only for this node, this chip and a newer build.
+constexpr ota::Record kImageRecord =
+    ota::makeRecord("p914-node-e", "esp32s3", build_stamp::kUnixSeconds);
 
 KnockSensor g_knock;
 BootInfo g_boot;
@@ -166,9 +178,9 @@ void canRxTask(void*) {
   p914::CanFrame frame;
   for (;;) {
     esp_task_wdt_reset();
-    // Nothing to act on yet (and nothing received may change timing or cut
-    // anything): drain so the queue never fills.
-    can_bus::receive(frame, cfg::kCanRxWaitMs);
+    // Only a firmware offer from Node A matters here; nothing received may
+    // change timing or cut anything.
+    if (can_bus::receive(frame, cfg::kCanRxWaitMs)) node_update::onFrame(frame);
   }
 }
 
@@ -196,6 +208,9 @@ void canHealthTask(void*) {
                   static_cast<unsigned long>(c.rec));
   }
 }
+
+// This node's own evidence for an update: no sparks on its ignition input.
+bool engineStopped() { return !(g_knock.peek().rpm > 0.0f); }
 
 void startTask(TaskFunction_t fn, const char* name, uint32_t stack, UBaseType_t prio,
                void* arg = nullptr) {
@@ -263,6 +278,15 @@ void setup() {
     startTask(knock_console::task, "console", cfg::kConsoleTaskStack, cfg::kConsoleTaskPrio);
     Serial.println("Type 'knock' for the status, 'help' for commands.");
   }
+
+  node_update::Config update;
+  update.node = cfg::kNodeId;
+  update.board_ok = !g_blocked;
+  update.can_ok = can_ok;
+  update.send = &can_bus::transmit;
+  update.safe = &engineStopped;
+  node_update::begin(kImageRecord, update);
+  startTask(node_update::task, "update", node_update::kTaskStack, node_update::kTaskPrio);
 
   // Without a started driver receive() returns at once, so no RX task then.
   if (can_ok) startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);

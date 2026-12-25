@@ -24,6 +24,8 @@
 //   can_rx    - drains the TWAI RX queue into the dash store
 //   can_health- TWAI state changes and bus-off recovery, status line every 5 s
 //   heartbeat - 0x702 once a second
+//   update    - firmware updates through Node A (src/node_update); radio off otherwise
+//   console   - USB commands for them (wifi pass set, ota status)
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -35,12 +37,15 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 
+#include <ota_image.h>
+#include <p914_build_stamp.h>
 #include <p914_can.h>
 #include <p914_dash.h>
 #include <p914_dash_ui.h>
 #include <selftest.h>
 
 #include "../node_a/i2c_bus.h"
+#include "../node_update/node_update.h"
 #include "board_checks.h"
 #include "boot_info.h"
 #include "can_bus.h"
@@ -56,9 +61,17 @@
 extern "C" const lv_image_dsc_t p914_splash_image;
 #endif
 
+// A new firmware is confirmed by src/node_update after 60 s of clean running,
+// not by Arduino-ESP32 at start; until then a reset brings the old one back.
+extern "C" bool verifyRollbackLater() { return true; }
+
 namespace {
 
 using selftest::Outcome;
+
+// Update files are accepted only for this node, this chip and a newer build.
+constexpr ota::Record kImageRecord =
+    ota::makeRecord("p914-node-b", "esp32s3", build_stamp::kUnixSeconds);
 
 I2cBus g_i2c(Wire, "dash");
 BootInfo g_boot;
@@ -467,7 +480,22 @@ void canRxTask(void*) {
     g_installed_setter.onFrame(frame);
     g_wifi_link.onFrame(frame, now_us);
     portEXIT_CRITICAL(&g_setter_mux);
+    node_update::onFrame(frame);
   }
+}
+
+// This node's own evidence for an update: no RPM and no speed on the bus.
+bool parked() {
+  const int64_t now_us = esp_timer_get_time();
+  portENTER_CRITICAL(&g_store_mux);
+  const bool running = g_store.engineRunning(now_us);
+  const p914::GpsStatus gps = g_store.gpsStatus();
+  const bool gps_fresh = g_store.gpsStatusFresh(now_us);
+  portEXIT_CRITICAL(&g_store_mux);
+  const bool moving = gps_fresh && (gps.fix_type == 2 || gps.fix_type == 3) &&
+                      gps.speed_kph_x10 != p914::kNaU16 &&
+                      gps.speed_kph_x10 >= cfg::kUpdateMovingKphX10;
+  return !running && !moving;
 }
 
 p914::NodeState nodeState() {
@@ -675,12 +703,23 @@ void setup() {
                    "bus every value shows grey dashes and an amber ENGINE NODE LOST banner.");
   }
 
+  node_update::Config update;
+  update.node = cfg::kNodeId;
+  update.board_ok = !g_blocked;
+  update.can_ok = g_can_ok;
+  update.send = &can_bus::transmit;
+  update.safe = &parked;
+  node_update::begin(kImageRecord, update);
+
   if (g_display_ok) startTask(uiTask, "ui", cfg::kUiTaskStack, cfg::kUiTaskPrio);
   if (g_can_ok) {
     startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
     startTask(heartbeatTask, "heartbeat", cfg::kHeartbeatTaskStack, cfg::kHeartbeatTaskPrio);
   }
   startTask(healthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
+  startTask(node_update::task, "update", node_update::kTaskStack, node_update::kTaskPrio);
+  startTask(node_update::consoleTask, "console", node_update::kConsoleStack,
+            node_update::kTaskPrio);
 }
 
 void loop() {

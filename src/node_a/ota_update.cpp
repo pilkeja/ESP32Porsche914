@@ -45,7 +45,7 @@ ota::ImageScanner g_scanner;
 size_t g_total = 0;
 bool g_uploading = false;
 
-constexpr size_t kSignatureBytes = 512;  // Update library: signature padded to 512 bytes
+constexpr size_t kSignatureBytes = cfg::kOtaSignatureBytes;
 
 }  // namespace
 

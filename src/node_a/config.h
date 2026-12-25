@@ -635,7 +635,9 @@ constexpr uint16_t kGarageMovingKphX10 = 30;      // 3 km/h
 constexpr uint32_t kGarageGpsFreshMs = 2000;
 // Hotspot: default channel, one device at a time.
 constexpr uint8_t kGarageDefaultChannel = 6;
-constexpr uint8_t kGarageMaxDevices = 1;
+// One phone or PC. A second place exists only for the node being updated:
+// garage_wifi.cpp sends any other second device away.
+constexpr uint8_t kGarageMaxDevices = 2;
 // Web login: this many wrong passwords lock the page for kGarageLockoutMs.
 constexpr uint8_t kGarageLoginStrikes = 5;
 constexpr uint32_t kGarageLockoutMs = 15u * 60u * 1000u;
@@ -663,6 +665,10 @@ constexpr uint32_t kOtaConfirmMs = 60000;
 constexpr uint32_t kOtaGiveUpMs = 120000;
 // Print upload progress every this many bytes.
 constexpr size_t kOtaProgressBytes = 256u * 1024u;
+constexpr size_t kOtaSignatureBytes = 512;  // signature at the end of firmware_signed.bin
+// Node B and Node E files wait in PSRAM (src/node_a/node_updates.*). Their app
+// slots hold 6.5 MB; the PSRAM is shared with the log buffers.
+constexpr size_t kNodeUpdateMaxBytes = 6u * 1024u * 1024u;
 
 static_assert(kGarageIdleMs <= kGarageMaxMs, "Idle limit longer than the session limit");
 static_assert(kGarageChunkBytes % 512 == 0, "Download pieces are whole card sectors");

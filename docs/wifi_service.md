@@ -1,6 +1,6 @@
 # Garage Wi-Fi: log download and firmware updates (spec)
 
-**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** Steps 1 to 4 (garage session and log download, signed firmware updates for Node A, ignition sense and the latched supply, the dash switch) are built; see [As built (step 1)](#as-built-step-1), [As built (step 2)](#as-built-step-2), [As built (step 3)](#as-built-step-3) and [CAN changes](#can-changes) for step 4. The build order is below.
+**Status: approved by James on 2026-12-15, all recommendations taken (W1-W3 and the defaults listed at the end).** All five steps (garage session and log download, signed firmware updates for Node A, ignition sense and the latched supply, the dash switch, updates for Node B and Node E) are built; see [As built (step 1)](#as-built-step-1), [As built (step 2)](#as-built-step-2), [As built (step 3)](#as-built-step-3) [CAN changes](#can-changes) for step 4 and [As built (step 5)](#as-built-step-5). The build order is below.
 
 Two features, both for the garage only:
 
@@ -24,7 +24,7 @@ These hold whatever else changes:
 
 | Threat | Protection |
 |---|---|
-| Someone nearby joins the car's Wi-Fi | WPA2/WPA3 with a long per-car password; the radio is on only in a garage session that James started; at most one connected device |
+| Someone nearby joins the car's Wi-Fi | WPA2/WPA3 with a long per-car password; the radio is on only in a garage session that James started; at most one connected device, plus the node being updated |
 | Someone on the Wi-Fi tries the web page | Web password (stored only as a salted hash), 5 wrong tries lock the page for 15 minutes |
 | A tampered or wrong firmware file | Signature check against the public key built into the running firmware; node name and chip checked before anything is written |
 | An old firmware with a known bug is re-installed | Version check: older builds are refused unless downgrade is allowed over USB |
@@ -40,7 +40,7 @@ These hold whatever else changes:
 
 - Works anywhere: in the garage, at a track, at a friend's house. No home router settings, and no home Wi-Fi password stored in the car.
 - WPA2-PSK, with WPA3-SAE where the phone supports it (Arduino-ESP32 4.0.0 builds with WPA3 SAE enabled). Channel 6 by default, `wifi channel` on the console to change it.
-- At most 1 connected device, so a second device cannot join during a session.
+- One connected phone or PC. A second place exists only for the node being updated (step 5); any other second device is disconnected.
 - The phone has no internet while connected to the car; that is expected.
 
 Alternative: Node A joins James's home Wi-Fi as a client. The page then opens from any device at home, but the home password lives in the car, the car's page is visible to every device on the home network, and it fails anywhere else. Not recommended.
@@ -170,7 +170,7 @@ Both boards already have two app slots: Node A's `default_16MB.csv` (2 x 6.5 MB)
 - **Confirm and rollback:** `main.cpp` overrides Arduino-ESP32's weak `verifyRollbackLater()` (returns true), so the core does not confirm a new firmware at start. `ota_update::begin()` (in `setup()`, after the board check and CAN start) rolls back at once if the boot check failed. The garage task calls `ota_update::service()`: after 60 s of running with CAN started it calls `esp_ota_mark_app_valid_cancel_rollback()`; if CAN did not start, it rolls back at 120 s. A reset before the confirmation (crash, watchdog, power) makes the bootloader start the previous firmware. The page and `ota status` show the running build and slot, a pending confirmation, and whether an earlier update was rolled back (`esp_ota_get_last_invalid_partition`).
 - **Console:** `ota status`, `ota allow-downgrade` (next update only; cleared after a successful install, or at a reboot).
 
-### Updating Node B and Node E (later step)
+### Updating Node B and Node E
 
 **Recommended: Node A is the update hub.** James always connects to Node A only.
 
@@ -179,7 +179,21 @@ Both boards already have two app slots: Node A's `default_16MB.csv` (2 x 6.5 MB)
 3. The target node turns on Wi-Fi as a client of Node A's hotspot only if Node A's garage session is open and its own local evidence agrees (Node E: no spark pulses on its own ignition input; Node B: no RPM or speed on the bus), downloads the file from Node A, **checks the signature itself** with the same public key, installs, reboots and confirms with the same rollback rules. So a compromised Node A still cannot install unsigned code on another node.
 4. Each node turns its radio off afterwards and reports the result on CAN. Node A shows it on the page.
 
-Alternative: every node runs its own hotspot and page. Simpler code per node, but four Wi-Fi networks to join one by one and more things listening on the air.
+Alternative (not taken): every node runs its own hotspot and page. Simpler code per node, but four Wi-Fi networks to join one by one and more things listening on the air.
+
+### As built (step 5)
+
+Not yet run on a board or in Wokwi (one simulation cannot hold two of our nodes).
+
+- **On Node A** (`src/node_a/node_updates.*`, rules in `lib/p914_ota` `update_hub.h`, native tests in `test/test_shared_update_hub`): the page has a file box for the dash and one for the knock node (`POST /ota?node=b|e`). The file waits in **PSRAM**, not on the SD card as the plan above said: that needs no card and no clean-up, and the buffer is freed when the session ends. Node A checks that the file is for the chosen node, then sends command 4 (0x601) until the node answers. The node fetches it from `GET /fw?node=b|e`, which works without a login but only while that node's update runs; the file holds no secret. The page shows how it goes and refreshes itself; while the node downloads, the page may take a few seconds to answer (one web server task).
+- **On Node B and Node E** (`src/node_update/`, shared): the `update` task answers the offer. It turns its radio on only when its boot check passed and its own evidence says parked (Node B: no RPM on the bus, and no fresh GPS speed of 3 km/h or more; Node E: no sparks on its ignition input), checks that before every 4 KiB piece, and drops everything the moment it changes. Joining may take 20 s; 10 s without data ends the download. Installing, signature, node and version checks, and the 60 s confirmation with rollback are the same code as on Node A (`src/node_a/ota_update.*`).
+- **Version and signature are the target's decision.** Node A never says a file is good; it only passes it on.
+- **Hotspot password:** each target needs the same hotspot password as Node A, typed once over its own USB port with `wifi pass set`. It is stored in that node's NVS and never sent on CAN (the SD log records every CAN frame).
+- **One device rule:** the hotspot now has two places. The second is for the node being updated; at any other time Node A disconnects a second device within 100 ms or so.
+- **First time:** Node B and Node E need one more USB flash with a build that has the signing key in it. Their builds now also write `firmware_signed.bin`.
+- **The dash during its own update:** the screen keeps running; the picture may flicker while flash is written.
+- **Consoles:** `wifi status`, `wifi pass set`, `ota status`, `ota allow-downgrade` on both nodes.
+- **CAN:** both boards must be on a real bus (live mode). Node E's bench loopback mode hears only itself.
 
 ## Node C: no Wi-Fi updates (choice W2)
 
@@ -200,7 +214,7 @@ Step 4 (protocol 12, layouts in [can_map.md](can_map.md)):
 - **Dash:** Settings > Wi-Fi, see [node_b_ui.md](node_b_ui.md#garage-wi-fi). The Wi-Fi icon on the other screens is not built.
 - **Bench:** `dash wifi on|off` on Node A's console sends the dash's command through the self-test loopback.
 
-Step 5 adds the "update available" command and its reply for the hub (Node B and Node E).
+Step 5 (protocol 13): **command 4 "update available"** from Node A (0x601) to Node B or Node E, answered with status replies on 0x682 / 0x685.
 
 ## Console commands (Node A, USB)
 
@@ -235,7 +249,7 @@ The Wi-Fi password is stored in NVS (the access point needs it in clear, so it c
 4. **Dash Garage Wi-Fi switch** (CAN command, protocol 12).
 5. **Node B and Node E updates through Node A.**
 
-Steps 1 to 4 are built. In the car they still wait for the supply board itself (built and checked on the bench after the board self-test).
+All five steps are built; steps 4 and 5 have not run on real boards yet. In the car they still wait for the supply board itself (built and checked on the bench after the board self-test).
 
 ## Later options
 

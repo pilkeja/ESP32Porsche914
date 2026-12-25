@@ -1,6 +1,6 @@
 # CAN map
 
-This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **12** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board, 11 the GPS node, with the security state moved to its own message, 12 the garage Wi-Fi switch on the dash).
+This page explains what travels on the CAN bus. The exact byte layouts are in `docs/can_map.md` and `docs/p914.dbc` (the DBC file opens in tools like SavvyCAN). Current protocol version: **13** (2 added the board check record, 3 the sensor setup record, 4 the thermocouple records, 5 the knock node, 6 the immobilizer's "block pending" state, 7 commands between nodes, 8 air and fuel blend, 9 the second exhaust temperature and the transmission temperature, 10 the shift-light message from the dash to the security board, 11 the GPS node, with the security state moved to its own message, 12 the garage Wi-Fi switch on the dash, 13 firmware updates for the dash and knock node).
 
 ## Ground rules
 
@@ -45,7 +45,8 @@ This page explains what travels on the CAN bus. The exact byte layouts are in `d
 | 0x301 | F | 5 per second | Speed, heading, satellites | Built, waiting for the GPS board |
 | 0x310 | C | 5 per second | Security state (disarmed, armed, block pending, immobilized, fault) | Built (M8) |
 | 0x400 | B | 20 per second | Shift light: on or off, brightness, and when to flash for an alert (Node C drives the strip) | Built |
-| 0x600 + node | B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | The dash sends it from Settings > Sensors and Node A answers; not yet tried between real boards |
+| 0x600 + node | A, B, C, D | When needed | Commands to another node. The first one: the dash switches sensors on or off on Node A (0x602) | The dash sends it from Settings > Sensors and Node A answers; not yet tried between real boards |
+| 0x601 | A | When needed | "I have new firmware for you", to the dash or the knock node. They answer on 0x682 / 0x685 with how the update is going. The Wi-Fi password is never sent on CAN | Built (M11), not yet tried on the boards |
 | 0x680 + node | Any | Reply | Answers to commands: done, or why not (engine running, busy, ...) | Node A live (0x681) |
 | 0x700 + node | Every node | 1 per second | Heartbeat: uptime, state, last reset reason, protocol version | Node A live, Nodes E and F built |
 

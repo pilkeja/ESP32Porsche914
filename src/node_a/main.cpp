@@ -47,6 +47,7 @@
 #include "i2c_bus.h"
 #include "sensors/air_sensor.h"
 #include "logger.h"
+#include "node_updates.h"
 #include "pins.h"
 #include "sensor_registry.h"
 #include "sensors/analog_sensor.h"
@@ -169,6 +170,7 @@ void canRxTask(void*) {
     logger::push(frame, canlog::Direction::kRx, now_us);
     can_commands::onFrame(frame);
     garage_wifi::onFrame(frame, now_us);
+    node_updates::onFrame(frame, static_cast<uint32_t>(now_us / 1000));
     monitor.onFrame(frame, now_us);
   }
 }
@@ -379,6 +381,7 @@ void setup() {
 
   // Garage Wi-Fi: the radio stays off until `wifi on` and the session rules
   // allow it. A board that failed its check never turns the radio on.
+  node_updates::begin(&emitFrame);
   garage_wifi::begin(!g_blocked, &engineTurning);
   startTask(garage_wifi::task, "garage", cfg::kGarageTaskStack, cfg::kGarageTaskPrio);
 
