@@ -154,7 +154,7 @@ struct AlertView {
   Ring ring = Ring::kNone;
   bool ring_lit = false;          // flash phase (always true when steady)
   bool has_critical = false;
-  AlertId critical = AlertId::kCount;  // newest active critical
+  AlertId critical = AlertId::kCount;  // low oil pressure, else the newest critical
   float critical_value = 0.0f;         // its live value (metric)
   bool has_warning = false;
   AlertId warning = AlertId::kCount;   // newest active warning (amber banner)

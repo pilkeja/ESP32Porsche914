@@ -315,6 +315,20 @@ void test_pack_grb_refuses_a_small_buffer() {
   TEST_ASSERT_EQUAL_UINT32(0, dash::packGrb(f, nullptr, 48));
 }
 
+void test_screen_brightness_is_clamped() {
+  TEST_ASSERT_EQUAL_UINT8(10, dash::clampScreenPct(0));
+  TEST_ASSERT_EQUAL_UINT8(10, dash::clampScreenPct(-5));
+  TEST_ASSERT_EQUAL_UINT8(55, dash::clampScreenPct(55));
+  TEST_ASSERT_EQUAL_UINT8(100, dash::clampScreenPct(250));
+  TEST_ASSERT_EQUAL_UINT8(80, dash::LightSettings{}.screen_pct);
+}
+
+void test_flashing_alert_is_not_dimmed() {
+  TEST_ASSERT_EQUAL_UINT8(10, dash::backlightPct(10, false));
+  TEST_ASSERT_EQUAL_UINT8(80, dash::backlightPct(10, true));
+  TEST_ASSERT_EQUAL_UINT8(100, dash::backlightPct(100, true));
+}
+
 void test_startup_check_time_is_clamped() {
   TEST_ASSERT_EQUAL_UINT8(3, dash::clampStartupCheckS(0));
   TEST_ASSERT_EQUAL_UINT8(3, dash::clampStartupCheckS(-5));
@@ -327,6 +341,8 @@ void test_startup_check_time_is_clamped() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_startup_check_time_is_clamped);
+  RUN_TEST(test_screen_brightness_is_clamped);
+  RUN_TEST(test_flashing_alert_is_not_dimmed);
   RUN_TEST(test_off_below_fill_start);
   RUN_TEST(test_one_pair_per_464_rpm);
   RUN_TEST(test_next_pair_fades_in);

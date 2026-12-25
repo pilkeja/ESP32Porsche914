@@ -372,7 +372,10 @@ AlertView AlertEngine::view(int64_t now_us) const {
     if (!s.active || superseded(id)) continue;
     ++v.active;
     if (alertLevel(id) == Level::kCritical) {
-      if (!v.has_critical || s.raised_us > newest_crit) {
+      // Low oil pressure shows first whatever raised after it (James,
+      // 2026-12-25); among the others the newest shows.
+      const bool oil_shown = v.has_critical && v.critical == AlertId::kLowOilPressure;
+      if (!v.has_critical || (!oil_shown && s.raised_us > newest_crit)) {
         v.has_critical = true;
         v.critical = id;
         v.critical_value = s.value;
