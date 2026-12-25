@@ -1,17 +1,20 @@
 # Runs firmware in the Wokwi simulator. Needs the WOKWI_CLI_TOKEN repository
 # secret (https://wokwi.com/dashboard/ci). The free plan has a monthly limit
-# on simulation time, so this runs only when the simulated node changes.
+# on simulation time, so each board runs only when something it is built from
+# (or its simulator setup) has changed. Node B has no Wokwi model; its screens
+# are checked by the "Dash screens" job in ci.yml.
 name: Wokwi
 on:
   pull_request:
     paths:
-      - "src/node_a/**"
+      - "src/**"
       - "lib/**"
-      - "wokwi/node_a/**"
-      - "wokwi/chips/**"
+      - "wokwi/**"
       - "platformio.ini"
+      - "merge_wokwi.py"
+      - "tools/ota_tools.py"
       - ".github/workflows/wokwi.yml"
-  workflow_dispatch:
+  workflow_dispatch: # runs every board
 concurrency:
   group: wokwi-${{ github.ref }}
   cancel-in-progress: true
@@ -19,9 +22,52 @@ permissions:
   contents: read
 
 jobs:
-  node-a:
-    name: Wokwi Node A
+  select:
+    name: Pick the boards to simulate
     runs-on: ubuntu-latest
+    outputs:
+      boards: ${{ steps.pick.outputs.boards }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            changed=$(git diff --name-only "origin/$BASE...HEAD")
+          else
+            changed=""
+          fi
+          # Files that rebuild every board.
+          shared='platformio\.ini|merge_wokwi\.py|\.github/workflows/wokwi\.yml|lib/p914_(can|selftest)/'
+          # Parts of Node A that Nodes E and F borrow.
+          borrowed='src/node_a/(board_checks|boot_info|can_bus|config|pins|sensor_types)'
+          boards=()
+          # pick <name> <env to build> <what else it is built from>
+          pick() {
+            if [ -z "$changed" ] || grep -qE "^($shared|$3)" <<<"$changed"; then
+              boards+=("{\"node\":\"$1\",\"env\":\"$2\",\"name\":\"${1^^}\"}")
+            fi
+          }
+          pick a node_a 'src/node_a/|wokwi/node_a/|wokwi/chips/(ads1115|bme280|max31855|mcp23008)|tools/ota_tools\.py|lib/p914_(analog|auth|baro|fuel|garage|log|ota|power|resistive|rpm|thermo)/'
+          pick c node_c_wokwi 'src/node_c/|wokwi/node_c/|lib/p914_(auth|dash|fuel|immob|modem)/'
+          pick e node_e_wokwi "src/node_e/|src/node_update/|src/node_a/(spi_bus|ota_update)|$borrowed|wokwi/node_e/|wokwi/chips/tpic8101|tools/ota_tools\.py|lib/p914_(auth|garage|knock|ota|rpm)/"
+          pick f node_f_wokwi "src/node_f/|$borrowed|wokwi/node_f/|wokwi/chips/bn220|tools/ota_tools\.py|lib/p914_gps/"
+          list=$(IFS=,; echo "[${boards[*]}]")
+          echo "boards=$list" >> "$GITHUB_OUTPUT"
+          echo "Simulating: $list" >> "$GITHUB_STEP_SUMMARY"
+
+  simulate:
+    name: Wokwi Node ${{ matrix.board.name }}
+    needs: select
+    if: needs.select.outputs.boards != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: ${{ fromJSON(needs.select.outputs.boards) }}
     env:
       HAS_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN != '' }}
     steps:
@@ -42,13 +88,13 @@ jobs:
           python-version: "3.12"
       - run: pip install platformio
         if: env.HAS_TOKEN == 'true'
-      - run: pio run -e node_a
+      - run: pio run -e ${{ matrix.board.env }}
         if: env.HAS_TOKEN == 'true'
       - uses: wokwi/wokwi-ci-action@v1
         if: env.HAS_TOKEN == 'true'
         with:
           token: ${{ secrets.WOKWI_CLI_TOKEN }}
-          path: wokwi/node_a
+          path: wokwi/node_${{ matrix.board.node }}
           scenario: smoke.test.yaml
           timeout: 60000
           fail_text: "LIVE OPERATION BLOCKED"

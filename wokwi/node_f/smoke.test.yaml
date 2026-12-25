@@ -1,0 +1,18 @@
+# Short automated run of Node F in Wokwi (.github/workflows/wokwi.yml): it sets
+# up the pretend GPS, gets a fix, follows a speed change and reports a lost fix.
+name: Node F reads the GPS
+version: 1
+steps:
+  - wait-serial: "=== P914 Node F"
+  - wait-serial: "CAN: started"
+  - wait-serial: "fix=3D sats=9 speed=0.0"
+  - set-control:
+      part-id: gps
+      name: speedKph
+      value: 100
+  - wait-serial: "speed=100.0"
+  - set-control:
+      part-id: gps
+      name: fix
+      value: 0
+  - wait-serial: "fix=none"

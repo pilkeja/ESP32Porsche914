@@ -1,0 +1,22 @@
+# Short automated run of Node C in Wokwi (.github/workflows/wokwi.yml): it
+# boots with the key off, arms, answers a pretend STATUS text and disarms,
+# without ever driving the immobilizer relay.
+name: Node C arms and answers a text
+version: 1
+steps:
+  - wait-serial: "CAN: started"
+  - wait-serial: "Console: type 'help' for the commands"
+  - write-serial: "immob arm\n"
+  - wait-serial: "console ARM: done"
+  - write-serial: "phone add\n"
+  - wait-serial: "type the number"
+  - write-serial: "+15550100\n" # a made-up number
+  - wait-serial: "number added"
+  - write-serial: "sms +15550100 STATUS\n"
+  - wait-serial: "P914: ARMED, key off"
+  - expect-pin:
+      part-id: esp
+      name: "17" # relay drive: stays off
+      value: 0
+  - write-serial: "immob disarm\n"
+  - wait-serial: "console DISARM: done"
