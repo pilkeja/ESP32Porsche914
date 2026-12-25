@@ -253,7 +253,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
 - `lib/p914_dash` (no Arduino or IDF headers), native-tested:
-  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301, 0x310 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301, 0x310 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running (an RPM over Node A's plausible limit, sent as a fault with its value, still counts as running).
   - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
   - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
   - `security`: the security icon state.

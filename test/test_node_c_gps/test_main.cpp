@@ -180,6 +180,18 @@ void test_parser_skips_long_message() {
   TEST_ASSERT_EQUAL_UINT32(0, parser.checksumErrors());
 }
 
+// Line noise that looks like a header with a huge length must not swallow the
+// frames that follow it (65535 bytes is over a minute at 9600 baud).
+void test_parser_drops_impossible_length() {
+  const uint8_t noise[] = {gps::kSync1, gps::kSync2, 0x01, 0x07, 0xFF, 0xFF};
+  uint8_t ack[16];
+  const uint8_t payload[2] = {gps::kClassCfg, gps::kIdCfgMsg};
+  const size_t n = gps::buildFrame(gps::kClassAck, gps::kIdAckAck, payload, 2, ack, sizeof(ack));
+  gps::Parser parser;
+  feedAll(parser, noise, sizeof(noise));
+  TEST_ASSERT_EQUAL(Event::kAck, feedAll(parser, ack, n));
+}
+
 void test_parser_nmea() {
   gps::Parser parser;
   TEST_ASSERT_EQUAL(Event::kNmea,
@@ -378,6 +390,7 @@ int main() {
   RUN_TEST(test_parser_bad_checksum_is_counted);
   RUN_TEST(test_parser_ack_and_nak);
   RUN_TEST(test_parser_skips_long_message);
+  RUN_TEST(test_parser_drops_impossible_length);
   RUN_TEST(test_parser_nmea);
   RUN_TEST(test_fix_type_mapping);
   RUN_TEST(test_speed_and_heading);

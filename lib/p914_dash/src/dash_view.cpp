@@ -283,23 +283,25 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   out.cht_head = static_cast<uint8_t>(head);
   applyAlert(al, out.cht, AlertId::kChtHigh, AlertId::kChtCritical);
   // Both heads, for the Critical screen: each shows its own reading; the head
-  // behind the CHT alert takes its tone.
+  // behind the CHT alert (the hotter one that reads OK) takes its tone, even
+  // when the tile above shows the other head because it is in trouble.
   if (fromReading(c1, kScaleCht, out.cht1)) fmtInt(out.cht1, tempOut(c1.value, u));
   if (fromReading(c2, kScaleCht, out.cht2)) fmtInt(out.cht2, tempOut(c2.value, u));
-  if (head == 1 && out.cht1.visible) out.cht1.tone = out.cht.tone;
-  if (head == 2 && out.cht2.visible) out.cht2.tone = out.cht.tone;
+  if (ok1 || ok2) {
+    const bool head2_hotter = ok2 && (!ok1 || c2.value > c1.value);
+    applyAlert(al, head2_hotter ? out.cht2 : out.cht1, AlertId::kChtHigh, AlertId::kChtCritical);
+  }
 
   const Reading egt = st.read(Sig::kEgt1, now_us);
   if (fromReading(egt, kScaleEgt, out.egt)) fmtInt(out.egt, tempOut(egt.value, u));
   const Reading egt2 = st.read(Sig::kEgt2, now_us);
   if (fromReading(egt2, kScaleEgt, out.egt2)) fmtInt(out.egt2, tempOut(egt2.value, u));
-  // One EGT alert for both banks: the bank that is hotter takes its tone.
-  const bool egt2_hotter = out.egt2.has_value && !(out.egt.has_value && egt.value >= egt2.value);
-  if (egt2_hotter) {
-    applyAlert(al, out.egt2, AlertId::kEgtHigh, AlertId::kCount);
-  } else {
-    applyAlert(al, out.egt, AlertId::kEgtHigh, AlertId::kCount);
-  }
+  // One EGT alert for both banks: the hotter bank that reads OK takes its tone
+  // (the same pick as the alert engine; a faulted bank's number is not trusted).
+  const bool egt1_ok = egt.state == SignalState::kOk && !std::isnan(egt.value);
+  const bool egt2_ok = egt2.state == SignalState::kOk && !std::isnan(egt2.value);
+  const bool egt2_hotter = egt2_ok && (!egt1_ok || egt2.value > egt.value);
+  applyAlert(al, egt2_hotter ? out.egt2 : out.egt, AlertId::kEgtHigh, AlertId::kCount);
 
   // No alert on the transmission temperature yet: the limits are not agreed.
   const Reading trans = st.read(Sig::kTransTemp, now_us);
