@@ -5,8 +5,8 @@
 //   secret itself is never stored, printed or sent anywhere.
 // - Lockout: N wrong tries in a row lock the input for a while.
 //
-// Step 3 uses these for the hidden release button's tap code; step 4 adds
-// the SMS passphrase, YES confirmation numbers and command parsing here.
+// Used for the hidden release button's tap code and the SMS passphrase; the
+// SMS rules (YES confirmation, command parsing) are in sms_gate.h.
 //
 // No Arduino or ESP-IDF headers: built and unit tested on the native
 // platform. The caller supplies random salt bytes (esp_fill_random on the
