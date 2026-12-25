@@ -15,7 +15,8 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | microSD socket, bare 3.3 V type | 1 | 0 (5 modules bought, but the 5 V type) | 1 |
 | BN-220 GPS | 1 | 1 | - |
 | 12 V to 5 V buck converter, one each for the held nodes A, B, E, F | 4 | 1 (10 A buck) | 3, ordinary parts (input is the stabilised 12 V; 3 A or more for B). The 10 A one can go at Node B or stay a spare. One less if E and F share a box |
-| 5 V buck-boost, 6-36 V in, for Node C | 1 | 0 | 1, model to choose (so Node C rides through cranking). See supply_board.md |
+| 12 V to 5 V step-down, 40 V-rated input, for Node C | 1 | 0 | 1, ordinary part, model to choose. See supply_board.md |
+| Lithium battery for Node C | 1 | 0 | 1, check its temperature rating (under-dash mounting). See node_c.md |
 | DROK buck-boost 5.5-30 V in, 12 V out, 4 A / 35 W | 1 | 0 | 1, James's pick (2026-12-22); set 12.0 V and lock the knobs. See supply_board.md |
 
 ## Chips and switching parts
