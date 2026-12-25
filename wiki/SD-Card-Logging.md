@@ -6,7 +6,7 @@ Node A keeps a **black box** of the CAN bus on a microSD card: every message it 
 
 - Every message Node A puts on the bus (RPM, pressures, temperatures, diagnostics, heartbeat), marked **T** for "transmitted".
 - Every message Node A receives from the other nodes, marked **R** for "received". On the bench, where Node A hears its own messages through the loopback jumper, you'll see each message twice: once as T and once as R.
-- The time of each message, in seconds since the board started (to the microsecond). Real date and time will come once the GPS node (M8) shares the clock.
+- The time of each message, in seconds since the board started (to the microsecond). The GPS node, which shares the real date and time, has firmware but no board yet.
 
 It keeps recording even if the board self-test has blocked normal running, so the record of a faulty board's diagnostics isn't lost.
 

@@ -127,3 +127,13 @@ Node E is the same kind of board as Node A, and it reuses pins Node A's plan alr
 | 14 | Knock chip select |
 | 15 | Knock chip "listen now" line (INT/HOLD) |
 | 16 | 8 MHz clock for the knock chip |
+
+# Pin map (Node F, GPS)
+
+Node F is the same kind of board as Node A, with its own short list. Details are on [[GPS Node|GPS-Node]].
+
+| GPIO | Connected to |
+|---|---|
+| 4 / 5 | CAN transmit / receive |
+| 17 | GPS data in (from the BN-220's TX) |
+| 18 | GPS setup out (to the BN-220's RX) |
