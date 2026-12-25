@@ -135,12 +135,15 @@ void alertValueText(AlertId id, float v, const ViewSettings& s, char* out, size_
   if (n > 0) out[0] = '\0';
 }
 
-// Alert banner/ring text: knock alerts name the side, sensor faults name the sensor.
+// Alert banner/ring text: knock, CHT and EGT alerts name the cylinders, sensor
+// faults name the sensor.
 void alertText(const AlertEngine& a, AlertId id, char* out, size_t n) {
   if (id == AlertId::kKnock || id == AlertId::kHeavyKnock) {
     copyText(out, n, knockAlertText(id, a.knockSide()));
   } else if (alertSensor(id) != Sig::kCount) {
     std::snprintf(out, n, "%s %s", alertName(id), sigName(alertSensor(id)));
+  } else if (a.pairText(id)[0] != '\0') {
+    std::snprintf(out, n, "%s %s", alertName(id), a.pairText(id));
   } else {
     copyText(out, n, alertName(id));
   }
@@ -262,7 +265,7 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   const Reading& ch = head == 2 ? c2 : c1;
   if (head != 0 && fromReading(ch, kScaleCht, out.cht)) fmtInt(out.cht, tempOut(ch.value, u));
   if (head == 0) out.cht.visible = false;
-  out.cht_head = (f1 && f2) ? static_cast<uint8_t>(head) : 0;
+  out.cht_head = static_cast<uint8_t>(head);
   applyAlert(al, out.cht, AlertId::kChtHigh, AlertId::kChtCritical);
   // Both heads, for the Critical screen: each shows its own reading; the head
   // behind the CHT alert takes its tone.

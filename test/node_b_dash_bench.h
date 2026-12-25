@@ -30,7 +30,7 @@ struct Car {
   float fuel_psi = 2.6f;
   float afr = 13.5f;
   int16_t cht1 = 150, cht2 = 150, egt = 600;
-  int16_t egt2 = 580;           // EGT cylinders 3&4 (0x105)
+  int16_t egt2 = 580;           // EGT cylinders 3-4 (0x105)
   float trans_temp_c = 85.0f;   // transmission (0x105)
   float batt_v = 14.0f;
   float fuel_pct = 60.0f;

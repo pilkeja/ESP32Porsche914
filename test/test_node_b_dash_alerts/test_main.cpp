@@ -140,6 +140,7 @@ void test_cht_warning_then_critical_supersedes() {
   TEST_ASSERT_TRUE(v.has_warning);
   TEST_ASSERT_EQUAL(AlertId::kChtHigh, v.warning);
   TEST_ASSERT_FALSE(v.has_critical);
+  TEST_ASSERT_EQUAL_STRING("3-4", b.alerts.pairText(AlertId::kChtHigh));
 
   b.car.cht2 = 265;  // over 260 C (500 F)
   b.run(3100);
@@ -164,6 +165,7 @@ void test_cht_uses_the_ok_head() {
   b.car.cht2_state = bench::kFault;
   b.run(3100);
   TEST_ASSERT_TRUE(b.active(AlertId::kChtCritical));
+  TEST_ASSERT_EQUAL_STRING("1-2", b.alerts.pairText(AlertId::kChtCritical));
 }
 
 void test_oil_temp_levels() {
@@ -186,13 +188,14 @@ void test_oil_temp_levels() {
 void test_egt_alert_follows_the_hotter_bank() {
   Bench b;
   warm(b);
-  b.car.egt2 = 880;  // only EGT cylinders 3&4 is hot
+  b.car.egt2 = 880;  // only EGT cylinders 3-4 is hot
   b.run(2100);
   TEST_ASSERT_TRUE(b.active(AlertId::kEgtHigh));
+  TEST_ASSERT_EQUAL_STRING("3-4", b.alerts.pairText(AlertId::kEgtHigh));
   b.car.egt2 = 600;
   b.run(500);
   TEST_ASSERT_FALSE(b.active(AlertId::kEgtHigh));
-  // EGT 1&2 faulted: the other bank still raises it.
+  // EGT 1-2 faulted: the other bank still raises it.
   b.car.egt_state = bench::kFault;
   b.car.egt2 = 880;
   b.run(2100);

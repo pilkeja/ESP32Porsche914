@@ -32,7 +32,7 @@ enum class Sig : uint8_t {
   kFuelLevel,  // 0x104, % full
   kOilTemp,    // 0x104, deg C
   kTransTemp,  // 0x105, deg C, transmission
-  kEgt2,       // 0x105, deg C, exhaust gas cylinders 3&4
+  kEgt2,       // 0x105, deg C, exhaust gas cylinders 3-4
   kKnock1,     // 0x110, Node E: bank 1 (cyl 1-2) knock ratio, x background
   kKnock2,     // 0x110, Node E: bank 2 (cyl 3-4) knock ratio, x background
   kCount

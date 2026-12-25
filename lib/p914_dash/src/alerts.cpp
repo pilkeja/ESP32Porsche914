@@ -101,6 +101,15 @@ const char* knockAlertText(AlertId id, KnockSide side) {
 
 AlertEngine::AlertEngine(const AlertConfig& cfg) : cfg_(cfg) {}
 
+const char* AlertEngine::pairText(AlertId id) const {
+  switch (id) {
+    case AlertId::kChtHigh:
+    case AlertId::kChtCritical: return cht_on_34_ ? "3-4" : "1-2";
+    case AlertId::kEgtHigh: return egt_on_34_ ? "3-4" : "1-2";
+    default: return "";
+  }
+}
+
 void AlertEngine::apply(AlertId id, Cond c, float value, uint32_t hold_ms, int64_t now_us) {
   Slot& s = slot_[idx(id)];
   switch (c) {
@@ -168,6 +177,7 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
   if (ok(cht1) || ok(cht2)) {
     const float hot = ok(cht1) && ok(cht2) ? std::max(cht1.value, cht2.value)
                                            : (ok(cht1) ? cht1.value : cht2.value);
+    cht_on_34_ = ok(cht2) && (!ok(cht1) || cht2.value > cht1.value);
     apply(AlertId::kChtHigh,
           high(hot, cfg_.cht_warn_c, cfg_.cht_warn_c - cfg_.cht_clear_c), hot,
           cfg_.cht_hold_ms, now_us);
@@ -210,6 +220,7 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
   if (ok(egt1) || ok(egt2)) {
     const float hot = ok(egt1) && ok(egt2) ? std::max(egt1.value, egt2.value)
                                            : (ok(egt1) ? egt1.value : egt2.value);
+    egt_on_34_ = ok(egt2) && (!ok(egt1) || egt2.value > egt1.value);
     apply(AlertId::kEgtHigh, high(hot, cfg_.egt_warn_c, cfg_.egt_warn_c - cfg_.egt_clear_c),
           hot, cfg_.egt_hold_ms, now_us);
   } else {
