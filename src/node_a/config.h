@@ -47,10 +47,12 @@ constexpr uint32_t kCanBusOffMaxRetries = 10;
 constexpr uint32_t kCanBusOffStableMs = 10000;
 
 // This node's identity on the bus. All CAN IDs come from lib/p914_can.
-// Node A by default; the [env:node_e] builds set P914_NODE_KNOCK for Node E,
-// which shares this file, the CAN driver and the board self-test.
+// Node A by default; the [env:node_e] builds set P914_NODE_KNOCK for Node E and
+// the [env:node_f] builds set P914_NODE_GPS for Node F. Both share this file, the CAN driver and the board self-test.
 #if defined(P914_NODE_KNOCK)
 constexpr uint8_t kNodeId = p914::kNodeKnock;
+#elif defined(P914_NODE_GPS)
+constexpr uint8_t kNodeId = p914::kNodeGps;
 #else
 constexpr uint8_t kNodeId = p914::kNodeEngine;
 #endif
@@ -222,8 +224,9 @@ constexpr uint32_t kBringUpTaskPrio = 1;
 
 // Set by the [env:node_a_bringup_wokwi] build: skip checks Wokwi cannot model, and
 // never record a pass (a simulator pass says nothing about a real board).
-// [env:node_e_wokwi] sets P914_KNOCK_WOKWI for the same reason.
-#if defined(P914_BRINGUP_WOKWI) || defined(P914_KNOCK_WOKWI)
+// [env:node_e_wokwi] sets P914_KNOCK_WOKWI and [env:node_f_wokwi] sets
+// P914_GPS_WOKWI for the same reason.
+#if defined(P914_BRINGUP_WOKWI) || defined(P914_KNOCK_WOKWI) || defined(P914_GPS_WOKWI)
 constexpr bool kSimulator = true;
 #else
 constexpr bool kSimulator = false;
@@ -756,5 +759,20 @@ constexpr uint32_t kKnockTaskPrio = 6;         // above CAN: the window timing m
 constexpr uint32_t kKnockFrameTaskStack = 4096;
 constexpr uint32_t kKnockFrameTaskPrio = 3;
 constexpr const char* kNvsKeyKnock = "knock";  // blob: knock settings (Node E only)
+
+// ---------------------------------------------------------------------------
+// Node F: GPS (BN-220 on UART1). Link timings are in lib/p914_gps LinkConfig.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kGpsTaskPeriodMs = 10;
+constexpr uint32_t kGpsTaskStack = 4096;
+constexpr uint32_t kGpsTaskPrio = 4;
+constexpr size_t kGpsRxBufferBytes = 1024;  // ~90 ms of 115200 baud; allocated once at boot
+constexpr uint32_t kGpsMaxAgeMs = 500;      // an older solution is not sent
+constexpr uint32_t kGpsPosPeriodMs = 100;   // 0x300, 10 Hz (also the frame task's tick)
+constexpr uint32_t kGpsStatusPeriodMs = 200;  // 0x301, 5 Hz
+constexpr uint32_t kGpsTimePeriodMs = 1000;   // 0x050, 1 Hz
+constexpr uint32_t kGpsPrintPeriodMs = 5000;  // console summary
+constexpr uint32_t kGpsFrameTaskStack = 4096;
+constexpr uint32_t kGpsFrameTaskPrio = 3;
 
 }  // namespace cfg

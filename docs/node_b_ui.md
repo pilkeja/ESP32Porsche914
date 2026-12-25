@@ -12,7 +12,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | --- | --- |
 | Board | Keep the Waveshare ESP32-S3-Touch-LCD-2.8C |
 | Node B pins | Node B exception to the reserved-pin rule: CAN TX/RX on GPIO 19/20 (GPIO 0 is no longer used: its capacitor blocks LED data). Schematic check done 2026-12-15 (see "Board bring-up") |
-| GPS | BN-220 on Node C, which owns 0x300/0x301; MPH on the dash comes from 0x301. Reworked 2026-12-16: the BN-220 moves to a new GPS node, Node F, which takes over 0x050/0x300/0x301; the security shield will read Node C's new 0x310 ([node_f_gps.md](node_f_gps.md)) |
+| GPS | BN-220 on its own node, Node F, which sends 0x050, 0x300 and 0x301; MPH and satellites on the dash come from 0x301. The security shield reads Node C's 0x310 ([node_f_gps.md](node_f_gps.md)) |
 | Screens | Five screens (James, 2026-12-14): Home (RPM, MPH, fuel level, electrical), Critical, Engine tuning, Peaks, Diagnostics; no auto-return |
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
 | Shift light | 28 LEDs (60 LEDs/m strip, about 18.4 in): bar graph 1000 to 7500 RPM (the distributor limiter is at 7500), 464 RPM per pair, green to 5000, yellow to 6500, red to 7500, next pair fades in; critical alerts always flash it (James 2026-12-17) |
@@ -44,7 +44,8 @@ Node B reads only what other nodes already send ([can_map.md](can_map.md)):
 | 0x105 | 5 Hz | EGT CYL 3-4, transmission temperature |
 | 0x104 | 2 Hz | Battery voltage, fuel level, oil temperature |
 | 0x1F0 | 1 Hz | Node A sensor faults and health (diagnostics screen) |
-| 0x301 | 5 Hz | GPS speed, heading, satellites, fix type, immobilizer state (security icon) |
+| 0x301 | 5 Hz | GPS speed, heading, satellites, fix type (Node F) |
+| 0x310 | 5 Hz | Immobilizer state for the security icon (Node C) |
 | 0x050 | 1 Hz | GPS time (sets the on-board RTC) |
 | 0x701, 0x703, 0x704 | 1 Hz | Heartbeats: node online, state, reset reason, protocol version |
 
@@ -52,7 +53,7 @@ Node B sends only its heartbeat 0x702 and, later, replies on 0x682. All values a
 
 ### GPS and MPH
 
-The BN-220 connects to Node C, not Node B, for three reasons: Node B has no free UART pins; can_map already gives 0x300/0x301 to Node C; and the immobilizer (decision 1) needs GPS speed locally on Node C, because nothing received over CAN may cut ignition. Node C re-sends the UBX setup (115200 baud, 10 Hz) on every boot, since the BN-220 keeps settings only in battery-backed RAM. Until Node C exists, MPH shows `--`. **Rework 2026-12-16:** the BN-220 moves to its own GPS node, Node F ([node_f_gps.md](node_f_gps.md)); MPH still comes from 0x301, now sent by Node F.
+The BN-220 is on its own GPS node, Node F ([node_f_gps.md](node_f_gps.md)): Node B has no free UART pins, and Node C and Node A have no room for it. MPH, satellites and fix come from Node F's 0x301. Until Node F is on the bus, MPH shows `--` and Diagnostics says NOT FITTED under GPS SATELLITES.
 
 ## Design references
 
@@ -68,7 +69,7 @@ James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set
 
 The look was redesigned to match these images (James, 2026-12-20; every screen shown on the contact sheet in [`screens/`](screens/) was approved in chat). Decisions that differ from the first spec:
 
-- **Names:** real node names (ENGINE, DASH, GPS, CHASSIS, KNOCK), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1-2 / 3-4, EGT CYL 1-2 / 3-4 (a 4-cylinder engine with one EGT per bank of two). Every head or EGT reading names its pair: Home's CHT line reads CHT 1-2 or CHT 3-4 for the hotter head it shows, and the CHT and EGT alerts end with the pair (e.g. CHT HIGH 3-4).
+- **Names:** real node names (ENGINE, DASH, SECURITY, GPS, KNOCK, CHASSIS), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1-2 / 3-4, EGT CYL 1-2 / 3-4 (a 4-cylinder engine with one EGT per bank of two). Every head or EGT reading names its pair: Home's CHT line reads CHT 1-2 or CHT 3-4 for the hotter head it shows, and the CHT and EGT alerts end with the pair (e.g. CHT HIGH 3-4).
 - **Home:** RPM only on the face, 270-degree dial with 6500 RPM at 12 o'clock and a green to amber to red gradient fan; numbers turn black once the gradient has passed them. MPH sits in the red centre ring; the right column is Fuel, Oil temp, CHT and Battery. No tap-to-swap (a tap only acknowledges alerts). The speed scale is 140 MPH.
 - **Critical:** oil pressure and oil temp, fuel pressure and trans temp side by side, CHT CYL 1-2 and 3-4 side by side, then the two EGTs.
 - **Engine tuning:** AFR arc (rich 10.0, stoich 14.7, lean 18.0), MAP and throttle bars. Knock moved to Peaks.
@@ -90,7 +91,7 @@ Five screens in a loop, plus a settings screen reached only when the car is stop
 | 2 | Critical | Oil pressure, oil temp, fuel pressure, CHT, EGT (layout below) | Warning colours per tile | 0x102, 0x103, 0x104 |
 | 3 | Engine tuning | Big AFR with a lean/rich bar | MAP, TPS, RPM | 0x102, 0x100 |
 | 4 | Peaks | Max RPM, max CHT, max EGT, min oil pressure above 2000 RPM, max oil temp | Long-press 2 s to reset | All of the above |
-| 5 | Diagnostics | Node A/B/C/D online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x70x |
+| 5 | Diagnostics | Nodes A-F online, state, reset reason, protocol version, security state | Sensor fault list from 0x1F0, GPS satellites and fix, CAN error and frame counters | 0x1F0, 0x101, 0x301, 0x310, 0x70x |
 | S | Settings | Shift light on/off and brightness (built), shift RPM, units, alert thresholds, Sensors screen (installed on/off), fitted nodes, Fuel screen (blend written into the logs, built) | Only when RPM is 0 and speed under 3 km/h | Node B NVS |
 
 ### Layout of the busy screens
@@ -191,7 +192,7 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
 
 James asked on 2026-12-14 for a small, simple symbol showing that security is active and working. It is a shield icon, about 32 px, at the top centre of every screen, just inside the critical-alert ring so it stays visible during an alert. The amber warning banner sits beside it in the title tab (above it on Home).
 
-It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x301 ([can_map.md](can_map.md)). It is status only: the dash has no way to arm, disarm or trigger the immobilizer, and nothing on CAN can cut the engine (decision 1).
+It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x310 ([can_map.md](can_map.md)). It is status only: the dash has no way to arm, disarm or trigger the immobilizer, and nothing on CAN can cut the engine (decision 1).
 
 | Icon | Meaning | When |
 | --- | --- | --- |
@@ -200,10 +201,10 @@ It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x3
 | Green shield with tick | Armed and working | Armed, Node C running normally, cellular link up |
 | Grey outline shield | Disarmed | Security switched off |
 | Red shield with lock | Restart blocked | The immobilizer is holding the engine off |
-| Red shield with lock and "!" | Block pending | A stop command was accepted while the car was running or moving; the next safe restart will be blocked (0x301 mode 4, protocol 6) |
-| Amber shield with "!" | Not confirmed working | Node C lost, faulted or degraded, protocol mismatch, no 0x301 for 3 periods, immobilizer fault, or armed with no cellular link |
+| Red shield with lock and "!" | Block pending | A stop command was accepted while the car was running or moving; the next safe restart will be blocked (0x310 mode 4) |
+| Amber shield with "!" | Not confirmed working | Node C lost, faulted or degraded, protocol mismatch, no 0x310 for 3 periods, immobilizer fault, or armed with no cellular link |
 
-The Diagnostics screen shows the reason in words (for example "NO LINK" or "NODE LOST"). Losing Node C also raises the usual amber banner, "SECURITY NODE LOST". Until Node F exists the dash names Node C "SECURITY" everywhere (James, 2026-12-25). The icon never flashes and never sounds the buzzer: it is a glanceable status, not an alert.
+The Diagnostics screen shows the reason in words (for example "NO LINK" or "NODE LOST"). Losing Node C also raises the usual amber banner, "SECURITY NODE LOST". The dash names Node C "SECURITY" and Node F "GPS" (James, 2026-12-25). The icon never flashes and never sounds the buzzer: it is a glanceable status, not an alert.
 
 ## Sensor states and startup
 
@@ -248,7 +249,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 
 - `lib/p914_can`: shared, unchanged; Node B uses its decode functions.
 - `lib/p914_dash` (no Arduino or IDF headers), native-tested:
-  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
+  - `dash_store`: receive-side store. Decodes 0x100-0x105, 0x110, 0x301, 0x310 and heartbeats with `lib/p914_can`, marks values stale after 3 missed periods, tracks fitted nodes and node loss (3 s, with a 3 s start-up grace), protocol mismatch and engine running.
   - `alerts`: every rule in the thresholds table with hold and hysteresis, engine-off gating, sensor-fault and node-lost warnings, acknowledge, ring state, 2 Hz flash, buzzer pattern and the shift-light override. Thresholds live in `AlertConfig` (metric) so settings can change them.
   - `shift_light`: LED colours for the RPM pattern, the critical override, the boot sweep and the 300 mA current cap.
   - `security`: the security icon state.
@@ -269,7 +270,7 @@ LVGL 9, pinned to one exact release: 9.6.0 is the newest on the [ESP Component R
 | ui | 2 | 10 ms | Copy a snapshot of the store, update widgets, run the LVGL timer handler; the only task that touches LVGL |
 | heartbeat | 1 | 1 s | Send 0x702 |
 
-Fitted nodes (which of Node C and D the car has) are a Node B setting; until they exist only Node A is fitted. All tasks feed the watchdog and use `vTaskDelayUntil`. The store is shared through a spinlock; the UI copies a snapshot instead of holding the lock while drawing.
+Fitted nodes: Node A always counts as fitted. Until Sensors > Nodes can be saved, any other node counts as fitted from its first heartbeat until power-off, so a new node (Node F, for example) appears by itself, and a node that then goes quiet shows as LOST. All tasks feed the watchdog and use `vTaskDelayUntil`. The store is shared through a spinlock; the UI copies a snapshot instead of holding the lock while drawing.
 
 ### Memory and drawing
 
@@ -306,7 +307,7 @@ Env `node_b` (`src/node_b/main.cpp`). Step 1 (2026-12-15) runs the screens of `l
 - **Tasks:** `ui` (priority 2, woken by the panel's vsync through `dash_hw::notifyOnVsync()`, not by `vTaskDelayUntil`, so every picture gets one even needle step; without a vsync it runs every `cfg::kVsyncTimeoutMs`. Each pass moves the needle, runs the LVGL timers and draws at once; every 50 ms on average (`dash::Periodic`: on the third or fourth vsync, so lateness does not add up) it copies the store under its spinlock, runs the alerts, knock bars and peaks, builds the view, updates the screens and drives the buzzer), `can_rx` (5, decodes frames into the store), `can_health` (3, 50 ms: bus-off recovery with backoff and a cap, status line every 5 s), `heartbeat` (1, 0x702 at 1 Hz). Step 1 folds the alerts task into the UI task.
 - **Touch:** swipe changes screen, tap acknowledges alerts (on Home it also swaps RPM / MPH when no critical alert is showing), hold 2 s on Peaks resets the peaks, hold 2 s on Diagnostics opens Settings (refused while the engine runs), whose SENSORS button opens Settings > Sensors. Diagnostics says so along its bottom ("HOLD 2 s: SENSOR SETUP"). Buttons and touch hints are yellow (`colour::kNav`, James 2026-12-25) so they stand apart from readings; amber stays for warnings.
 - **Shift light:** the dash sends 0x400 to Node C with every view update (20 Hz): switch, brightness and alert flash. It drives no LEDs itself.
-- **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), fitted Node C / D (only Node A is expected), RTC, the shift-light and needle sweep at start-up.
+- **Not yet:** shift-light day/night brightness and shift RPM from settings, settings and last screen in NVS (the dash always opens on Home, RPM big), sending Sensors changes to Node A (Save returns to Diagnostics and sends nothing), saving Sensors > Nodes (nodes are added when first heard), RTC, the shift-light and needle sweep at start-up.
 
 **On the bench with no other node** (and the GPIO19-GPIO20 jumper, which the CAN loopback check needs until a transceiver is fitted): every value is grey dashes, the amber banner reads "ENGINE NODE LOST" (after the 3 s start-up grace), Diagnostics shows ENGINE LOST and DASH RUNNING, and Critical and Engine tuning say NO SENSORS FITTED; all five screens can still be swiped to. The heartbeat gets no acknowledgement, so the status line shows CAN in error-passive with TX failures counting up: normal without another node.
 

@@ -266,4 +266,19 @@ static_assert(allIn(kAll, sizeof(kAll), kBringUpGpioPins, sizeof(kBringUpGpioPin
               "Every Node E pin must be tested by the bring-up firmware");
 }  // namespace knock_node
 
+// ---------------------------------------------------------------------------
+// Node F: GPS (Beitian BN-220). Same board and CAN pins; both pins are also
+// Node A pins, so the bring-up firmware tests a Node F board unchanged.
+// See docs/node_f_gps.md "Pins".
+// ---------------------------------------------------------------------------
+namespace gps_node {
+constexpr uint8_t kGpsRx = 17;  // UART1 RX <- BN-220 TX
+constexpr uint8_t kGpsTx = 18;  // UART1 TX -> BN-220 RX (sends the UBX setup)
+
+constexpr uint8_t kAll[] = {kGpsRx, kGpsTx};
+static_assert(listIsUsable(kAll, sizeof(kAll)), "Node F pins: reserved, LED, CAN or duplicate pin");
+static_assert(allIn(kAll, sizeof(kAll), kBringUpGpioPins, sizeof(kBringUpGpioPins)),
+              "Every Node F pin must be tested by the bring-up firmware");
+}  // namespace gps_node
+
 }  // namespace pins

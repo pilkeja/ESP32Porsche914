@@ -11,7 +11,7 @@ Six ESP32 nodes share one CAN bus running at 500 kbit/s. Every message on the bu
 | **C** | Hidden away, its own module | LILYGO T-SIM7080G (from 16 Dec 2026; the code moved to it on 18 Dec) | Texting, the remote immobilizer and "where is my car" ([[Security and GPS\|Security-and-GPS]]) |
 | **D** | Chassis (much later) | ESP32-S3 | Suspension travel |
 | **E** | Engine | ESP32-S3, same board as Node A | Listens for knock with two sensors and a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]). Only reports, never changes the timing |
-| **F** | Where the GPS sees the sky | ESP32-S3 (the same type of board as Node A, but its own separate board) | Reads the BN-220 GPS: speed, position and the time of day ([[GPS Node\|GPS-Node]]). Planned |
+| **F** | Where the GPS sees the sky | ESP32-S3 (the same type of board as Node A, but its own separate board) | Reads the BN-220 GPS: speed, position and the time of day ([[GPS Node\|GPS-Node]]). Firmware built, no board yet |
 
 All nodes use one shared library for the message layouts, so a message is defined once and every node reads it the same way.
 

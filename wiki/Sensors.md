@@ -19,7 +19,7 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Exhaust gas temp, cylinders 1&2 | A | Type-K thermocouple on a MAX31855K chip | 0x103 | M6 | Built (thermocouples PR), test in Wokwi |
 | Exhaust gas temp, cylinders 3&4 | A | Second Type-K thermocouple on its own MAX31855K chip | 0x105 | M6 | Built (sensors PR), test in Wokwi |
 | Transmission temperature | A | GM-style temperature sender in the gearbox oil, read by the ADS1115 on I2C | 0x105 | M5 | Built (sensors PR), test in Wokwi |
-| GPS speed and position | C | Beitian BN-220 | 0x300, 0x301 | M8 | Later |
+| GPS speed and position | F | Beitian BN-220 | 0x300, 0x301 | M8 | Firmware built, waiting for the board |
 | Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built (knock PR), test in Wokwi |
 | Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
 

@@ -116,7 +116,8 @@ void capture(const char* name, const char* caption) {
 
 // --- Made-up car data ------------------------------------------------------
 
-constexpr uint8_t kAllNodes = bench::kEngineOnly | (1u << p914::kNodeGps) | (1u << p914::kNodeKnock);
+constexpr uint8_t kAllNodes = bench::kEngineOnly | (1u << p914::kNodeSecurity) |
+                              (1u << p914::kNodeGps) | (1u << p914::kNodeKnock);
 
 // A healthy car cruising, every sensor fitted, security armed.
 void cruise(bench::Car& c) {
@@ -135,6 +136,7 @@ void cruise(bench::Car& c) {
   c.fuel_pct = 72.0f;
   c.oil_temp_c = 98.0f;
   c.gps_node_on = true;
+  c.sec_node_on = true;
   c.speed_kph_x10 = 998;  // 62 MPH
   c.sats = 11;
   c.fix_type = 3;
@@ -343,14 +345,14 @@ void renderAll() {
     capture("12_alert_acknowledged", "After a tap: ring stays steady until the oil pressure is back");
   }
 
-  {  // GPS node lost: amber banner, security amber.
+  {  // Security node lost: amber banner, security amber.
     Rig r;
     cruise(r.b.car);
     r.run(2000);
-    r.b.car.gps_node_on = false;
+    r.b.car.sec_node_on = false;
     r.run(3500);
     show(Screen::kHome, r.view());
-    capture("13_node_lost", "Warning banner: GPS node lost (security shield amber)");
+    capture("13_node_lost", "Warning banner: security node lost (security shield amber)");
   }
 
   {  // Nothing from the engine node: these screens stay in the swipe loop.

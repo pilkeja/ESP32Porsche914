@@ -284,4 +284,14 @@ The diagram has a pretend BME280 air sensor at the bottom left (below the supply
 
 What Wokwi can't show: the real chip's accuracy, heat in the engine bay and the mounting spot. Those get checked on the real board.
 
+## 18. Try the GPS node (Node F)
+
+1. In the blue bar at the bottom, click the environment name and pick **env:node_f_wokwi**. Click **✓** to build. It should end with **SUCCESS**.
+2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_f/wokwi.toml`.
+3. **F1** > **Wokwi: Start Simulator**.
+
+You should see `=== P914 Node F - GPS ===`, the board check, `GPS: started ...`, and every 5 seconds a line starting with `[GPS] link=`. After a few seconds it should show a 3D fix, satellites and a speed. Click the pretend GPS while it runs for its sliders: change **Speed**, **Satellites** or **Fix** and the next line follows. Set **Fault** to 1 (unplugged) and the fix goes away; back to 0 and it returns by itself.
+
+When you're done, switch back to **env:node_a** and `wokwi/node_a/wokwi.toml`.
+
 ## Things that are normal in Wokwi

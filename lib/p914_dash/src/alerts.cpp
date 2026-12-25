@@ -30,6 +30,7 @@ constexpr AlertInfo kNamed[] = {
     {Level::kWarning, "KNOCK"},
     {Level::kWarning, "ENGINE NODE LOST"},
     {Level::kWarning, "SECURITY NODE LOST"},
+    {Level::kWarning, "GPS NODE LOST"},
     {Level::kWarning, "CHASSIS NODE LOST"},
     {Level::kWarning, "KNOCK NODE LOST"},
 };
@@ -312,6 +313,7 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
     uint8_t node;
   } kNodeAlerts[] = {
       {AlertId::kNodeLostEngine, p914::kNodeEngine},
+      {AlertId::kNodeLostSecurity, p914::kNodeSecurity},
       {AlertId::kNodeLostGps, p914::kNodeGps},
       {AlertId::kNodeLostChassis, p914::kNodeChassis},
       {AlertId::kNodeLostKnock, p914::kNodeKnock},

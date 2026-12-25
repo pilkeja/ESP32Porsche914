@@ -17,6 +17,7 @@ constexpr SignalState kNf = SignalState::kNotFitted;
 
 constexpr uint8_t kEngineOnly = 1u << p914::kNodeEngine;
 constexpr uint8_t kEngineAndGps = kEngineOnly | (1u << p914::kNodeGps);
+constexpr uint8_t kEngineAndSecurity = kEngineOnly | (1u << p914::kNodeSecurity);
 constexpr uint8_t kEngineAndKnock = kEngineOnly | (1u << p914::kNodeKnock);
 
 struct Car {
@@ -42,11 +43,16 @@ struct Car {
   SignalState egt2_state = kOk, trans_temp_state = kOk;
   bool engine_node_on = true;  // sends frames and heartbeats
   bool fluids_on = true;       // 0x102 sent (false = that frame goes silent)
-  // Node C
+  // Node C (security)
+  bool sec_node_on = false;
+  p914::NodeState sec_node_state = p914::NodeState::kRunning;
+  uint8_t sec_protocol = p914::kProtocolVersion;
+  bool sec_status_on = true;
+  uint8_t immobilizer = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
+  // Node F (GPS)
   bool gps_node_on = false;
   p914::NodeState gps_node_state = p914::NodeState::kRunning;
   uint8_t gps_protocol = p914::kProtocolVersion;
-  uint8_t immobilizer = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
   bool gps_status_on = true;
   uint16_t speed_kph_x10 = p914::kNaU16;  // no fix: speed not available
   uint8_t sats = p914::kNaU8;
@@ -137,10 +143,22 @@ struct Bench {
       p914::packHeartbeat(p914::kNodeEngine, hb, f);
       send(f);
     }
+    if (car.sec_node_on) {
+      if (car.sec_status_on) {
+        p914::SecurityFrame sf;
+        sf.immobilizer_state = car.immobilizer;
+        p914::packSecurity(sf, f);
+        send(f);
+      }
+      p914::Heartbeat hb;
+      hb.node_state = car.sec_node_state;
+      hb.protocol_version = car.sec_protocol;
+      p914::packHeartbeat(p914::kNodeSecurity, hb, f);
+      send(f);
+    }
     if (car.gps_node_on) {
       if (car.gps_status_on) {
         p914::GpsStatus gs;
-        gs.immobilizer_state = car.immobilizer;
         gs.speed_kph_x10 = car.speed_kph_x10;
         gs.sats = car.sats;
         gs.fix_type = car.fix_type;

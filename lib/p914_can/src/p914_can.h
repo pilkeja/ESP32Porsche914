@@ -27,22 +27,25 @@ namespace p914 {
 //    temp) and 14 (EGT2); 0x1F0 thermocouple record for index 14
 // 10: 0x400 shift light settings and alert flash from the dash (Node B -> Node C,
 //     which drives the strip)
-constexpr uint8_t kProtocolVersion = 10;
+// 11: Node F (node 6) sends the GPS frames 0x050, 0x300 and 0x301; 0x310 security
+//     status from Node C; byte 6 of 0x301 is reserved
+constexpr uint8_t kProtocolVersion = 11;
 
 // ---------------------------------------------------------------------------
 // Nodes
 // ---------------------------------------------------------------------------
 constexpr uint8_t kNodeEngine = 1;   // A: engine bay
 constexpr uint8_t kNodeDash = 2;     // B: dash
-constexpr uint8_t kNodeGps = 3;      // C: cellular / GPS
+constexpr uint8_t kNodeSecurity = 3; // C: cellular / immobilizer
 constexpr uint8_t kNodeChassis = 4;  // D: chassis (future)
 constexpr uint8_t kNodeKnock = 5;    // E: knock monitor
-constexpr uint8_t kNodeMax = kNodeKnock;
+constexpr uint8_t kNodeGps = 6;      // F: GPS
+constexpr uint8_t kNodeMax = kNodeGps;
 
 // ---------------------------------------------------------------------------
 // CAN identifiers (11-bit). Lower ID = higher priority.
 // ---------------------------------------------------------------------------
-constexpr uint16_t kIdTimeSync = 0x050;     // C, 1 Hz
+constexpr uint16_t kIdTimeSync = 0x050;     // F, 1 Hz
 constexpr uint16_t kIdEngineFast = 0x100;   // A, 50 Hz: rpm, tps, map
 constexpr uint16_t kIdRpmDetail = 0x101;    // A, 10 Hz
 constexpr uint16_t kIdFluids = 0x102;       // A, 20 Hz: oil, fuel, afr
@@ -54,8 +57,9 @@ constexpr uint16_t kIdFuel = 0x107;         // A, on change and every 30 s: fuel
 constexpr uint16_t kIdKnock = 0x110;        // E, 20 Hz: knock per bank
 constexpr uint16_t kIdKnockDetail = 0x111;  // E, 2 Hz: background levels, diagnostics
 constexpr uint16_t kIdNodeADiag = 0x1F0;    // A, 1 Hz rotating diagnostics
-constexpr uint16_t kIdGpsPos = 0x300;       // C, 10 Hz: lat, lon
-constexpr uint16_t kIdGpsStatus = 0x301;    // C, 5 Hz: speed, heading, fix, immobilizer
+constexpr uint16_t kIdGpsPos = 0x300;       // F, 10 Hz: lat, lon
+constexpr uint16_t kIdGpsStatus = 0x301;    // F, 5 Hz: speed, heading, satellites, fix
+constexpr uint16_t kIdSecurity = 0x310;     // C, 5 Hz: immobilizer state
 constexpr uint16_t kIdShiftLight = 0x400;   // B, 20 Hz: shift light settings and alert flash
 constexpr uint16_t kIdCmdBase = 0x600;      // + sender node
 constexpr uint16_t kIdReplyBase = 0x680;    // + sender node
@@ -75,7 +79,8 @@ constexpr uint16_t kAllIds[] = {
     kIdTemps,            kIdSlow,             kIdTemps2,           kIdAir,
     kIdFuel,             kIdShiftLight,
     kIdKnock,            kIdKnockDetail,
-    kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        cmdId(kNodeDash),
+    kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        kIdSecurity,
+    cmdId(kNodeSecurity), replyId(kNodeSecurity), heartbeatId(kNodeSecurity), cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
     replyId(kNodeDash),  replyId(kNodeGps),   replyId(kNodeChassis), replyId(kNodeKnock),
     heartbeatId(kNodeEngine), heartbeatId(kNodeDash), heartbeatId(kNodeGps),
@@ -441,7 +446,12 @@ struct GpsStatus {
   uint16_t heading_x10 = kNaU16;
   uint8_t sats = kNaU8;
   uint8_t fix_type = kNaU8;
-  uint8_t immobilizer_state = kNaU8;
+  uint8_t seq = 0;
+};
+
+// 0x310, from Node C. Status only: the immobilizer decision is made on Node C.
+struct SecurityFrame {
+  uint8_t immobilizer_state = kNaU8;  // immobilizerState(), kNaU8 = not available
   uint8_t seq = 0;
 };
 
@@ -800,6 +810,8 @@ bool decodeKnockDetail(const CanFrame& in, KnockDetail& out);
 
 void packGpsStatus(const GpsStatus& in, CanFrame& out);
 bool decodeGpsStatus(const CanFrame& in, GpsStatus& out);
+void packSecurity(const SecurityFrame& in, CanFrame& out);
+bool decodeSecurity(const CanFrame& in, SecurityFrame& out);
 
 void packDiag(const Diag& in, CanFrame& out);
 bool decodeDiag(const CanFrame& in, Diag& out);

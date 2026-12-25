@@ -1,6 +1,6 @@
 # GPS Node (Node F)
 
-> **Proposed on 16 Dec 2026.** The detailed spec is in `docs/node_f_gps.md`.
+> **The firmware is ready; the board isn't built yet.** The detailed spec is in `docs/node_f_gps.md`.
 
 Node F is a small board with one job: it reads the BN-220 GPS and shares the time, position and speed with the rest of the car over the CAN bus.
 
@@ -42,8 +42,8 @@ Mount the BN-220 face up, with a clear view of the sky through glass or fibregla
 
 ## Testing
 
-Like every board, it has to pass the self-test first: the same bring-up program as the engine node, with a jumper from pin 4 to pin 5. The simulator already has a pretend BN-220 with sliders for speed, heading, satellites and fix.
+Like every board, it has to pass the self-test first: the same bring-up program as the engine node, with a jumper from pin 4 to pin 5. You can try it without any hardware: [[Testing in Wokwi|Testing-in-Wokwi]] section 18 has a pretend BN-220 with sliders for speed, heading, satellites and fix.
 
 ## Status
 
-Planned. It gets built first in the rework, before the security board changes.
+Firmware and dash side built on 25 Dec 2026 and checked with the PC tests. Not run in the simulator or on a board yet. Next: a real board and the BN-220 on the bench. Steps: [[Building and Flashing|Building-and-Flashing]] (self-test **env:node_a_bringup** first, then **env:node_f**).

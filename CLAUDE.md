@@ -9,7 +9,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 - CAN: ESP-IDF node driver (`esp_twai.h` / `esp_twai_onchip.h`) only. Never `driver/twai.h` or `twai_message_t`.
 
 ## Structure
-- Naming is by node: `src/node_a/`, `src/node_b/`, `src/node_c/`, `src/node_e/` (a future Node F gets `src/node_f/`); `wokwi/node_<x>[_bringup]/`; PlatformIO envs `node_<x>`, `node_<x>_bringup`, `node_<x>_wokwi`; native tests `test/test_node_<x>_*`, or `test_shared_*` when every node uses the code. Shared libraries stay in `lib/p914_*`. Node E borrows Node A's CAN, board-check and SPI files from `src/node_a/`.
+- Naming is by node: `src/node_a/`, `src/node_b/`, `src/node_c/`, `src/node_e/`, `src/node_f/`; `wokwi/node_<x>[_bringup]/`; PlatformIO envs `node_<x>`, `node_<x>_bringup`, `node_<x>_wokwi`; native tests `test/test_node_<x>_*`, or `test_shared_*` when every node uses the code. Shared libraries stay in `lib/p914_*`. Node E borrows Node A's CAN, board-check and SPI files from `src/node_a/`; Node F borrows the CAN and board-check ones.
 - `src/node_a/pins.h`: every GPIO, each with a `static_assert` against the reserved list. No pin numbers anywhere else.
 - `src/node_a/config.h`: tunables in `namespace cfg` as `constexpr kCamelCase`. No `#define` constants.
 - `src/node_a/sensor_types.h`: shared types, fault flags, `ISensor`.

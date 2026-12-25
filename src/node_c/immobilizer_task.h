@@ -20,7 +20,7 @@ struct Snapshot {
   bool running = false;
   immob::Mode mode = immob::Mode::kDisarmed;
   immob::Fault fault = immob::Fault::kNone;
-  uint8_t can_mode = 0xFF;  // 0x301 mode bits (fault overrides), 0xFF not running
+  uint8_t can_mode = 0xFF;  // 0x310 mode bits (fault overrides), 0xFF not running
   bool key_on = false;
   bool relay_on = false;
   bool feedback_live = false;
