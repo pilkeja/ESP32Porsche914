@@ -51,8 +51,8 @@ enum class UiEvent : uint8_t {
   kSensorToggled,  // a switch on the Sensors screen changed (see sensorToggled())
   kSensorsSave,    // Save on the Sensors screen
   kSensorsCancel,  // Back on the Sensors screen (leave without sending)
-  kLightsChanged,  // Settings switch or slider moved (see lights(); apply live)
-  kLightsCommit,   // the finger came off the slider or the switch was flipped (save in NVS)
+  kLightsChanged,  // Settings checkbox or slider moved (see lights(); apply live)
+  kLightsCommit,   // the finger came off the slider or the box was tapped (save in NVS)
   kFuelSave,       // Save on the Fuel screen (send fuelBlend() to Node A)
   kFuelCancel,     // Back on the Fuel screen (leave without sending)
   kWifiOn,         // the Wi-Fi switch was turned on (ask Node A)

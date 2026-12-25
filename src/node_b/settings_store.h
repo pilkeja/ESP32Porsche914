@@ -1,4 +1,4 @@
-// settings_store.h - Node B settings kept in NVS (the shift light switch and
+// settings_store.h - Node B settings kept in NVS (the shift light on/off and
 // and screen brightness from the Settings screen, the fitted nodes from the Sensors screen).
 #pragma once
 
