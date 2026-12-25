@@ -1,0 +1,54 @@
+# Runs firmware in the Wokwi simulator. Needs the WOKWI_CLI_TOKEN repository
+# secret (https://wokwi.com/dashboard/ci). The free plan has a monthly limit
+# on simulation time, so this runs only when the simulated node changes.
+name: Wokwi
+on:
+  pull_request:
+    paths:
+      - "src/node_a/**"
+      - "lib/**"
+      - "wokwi/node_a/**"
+      - "wokwi/chips/**"
+      - "platformio.ini"
+      - ".github/workflows/wokwi.yml"
+  workflow_dispatch:
+concurrency:
+  group: wokwi-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  node-a:
+    name: Wokwi Node A
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN != '' }}
+    steps:
+      - name: No token, so nothing to run
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::Wokwi was NOT run - add the WOKWI_CLI_TOKEN repository secret."
+      - uses: actions/checkout@v7
+        if: env.HAS_TOKEN == 'true'
+      - uses: actions/cache@v6
+        if: env.HAS_TOKEN == 'true'
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ runner.os }}-
+      - uses: actions/setup-python@v7
+        if: env.HAS_TOKEN == 'true'
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+        if: env.HAS_TOKEN == 'true'
+      - run: pio run -e node_a
+        if: env.HAS_TOKEN == 'true'
+      - uses: wokwi/wokwi-ci-action@v1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          token: ${{ secrets.WOKWI_CLI_TOKEN }}
+          path: wokwi/node_a
+          scenario: smoke.test.yaml
+          timeout: 60000
+          fail_text: "LIVE OPERATION BLOCKED"

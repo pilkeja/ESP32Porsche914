@@ -11,6 +11,9 @@
 //   pio run -e node_b_render
 //   .pio/build/node_b_render/program docs/screens
 //
+// With --touch it draws nothing and instead taps, holds, swipes and drags on
+// the screens and checks what happens (touch_test.cpp).
+//
 // Not firmware: env:node_b_render is native only and never runs on a board.
 #include <lvgl.h>
 
@@ -25,6 +28,7 @@
 #include <p914_dash_ui.h>
 
 #include "node_b_dash_bench.h"
+#include "touch_test.h"
 
 // LVGL ships lodepng (decoder and encoder); only its PNG decoder is public.
 #define LODEPNG_NO_COMPILE_CPP
@@ -393,6 +397,20 @@ void contactSheet() {
   std::printf("  contact_sheet.png      all of the above\n");
 }
 
+// Views for the touch tests: a healthy cruise, and the low oil pressure alert.
+int touchTests() {
+  Rig normal;
+  cruise(normal.b.car);
+  normal.run(4000);
+  const dash::DashView normal_view = normal.view();
+  Rig low;
+  cruise(low.b.car);
+  low.run(4000);
+  low.b.car.oil_psi = 4.0f;
+  low.run(1500);
+  return runTouchTests(g_ui, g_disp, g_tick_ms, normal_view, low.view()) == 0 ? 0 : 1;
+}
+
 }  // namespace
 
 // The board redraws only the slice of the dial the needle moved over. Move the
@@ -459,6 +477,7 @@ int main(int argc, char** argv) {
   lv_display_set_flush_cb(g_disp, flush);
 
   g_ui.create(g_disp);
+  if (argc > 1 && std::strcmp(argv[1], "--touch") == 0) return touchTests();
   // Before the shots: the last one, the boot failure screen, covers the dial.
   const bool dial_ok = partialDialMatches();
   std::printf("Rendering Node B dash screens to %s/\n", g_out_dir.c_str());
