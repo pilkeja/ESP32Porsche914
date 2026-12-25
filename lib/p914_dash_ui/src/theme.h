@@ -78,6 +78,7 @@ lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, uint32_t colour, const 
 // Set a label's text only when it changed (no redraw, no reallocation).
 void setText(lv_obj_t* lbl, const char* text);
 void setColour(lv_obj_t* obj, lv_color_t c);
+void setBorderColour(lv_obj_t* obj, lv_color_t c);
 void setVisible(lv_obj_t* obj, bool visible);
 
 // A rounded panel like the boxes in the Diagnostics design.

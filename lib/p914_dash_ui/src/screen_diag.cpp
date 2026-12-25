@@ -16,7 +16,7 @@ constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash,  p914::kNo
 const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "GPS", "KNOCK", "CHASSIS"};
 
 void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
-  lv_obj_set_style_border_color(pill, hex(c), 0);
+  setBorderColour(pill, hex(c));
   setColour(text, hex(c));
   setText(text, s);
 }
@@ -123,8 +123,9 @@ void DiagPage::update(const dash::DashView& v) {
     default: break;
   }
   setColour(sec_value_, hex(sc));
-  lv_obj_align(sec_value_, LV_ALIGN_CENTER,
-               v.security.icon == dash::SecurityIcon::kHidden ? 0 : 14, 11);
+  // Re-aligning redraws the label, so only when the shield comes or goes.
+  const int32_t sec_x = v.security.icon == dash::SecurityIcon::kHidden ? 0 : 14;
+  if (lv_obj_get_style_x(sec_value_, LV_PART_MAIN) != sec_x) lv_obj_set_x(sec_value_, sec_x);
 
   if (v.fault_count == 0) {
     setText(fault_value_, "SYSTEM OK");
@@ -153,11 +154,9 @@ void DiagPage::update(const dash::DashView& v) {
   setVisible(gps_bar_.obj(), v.gps_fitted);
   gps_bar_.set(v.sats == 0xFF ? 0.0f : v.sats / 20.0f, -1.0f, v.sats != 0xFF);
 
-  const unsigned long counts[3] = {static_cast<unsigned long>(v.can.tx_frames),
-                                   static_cast<unsigned long>(v.can.rx_frames),
-                                   static_cast<unsigned long>(v.can.errors)};
+  const uint32_t counts[3] = {v.can.tx_frames, v.can.rx_frames, v.can.errors};
   for (int i = 0; i < 3; ++i) {
-    std::snprintf(txt, sizeof(txt), "%lu", counts[i]);
+    dash::formatCount(counts[i], txt, sizeof(txt));
     setText(can_val_[i], txt);
   }
   setColour(can_val_[2], hex(v.can.errors > 0 ? colour::kAmber : colour::kGreen));

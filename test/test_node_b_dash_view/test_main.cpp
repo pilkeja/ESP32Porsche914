@@ -313,6 +313,20 @@ void test_knock_text() {
   TEST_ASSERT_EQUAL_STRING("1.4x", v.knock_peak_text[0]);
 }
 
+void test_counter_text_stays_short() {
+  const struct {
+    uint32_t count;
+    const char* text;
+  } cases[] = {{0, "0"},           {99999, "99999"},    {100000, "100k"},   {999999, "999k"},
+               {1000000, "1.0M"},  {9999999, "9.9M"},   {10000000, "10M"},  {999999999, "999M"},
+               {1000000000, "1.0G"}, {4294967295u, "4.2G"}};
+  for (const auto& c : cases) {
+    char out[12];
+    dash::formatCount(c.count, out, sizeof(out));
+    TEST_ASSERT_EQUAL_STRING(c.text, out);
+  }
+}
+
 void test_reset_reason_text() {
   TEST_ASSERT_EQUAL_STRING("POWER ON", dash::resetReasonText(1));
   TEST_ASSERT_EQUAL_STRING("BROWNOUT", dash::resetReasonText(9));
@@ -338,5 +352,6 @@ int main() {
   RUN_TEST(test_nodes_on_diagnostics);
   RUN_TEST(test_knock_text);
   RUN_TEST(test_reset_reason_text);
+  RUN_TEST(test_counter_text_stays_short);
   return UNITY_END();
 }

@@ -1,4 +1,4 @@
-// screen_common.cpp - Shared parts of the dash pages: value labels and tiles.
+// screen_common.cpp - Shared parts of the dash pages: value labels and buttons.
 #include "screens.h"
 
 namespace dash_ui {
@@ -40,32 +40,6 @@ void Value::set(const dash::ValueView& v, const char* unit_text) {
   setText(unit, v.has_value ? unit_text : "");
   setVisible(unit, v.has_value && unit_text[0] != '\0');
   setVisible(bang, v.tone == dash::Tone::kFault);
-}
-
-void Tile::create(lv_obj_t* parent, int32_t w, int32_t h, const char* caption_text,
-                  const lv_font_t* num_font, const lv_font_t* unit_font, int32_t value_y,
-                  const SegBarConfig* bar_cfg, int32_t bar_y) {
-  box = plain(parent);
-  lv_obj_set_size(box, w, h);
-  lv_obj_set_style_radius(box, 10, 0);
-  lv_obj_set_style_border_width(box, 2, 0);
-  lv_obj_set_style_border_opa(box, LV_OPA_TRANSP, 0);
-  caption = label(box, &dash_text_18, colour::kLabel, caption_text, 0, -h / 2 + 14);
-  value.create(box, num_font, unit_font, 0, value_y);
-  has_bar = bar_cfg != nullptr;
-  if (has_bar) bar.create(box, 0, bar_y, *bar_cfg);
-}
-
-void Tile::set(const dash::ValueView& v, const char* unit_text) {
-  setVisible(box, v.visible);
-  if (!v.visible) return;
-  value.set(v, unit_text);
-  if (has_bar) bar.set(v.fraction, -1.0f, v.has_value);
-  // The tile's border lights amber or red with its own alert.
-  const bool alarm = v.has_value && (v.tone == dash::Tone::kWarning ||
-                                     v.tone == dash::Tone::kCritical);
-  lv_obj_set_style_border_color(box, toneColour(v.tone), 0);
-  lv_obj_set_style_border_opa(box, alarm ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
 }
 
 lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary) {
