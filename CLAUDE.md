@@ -15,7 +15,7 @@ Read docs/architecture.md and docs/can_map.md before changing code. They are the
 - `src/node_a/sensor_types.h`: shared types, fault flags, `ISensor`.
 - `lib/p914_can/`: CAN IDs, layouts, pack/decode, shared by all nodes. No Arduino or IDF headers; must build on native.
 - Sensors never touch CAN. They write to the SignalStore; `src/node_a/frame_table.*` packs frames.
-- Node B dash screens live in `lib/p914_dash_ui` (LVGL 9.6.0, no Arduino or IDF headers); what each value looks like is decided in `lib/p914_dash` `dash_view` (native tests). `env:node_b_render` draws every screen to PNG for review (CI job "Dash screens"); refresh `docs/screens/` when the look changes.
+- Node B dash screens live in `lib/p914_dash_ui` (LVGL 9.6.0, no Arduino or IDF headers); what each value looks like is decided in `lib/p914_dash` `dash_view` (native tests). `env:node_b_render` draws every screen to PNG and, with `--touch`, taps and swipes them (`src/node_b/render/touch_test.cpp`); CI job "Dash screens" runs both when the dash changes and fails unless the pictures match `docs/screens/`. Refresh those in the same PR when the look changes, and add touch checks for new controls.
 - Node E (knock monitor) lives in `src/node_e/` and builds with `env:node_e` / `env:node_e_wokwi`; it shares the CAN driver and board self-test. Its pins are `pins::knock_node` in `src/node_a/pins.h` and must stay inside `kBringUpGpioPins`, so one bring-up firmware tests both boards. Knock logic lives in `lib/p914_knock` (native tests).
 
 ## Reserved GPIOs (ESP32-S3 N16R8)

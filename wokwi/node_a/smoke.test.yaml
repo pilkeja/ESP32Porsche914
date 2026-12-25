@@ -1,0 +1,9 @@
+# Short automated run of Node A in Wokwi (.github/workflows/wokwi.yml): it
+# boots, starts CAN and hears its own frames over the loopback jumper.
+name: Node A starts
+version: 1
+steps:
+  - wait-serial: "=== P914 Telemetry Node A"
+  - wait-serial: "CAN: started"
+  - wait-serial: "rpm=3000(ok)"
+  - wait-serial: "[CAN] state="
