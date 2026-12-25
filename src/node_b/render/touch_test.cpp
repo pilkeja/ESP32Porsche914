@@ -141,6 +141,30 @@ void loopTests(const dash::DashView& v) {
   }
 }
 
+int g_redraws = 0;
+
+void onRedraw(lv_event_t*) { ++g_redraws; }
+
+// The UI task updates the screen many times a second: nothing may be redrawn
+// while the values have not changed.
+void redrawTests(const dash::DashView& v) {
+  open(Screen::kDiagnostics, v);
+  g_ui->update(v);
+  wait(100);
+  lv_display_t* disp = lv_display_get_default();
+  // LVGL asks for a refresh with one of these, depending on the render mode.
+  lv_display_add_event_cb(disp, onRedraw, LV_EVENT_INVALIDATE_AREA, nullptr);
+  lv_display_add_event_cb(disp, onRedraw, LV_EVENT_REFR_REQUEST, nullptr);
+  g_redraws = 0;
+  lv_obj_invalidate(lv_screen_active());
+  check("the redraw counter sees a redraw", g_redraws > 0);
+  wait(100);
+  g_redraws = 0;
+  g_ui->update(v);
+  check("Diagnostics redraws nothing when nothing changed", g_redraws == 0);
+  lv_display_remove_event_cb_with_user_data(disp, onRedraw, nullptr);
+}
+
 void alertTests(const dash::DashView& alert) {
   open(Screen::kHome, alert);
   tap(240, 240);
@@ -265,6 +289,7 @@ int runTouchTests(dash_ui::DashUi& ui, lv_display_t* disp, uint32_t& tick_ms,
   startupTests(normal);
   loopTests(normal);
   alertTests(alert);
+  redrawTests(normal);
   settingsTests(normal);
   sensorTests(normal);
   fuelTests(normal);

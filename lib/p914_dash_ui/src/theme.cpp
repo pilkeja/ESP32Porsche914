@@ -101,6 +101,12 @@ void setColour(lv_obj_t* obj, lv_color_t c) {
   }
 }
 
+void setBorderColour(lv_obj_t* obj, lv_color_t c) {
+  if (!lv_color_eq(lv_obj_get_style_border_color(obj, LV_PART_MAIN), c)) {
+    lv_obj_set_style_border_color(obj, c, 0);
+  }
+}
+
 void setVisible(lv_obj_t* obj, bool visible) {
   if (visible == lv_obj_is_hidden(obj)) lv_obj_set_hidden(obj, !visible);
 }

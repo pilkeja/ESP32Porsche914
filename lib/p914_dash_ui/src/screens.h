@@ -24,21 +24,6 @@ struct Value {
   void set(const dash::ValueView& v, const char* unit_text);
 };
 
-// A caption, value and segmented bar stacked in a tile, used on the
-// Critical and Engine tuning screens.
-struct Tile {
-  lv_obj_t* box = nullptr;
-  lv_obj_t* caption = nullptr;
-  Value value;
-  SegBar bar;
-  bool has_bar = false;
-
-  void create(lv_obj_t* parent, int32_t w, int32_t h, const char* caption_text,
-              const lv_font_t* num_font, const lv_font_t* unit_font, int32_t value_y,
-              const SegBarConfig* bar_cfg, int32_t bar_y);
-  void set(const dash::ValueView& v, const char* unit_text);
-};
-
 class Page {
  public:
   virtual ~Page() = default;
