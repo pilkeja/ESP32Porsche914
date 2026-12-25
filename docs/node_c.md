@@ -74,7 +74,9 @@ The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used onl
 
 ### Power
 
-Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through a 5 V buck-boost module (6-36 V in, so it rides through cranking without a reset), behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip). We do **not** recommend keeping an 18650 lithium cell in the car: cabin temperatures in summer are outside what those cells tolerate.
+Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an ordinary 12 V to 5 V step-down converter rated for 40 V input, behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). A lithium battery on the board is there to keep Node C running while the car's voltage dips during cranking, so no buck-boost is needed (James, 2026-12-24). The board is mounted under the dash. The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip).
+
+**Lithium cell in a hot car:** summer cabin temperatures can be outside what lithium cells tolerate. Check the temperature rating of the cell before fitting it, keep it out of direct sun and away from heater outlets, and check it now and then for swelling. Not yet tested on the bench: that the board rides through a cranking dip on the battery without a reset.
 
 ### Pin plan (agreed by James, 2026-12-18)
 
@@ -386,8 +388,8 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 
 - [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (LTE-M) and SMS: the SIM7080G has no 2G fallback. Many IoT-only SIMs do not support SMS.
 - [x] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
-- [x] **C14 Board supply.** Recommended: no 18650 in the car; feed from an automotive buck converter, with the exact entry point (the 5 V pad or the battery terminals, through the AXP2101) chosen after the schematic check of the T-SIM7080G.
-- [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope.
+- [x] **C14 Board supply.** A lithium battery on the board and an ordinary 40 V-rated 5 V step-down from the permanent feed, board mounted under the dash (James, 2026-12-24; this replaces the earlier no-battery recommendation). The exact entry point (the 5 V pad or the battery terminals, through the AXP2101) is chosen after the schematic check of the T-SIM7080G.
+- [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope. Note: with the battery now fitted (C14), a pulled fuse no longer restarts Node C, so this hint would not fire as described; to be revisited.
 - [x] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
 
 **Scope**

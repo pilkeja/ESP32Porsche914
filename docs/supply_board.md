@@ -17,7 +17,7 @@ Always-on circuit, existing 7.5 A fuse, 18 AWG from here on
    |-- reverse-polarity diode across 12 V and ground (right after the fuse)
    |-- 18 V TVS across 12 V and ground (same place)
    |-- splice
-        |-- Node C: 5 V buck-boost (6-36 V in) -> Node C           (always on)
+        |-- Node C: 5 V step-down (40 V input) -> Node C + battery  (always on)
         (the latched relay is existing: ignition circuit and other circuits hang on it)
 Latched relay output, tapped before the ignition switch, through its own fuse (fuse block), 18 AWG
    |-- DROK buck-boost, set to 12.0 V
@@ -43,7 +43,7 @@ If Nodes E and F share one box ([hardware_layouts.md](hardware_layouts.md)), the
 | DROK buck-boost, 5.5-30 V in, 0.5-30 V out, 4 A / 35 W (from the listing title) | Keeps the held 12 V steady through the dip while cranking, and trims spikes | Fed from the latched relay output, so it draws nothing while the latch is off. Set 12.0 V with a meter before connecting anything, then lock the adjustment knobs (vibration). 35 W is about 2.9 A at 12 V, about twice the load. Check its listing for short-circuit protection; the 7.5 A fuse protects the wire either way |
 | 4-way distribution block | Splits the held 12 V to Nodes A, B, E, F | |
 | Small 12 V to 5 V buck at each of A, B, E, F | The node's 5 V, next to the node | Ordinary part is fine: its input is the steady 12 V. 100 nF plus 47-100 uF on its input and 220 uF 16 V on its output (the 2200 uF 16 V parts are 5 V side only) |
-| 5 V buck-boost (6-36 V in) at Node C | So Node C survives cranking and does not reset (a reset during cranking can release the immobilizer block, [node_c.md](node_c.md)) | Entry point into the LILYGO board is still open (C14) |
+| 12 V to 5 V step-down (40 V-rated input) at Node C, with a lithium battery on the board | The step-down is Node C's 5 V; the battery carries it through cranking, so it does not reset (a reset during cranking can release the immobilizer block, [node_c.md](node_c.md)) | James 2026-12-24. Entry point into the LILYGO board is still open (C14). Not bench-tested |
 | Ground bar | The star point | See Grounding |
 
 **Wire:** 18 AWG (1 mm2) twisted pairs for every run up to about 5 m. Run each node's CAN pair in the same bundle as its 12 V pair.
@@ -88,7 +88,7 @@ Both EGT and CHT use **ungrounded (insulated-junction) Type-K probes**. The engi
 
 ## Open
 
-- Node C's 5 V buck-boost model and its entry point into the LILYGO board.
+- Node C's 5 V step-down model, its battery, and the entry point into the LILYGO board.
 - Where the 18 V TVS and reverse diode sit so they also cover the latched-relay branch (they are drawn on the always-on branch; add a second TVS at the DROK input if the latched circuit is not behind them).
 - Whether E and F share a box.
 - Starter-current shift of the engine ground during cranking: measure on the car.
