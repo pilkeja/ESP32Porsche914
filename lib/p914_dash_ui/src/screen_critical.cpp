@@ -117,14 +117,14 @@ void CriticalPage::create(lv_obj_t* parent, DashUi&) {
   createTile(root, fuel_press_, "FUEL PRESS", 92, 170, 124, Icon2::kFuelPump, 224, 236);
   
   createTile(root, trans_, "TRANS TEMP", 258, 170, 116, Icon2::kGear, 380, 236);
-  createTile(root, cht1_, "CHT CYL 1&2", 92, 260, 124, Icon2::kEngine, 224, 326);
-  createTile(root, cht2_, "CHT CYL 3&4", 258, 260, 116, Icon2::kEngine, 380, 326);
+  createTile(root, cht1_, "CHT CYL 1-2", 92, 260, 124, Icon2::kEngine, 224, 326);
+  createTile(root, cht2_, "CHT CYL 3-4", 258, 260, 116, Icon2::kEngine, 380, 326);
 
   // EGT, one per bank of two cylinders.
   egt_caption_ = label(root, &dash_text_18, colour::kLabel, "EXHAUST TEMP (EGT)", 0, 120);
-  egt_b1_label_ = label(root, &dash_text_18, colour::kLabel, "1&2:", -112, 148);
+  egt_b1_label_ = label(root, &dash_text_18, colour::kLabel, "1-2:", -112, 148);
   egt1_.create(root, &dash_text_24, &dash_text_18, -50, 148);
-  egt_b2_label_ = label(root, &dash_text_18, colour::kLabel, "3&4:", 22, 148);
+  egt_b2_label_ = label(root, &dash_text_18, colour::kLabel, "3-4:", 22, 148);
   egt2_.create(root, &dash_text_24, &dash_text_18, 90, 148);
   egt_divider_ = plain(root);
   lv_obj_set_size(egt_divider_, 2, 26);

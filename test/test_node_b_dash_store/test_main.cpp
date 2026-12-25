@@ -39,7 +39,7 @@ void test_temps2_frame_gives_egt2_and_trans_temp() {
   TEST_ASSERT_EQUAL(SignalState::kOk, b.store.read(Sig::kEgt2, b.now_us).state);
   TEST_ASSERT_EQUAL(SignalState::kOk, b.store.read(Sig::kTransTemp, b.now_us).state);
   TEST_ASSERT_EQUAL_STRING("TRANS TEMP", dash::sigName(Sig::kTransTemp));
-  TEST_ASSERT_EQUAL_STRING("EGT CYL 3&4", dash::sigName(Sig::kEgt2));
+  TEST_ASSERT_EQUAL_STRING("EGT CYL 3-4", dash::sigName(Sig::kEgt2));
   TEST_ASSERT_EQUAL_UINT8(p914::kNodeEngine, dash::sigNode(Sig::kEgt2));
 
   // Not fitted on Node A: both signals read as not fitted.

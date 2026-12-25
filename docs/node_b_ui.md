@@ -41,7 +41,7 @@ Node B reads only what other nodes already send ([can_map.md](can_map.md)):
 | 0x101 | 10 Hz | Engine stopped, RPM glitches (diagnostics screen) |
 | 0x102 | 20 Hz | Oil pressure, fuel pressure, AFR |
 | 0x103 | 5 Hz | CHT1, CHT2, EGT1 |
-| 0x105 | 5 Hz | EGT CYL 3&4, transmission temperature |
+| 0x105 | 5 Hz | EGT CYL 3-4, transmission temperature |
 | 0x104 | 2 Hz | Battery voltage, fuel level, oil temperature |
 | 0x1F0 | 1 Hz | Node A sensor faults and health (diagnostics screen) |
 | 0x301 | 5 Hz | GPS speed, heading, satellites, fix type, immobilizer state (security icon) |
@@ -68,14 +68,14 @@ James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set
 
 The look was redesigned to match these images (James, 2026-12-20; every screen shown on the contact sheet in [`screens/`](screens/) was approved in chat). Decisions that differ from the first spec:
 
-- **Names:** real node names (ENGINE, DASH, GPS, CHASSIS, KNOCK), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1&2 / 3&4, EGT CYL 1&2 / 3&4 (a 4-cylinder engine with one EGT per bank of two).
+- **Names:** real node names (ENGINE, DASH, GPS, CHASSIS, KNOCK), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1-2 / 3-4, EGT CYL 1-2 / 3-4 (a 4-cylinder engine with one EGT per bank of two). Every head or EGT reading names its pair: Home's CHT line reads CHT 1-2 or CHT 3-4 for the hotter head it shows, and the CHT and EGT alerts end with the pair (e.g. CHT HIGH 3-4).
 - **Home:** RPM only on the face, 270-degree dial with 6500 RPM at 12 o'clock and a green to amber to red gradient fan; numbers turn black once the gradient has passed them. MPH sits in the red centre ring; the right column is Fuel, Oil temp, CHT and Battery. No tap-to-swap (a tap only acknowledges alerts). The speed scale is 140 MPH.
-- **Critical:** oil pressure and oil temp, fuel pressure and trans temp side by side, CHT CYL 1&2 and 3&4 side by side, then the two EGTs.
+- **Critical:** oil pressure and oil temp, fuel pressure and trans temp side by side, CHT CYL 1-2 and 3-4 side by side, then the two EGTs.
 - **Engine tuning:** AFR arc (rich 10.0, stoich 14.7, lean 18.0), MAP and throttle bars. Knock moved to Peaks.
 - **Peaks:** knock peak and event count per cylinder pair at the top, then engine peaks on one line per pair: RPM | speed, CHT | EGT (x2), oil pressure min | max. The units are written once in the heading, and the speed line is named after its unit, so long numbers stay clear of their names. Max oil temperature was dropped for space.
 - **Diagnostics:** online nodes, security, fault log, GPS satellites, CAN counters. Reset reason and node state words are left off.
 - **Startup check (new, between the splash and Home):** pages through every node and sensor with a status pill (ON/OK green, WAIT grey, LOST/FAULT red, N/A grey for anything not fitted). It runs for 5 s in total (Settings > STARTUP CHECK TIME, 3 to 20 s, saved in NVS as `chk_s`) and then goes Home. A node LOST or a sensor FAULT keeps it on that page until a tap. It is not in the swipe loop (the loop is Home, Critical, Tuning, Peaks, Diagnostics). Touch stops the auto-run. Tap or swipe left = next page, swipe right = back, hold 2 s = skip to Home; the last page, and any problem page, say TAP TO CONTINUE, and the bottom line otherwise reads `1/3  TAP FOR NEXT`.
-- **Trans temp and EGT CYL 3&4:** read from Node A's frame 0x105 (`dash::Sig::kTransTemp` and `kEgt2`), so they have their own rows in the Sensors list, the startup check and (EGT) the Peaks screen. Critical hides a tile while its sensor is not fitted. The EGT alert follows the hotter of the two EGTs and the hotter tile takes the alert colour. There is no alert on the transmission temperature yet: the limits are not agreed (a gearbox warning at about 120 C and a critical at about 140 C are the likely numbers, to be confirmed).
+- **Trans temp and EGT CYL 3-4:** read from Node A's frame 0x105 (`dash::Sig::kTransTemp` and `kEgt2`), so they have their own rows in the Sensors list, the startup check and (EGT) the Peaks screen. Critical hides a tile while its sensor is not fitted. The EGT alert follows the hotter of the two EGTs and the hotter tile takes the alert colour. There is no alert on the transmission temperature yet: the limits are not agreed (a gearbox warning at about 120 C and a critical at about 140 C are the likely numbers, to be confirmed).
 - **Startup picture:** fixed 3 s (`cfg::kSplashMs`). James's own picture (it has the Porsche crest) is never committed. Save it as `Graphics/porsche_splash.png` (the folder is gitignored); `tools/make_splash.py`, a pre-build script of `env:node_b`, scales it to 480x480 RGB565 into the gitignored `src/node_b/splash_image.c` (about 450 KB of flash, drawn straight from flash) and defines `P914_HAS_CUSTOM_SPLASH`. Without the file the build prints "Startup image: placeholder" and shows the plain "914" splash, which is what CI and the screen previews use.
 
 The dial is kept as three 480x480 RGB565 pictures (450 KiB each) in the LVGL pool, which is 1792 KiB in PSRAM for that reason: the finished face with the whole gradient lit, the same face with the dark track, and the picture on screen. A `static_assert` in `screen_home.cpp` stops the build if the pool gets too small for them. Open item: Settings > Fuel keeps its first look.

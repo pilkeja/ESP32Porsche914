@@ -337,6 +337,8 @@ void HomePage::update(const dash::DashView& v) {
     setText(row_value_[i], txt);
     setColour(row_value_[i], toneColour(rows[i]->tone));
   }
+  // Name the pair the CHT line shows.
+  setText(row_caption_[2], v.cht_head == 2 ? "CHT 3-4" : "CHT 1-2");
   // Colour rule: captions grey and values white; amber or red only for a
   // problem. The battery caption names the charging state.
   setColour(row_caption_[3], hex(colour::kLabel));

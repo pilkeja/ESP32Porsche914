@@ -13,14 +13,14 @@ namespace {
 // Channel order is p914::sensor_channel (without the 5 V supply monitor), which
 // matches the first 14 dash::Sig values.
 const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL PRESS",
-                                    "FUEL PRESS", "AFR",       "CHT CYL 1&2", "CHT CYL 3&4",
-                                    "EGT CYL 1&2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
-                                    "TRANS TEMP", "EGT CYL 3&4"};
+                                    "FUEL PRESS", "AFR",       "CHT CYL 1-2", "CHT CYL 3-4",
+                                    "EGT CYL 1-2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
+                                    "TRANS TEMP", "EGT CYL 3-4"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
 const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
 
 // Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
-// (not shown), so trans temp and EGT cylinders 3&4 use bits 13 and 14.
+// (not shown), so trans temp and EGT cylinders 3-4 use bits 13 and 14.
 uint8_t channelBit(size_t i) { return static_cast<uint8_t>(i < 12 ? i : i + 1); }  // bit 12 = 5 V monitor
 
 lv_obj_t* checkbox(lv_obj_t* parent, const char* text) {

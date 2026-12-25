@@ -218,10 +218,10 @@ void test_cht_tile_shows_the_problem_head() {
   TEST_ASSERT_EQUAL(Tone::kFault, v.cht.tone);
 
   r.b.car.cht1_state = bench::kOk;
-  r.b.car.cht2_state = bench::kNf;  // only one head fitted: no head number
+  r.b.car.cht2_state = bench::kNf;  // only one head fitted: still named
   r.b.run(1000);
   v = r.view();
-  TEST_ASSERT_EQUAL_UINT8(0, v.cht_head);
+  TEST_ASSERT_EQUAL_UINT8(1, v.cht_head);
   TEST_ASSERT_EQUAL_STRING("370", v.cht.text);  // 188 C
 }
 

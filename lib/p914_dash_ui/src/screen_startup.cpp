@@ -40,14 +40,14 @@ const SensorRow kSensorOrder[] = {
     {"OIL TEMP", static_cast<int>(dash::Sig::kOilTemp)},
     {"FUEL PRESSURE", static_cast<int>(dash::Sig::kFuelPress)},
     {"TRANS TEMP", static_cast<int>(dash::Sig::kTransTemp)},
-    {"CHT CYL 1&2", static_cast<int>(dash::Sig::kCht1)},
-    {"CHT CYL 3&4", static_cast<int>(dash::Sig::kCht2)},
-    {"EGT CYL 1&2", static_cast<int>(dash::Sig::kEgt1)},
-    {"EGT CYL 3&4", static_cast<int>(dash::Sig::kEgt2)},
+    {"CHT CYL 1-2", static_cast<int>(dash::Sig::kCht1)},
+    {"CHT CYL 3-4", static_cast<int>(dash::Sig::kCht2)},
+    {"EGT CYL 1-2", static_cast<int>(dash::Sig::kEgt1)},
+    {"EGT CYL 3-4", static_cast<int>(dash::Sig::kEgt2)},
     {"BATTERY", static_cast<int>(dash::Sig::kBatt)},
     {"FUEL LEVEL", static_cast<int>(dash::Sig::kFuelLevel)},
-    {"KNOCK CYL 1&2", static_cast<int>(dash::Sig::kKnock1)},
-    {"KNOCK CYL 3&4", static_cast<int>(dash::Sig::kKnock2)},
+    {"KNOCK CYL 1-2", static_cast<int>(dash::Sig::kKnock1)},
+    {"KNOCK CYL 3-4", static_cast<int>(dash::Sig::kKnock2)},
 };
 const SensorRow& shownRow(size_t i) {
   return kSensorOrder[i < dash::kSigCount ? i : 0];

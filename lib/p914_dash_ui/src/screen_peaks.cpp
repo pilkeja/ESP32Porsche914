@@ -18,8 +18,8 @@ constexpr int kCellPeak[PeaksPage::kCells] = {
     static_cast<int>(dash::Peak::kMaxCht2),    static_cast<int>(dash::Peak::kMaxEgt2),
     static_cast<int>(dash::Peak::kMinOil),     static_cast<int>(dash::Peak::kMaxOil)};
 const char* const kCellName[PeaksPage::kCells] = {
-    "RPM",      "MPH",    "CHT 1&2", "EGT 1&2",
-    "CHT 3&4",  "EGT 3&4",  "OIL MIN", "OIL MAX"};
+    "RPM",      "MPH",    "CHT 1-2", "EGT 1-2",
+    "CHT 3-4",  "EGT 3-4",  "OIL MIN", "OIL MAX"};
 
 }  // namespace
 
@@ -28,7 +28,7 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
   tickRing(root);
 
   label(root, &dash_text_18, colour::kAccent, "KNOCK", 0, -158);
-  static const char* const kBank[dash::kKnockBanks] = {"CYL 1&2", "CYL 3&4"};
+  static const char* const kBank[dash::kKnockBanks] = {"CYL 1-2", "CYL 3-4"};
   for (size_t b = 0; b < dash::kKnockBanks; ++b) {
     const int32_t x = b == 0 ? -78 : 78;
     knock_box_[b] = plain(root);

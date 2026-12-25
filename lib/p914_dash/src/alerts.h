@@ -184,6 +184,9 @@ class AlertEngine {
   float value(AlertId id) const;
   // Side for the KNOCK / HEAVY KNOCK text, as of the last evaluate().
   KnockSide knockSide() const { return knock_side_; }
+  // Cylinder pair behind a CHT or EGT alert, "1-2" or "3-4" (the hotter one
+  // as of the last evaluate()); "" for any other alert.
+  const char* pairText(AlertId id) const;
 
   const AlertConfig& config() const { return cfg_; }
   void setConfig(const AlertConfig& cfg) { cfg_ = cfg; }
@@ -205,6 +208,8 @@ class AlertEngine {
   Slot slot_[kAlertCount];
   int64_t running_since_us_ = -1;
   KnockSide knock_side_ = KnockSide::kUnknown;
+  bool cht_on_34_ = false;  // the hotter head, and the hotter EGT bank
+  bool egt_on_34_ = false;
 };
 
 }  // namespace dash
