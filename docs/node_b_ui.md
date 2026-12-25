@@ -139,8 +139,8 @@ The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18
 
 - RPM stale or engine stopped: LEDs off. An RPM sent as fault with its value (over Node A's plausible limit, 8500) still drives the strip, so it stays full on an over-rev.
 - When the dash starts talking (power-on), one 1 s sweep shows every LED works.
-- Settings screen: a shift light switch (off = no RPM fill; drawn at the same thickness as the sliders) and a "SHIFT LIGHT BRIGHTNESS" slider from 5 % to 100 % (100 % = the full brightness the 2 A strip supply allows). Both apply live and are saved in Node B's NVS (`led_on`, `led_pct`) when the finger comes off the slider or the switch is flipped.
-- A critical alert always flashes the strip red at full brightness, even when the switch is off.
+- Settings screen: a "SHIFT LIGHT" checkbox (unticked = no RPM fill; tap the box or the words) and a "SHIFT LIGHT BRIGHTNESS" slider from 5 % to 100 % (100 % = the full brightness the 2 A strip supply allows). Both apply live and are saved in Node B's NVS (`led_on`, `led_pct`) when the finger comes off the slider or the box is tapped.
+- A critical alert always flashes the strip red at full brightness, even when the box is unticked.
 
 ## Alerts and takeovers
 

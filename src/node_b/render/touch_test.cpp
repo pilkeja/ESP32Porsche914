@@ -179,9 +179,13 @@ void settingsTests(const dash::DashView& v) {
 
   open(Screen::kSettings, v);
   const bool was_on = g_ui->lights().enabled;
-  tap(302, 172);
-  check("shift light switch flips", g_ui->lights().enabled != was_on);
-  check("shift light switch is saved", count(UiEvent::kLightsCommit) == 1);
+  tap(175, 172);  // the box
+  check("shift light checkbox toggles", g_ui->lights().enabled != was_on);
+  check("shift light checkbox is saved", count(UiEvent::kLightsCommit) == 1);
+  g_events.clear();
+  tap(260, 172);  // its label
+  check("tapping the shift light label toggles it back", g_ui->lights().enabled == was_on);
+  check("shift light checkbox is saved again", count(UiEvent::kLightsCommit) == 1);
 
   g_events.clear();
   drag(240, 236, 110, 236);
