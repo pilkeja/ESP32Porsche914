@@ -696,4 +696,46 @@ bool decodeGarageWifiReply(const Reply& in, GarageWifiReply& out) {
   return true;
 }
 
+Command makeUpdateOffer(const UpdateOffer& in) {
+  Command c;
+  c.sender = kNodeEngine;
+  c.target = in.target;
+  c.cmd_id = cmd::kUpdateAvailable;
+  putU32(&c.param[0], in.image_bytes);
+  putU16(&c.param[4], in.ssid_suffix);
+  return c;
+}
+
+bool decodeUpdateOffer(const Command& in, UpdateOffer& out) {
+  if (in.sender != kNodeEngine || in.cmd_id != cmd::kUpdateAvailable || !takesUpdates(in.target)) {
+    return false;
+  }
+  out.target = in.target;
+  out.image_bytes = getU32(&in.param[0]);
+  out.ssid_suffix = getU16(&in.param[4]);
+  return true;
+}
+
+Reply makeUpdateStatus(uint8_t node, const UpdateStatus& in) {
+  Reply r;
+  r.sender = node;
+  r.to_node = kNodeEngine;
+  r.cmd_id = cmd::kUpdateAvailable;
+  r.result = in.stage == UpdateStage::kFailed ? CmdResult::kNotAllowed : CmdResult::kOk;
+  r.data[0] = static_cast<uint8_t>(in.stage);
+  r.data[1] = static_cast<uint8_t>(in.fail);
+  r.data[2] = in.percent;
+  return r;
+}
+
+bool decodeUpdateStatus(const Reply& in, UpdateStatus& out) {
+  if (in.to_node != kNodeEngine || in.cmd_id != cmd::kUpdateAvailable || !takesUpdates(in.sender)) {
+    return false;
+  }
+  out.stage = static_cast<UpdateStage>(in.data[0]);
+  out.fail = static_cast<UpdateFail>(in.data[1]);
+  out.percent = in.data[2];
+  return true;
+}
+
 }  // namespace p914

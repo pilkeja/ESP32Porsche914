@@ -10,6 +10,7 @@
 #include <tpic8101.h>
 
 #include "../node_a/config.h"
+#include "../node_update/node_update.h"
 #include "knock_sensor.h"
 #include "knock_settings.h"
 
@@ -93,6 +94,7 @@ void printStatus() {
 void help() {
   say("Commands: knock | install <1|2> <on|off> | window <start> <end> | filter <kHz> | "
       "bore <mm> | gain <g> | threshold <ratio> | rpm <min> <max> | defaults");
+  say("Updates through Node A: wifi status | wifi pass set | ota status | ota allow-downgrade");
 }
 
 bool parseFloat(const char* tok, float& out) {
@@ -211,8 +213,8 @@ void task(void*) {
           say("Line too long (max %u characters)", static_cast<unsigned>(sizeof(line) - 1));
         } else if (len > 0 && g_sensor != nullptr) {
           line[len] = '\0';
-          say("> %s", line);
-          execute(line);
+          if (!node_update::expectsSecret()) say("> %s", line);
+          if (!node_update::consoleLine(line, sizeof(line))) execute(line);
         }
         len = 0;
         overflow = false;

@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** Steps 1 to 4 are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, and the switch on the dash (not yet tried on the real boards). You can try them in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The car power supply is designed but not built yet. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** All five steps are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, the switch on the dash, and updates for the dash and knock node. The last two have not been tried on the real boards yet, and Wokwi can't show them end to end. You can try the first three in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The car power supply is designed but not built yet. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -49,6 +49,26 @@ On the page you'll see every log on the card (newest first, the one being record
 
 To go back to an older version on purpose, type `ota allow-downgrade` over USB first; it counts for the next update only. `ota status` shows which build is running, from which slot, and whether it's still waiting to be confirmed.
 
+## Updating the dash and the knock node
+
+You still only connect to Node A. You upload the file there, and Node A passes it to the other board over Wi-Fi. That board checks the signature itself before it installs anything.
+
+**Once per board (Node B and Node E), over USB:**
+
+1. Make your signing key first (see above), then build and upload `node_b` and `node_e` over USB. From then on they know your signature.
+2. Open the monitor for that board, type `wifi pass set` and enter the **same Wi-Fi password** as on Node A. It's stored on the board and never sent over CAN.
+3. Type `ota status` and `wifi status` to check that the key and the password are there.
+
+**Every update:**
+
+1. Build the board's env. The file to upload is `firmware_signed.bin` in `.pio/build/node_b/` or `.pio/build/node_e/`.
+2. Start a garage session and log in to the page. The board you're updating must be powered and on the CAN bus, with Node A in live mode.
+3. Under **Firmware update: the other boards**, pick the file for that board and press its upload button. Node A refuses a file made for a different board.
+4. The page shows each stage: joining, downloading, restarting. It can be slow to answer while the board downloads.
+5. The board restarts and keeps the new firmware after a minute of running cleanly. Otherwise it goes back to the old one, and the page says so.
+
+A board turns its own Wi-Fi on only for this, and only while it sees for itself that the engine is stopped (the dash also checks that the car isn't moving). If that changes halfway, it drops the update and keeps what it had.
+
 ## Power with the key off
 
 In the car, the engine node, dash, knock and GPS boxes are powered from your **latched relay**, not from the ignition switch ([[Board Layouts|Board-Layouts]] has the plan). So for a garage session you latch on and leave the ignition and fuel switches off: Wi-Fi has power, and the coil and Ignitor stay off. Node A still sees the key on its ignition sense wire, so it closes the SD card log at key-off and ends a session as soon as the key is turned on.
@@ -59,7 +79,8 @@ An earlier plan had a timer chip and an "expander" chip (MCP23008) hold the powe
 
 ## The other nodes
 
-- **Dash (Node B) and knock node (Node E):** later, you'd still only connect to Node A. You upload their firmware there, and Node A hands it to them. Each node checks your signature itself before installing.
+- **Dash (Node B) and knock node (Node E):** updated through Node A, as described above.
+- **GPS node (Node F):** USB only for now.
 - **Node C (immobilizer):** recommended to stay **USB only**, with its Wi-Fi switched off for good. It's the security node, so it shouldn't have a way in over the air.
 
 ## Decisions (James chose all the recommendations)
@@ -76,6 +97,6 @@ An earlier plan had a timer chip and an "expander" chip (MCP23008) hold the powe
 2. Signed firmware updates for Node A. **Built.**
 3. Ignition sense and key-off handling. **Built in the firmware;** the car supply is designed but not built.
 4. The dash's Wi-Fi switch, which also shows the network name to join. **Built,** not yet tried on the boards.
-5. Updates for the dash and knock node through Node A.
+5. Updates for the dash and knock node through Node A. **Built,** not yet tried on the boards.
 
 In Wokwi, the simulator can't make a Wi-Fi hotspot, so the test version joins Wokwi's own simulated network instead and you open the page at `http://localhost:8180` in your PC's browser while the simulation runs.

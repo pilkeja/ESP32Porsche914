@@ -10,6 +10,7 @@
 //   threshold <ratio>         knock when the reading is this many x the background
 //   rpm <min> <max>           monitor only in this speed range
 //   defaults                  back to the defaults in config.h
+//   wifi ..., ota ...         updates through Node A (src/node_update)
 // Every change is checked, saved to NVS and used at once.
 #pragma once
 

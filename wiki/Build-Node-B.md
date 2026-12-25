@@ -83,6 +83,10 @@ The strip is **not** wired to the dash. The dash board's only spare pin has a ca
 
 Node A must be in **live mode** to talk to the dash ([[Build Node A|Build-Node-A]]).
 
+## Updates over Wi-Fi
+
+After one more USB upload with your signing key made, and `wifi pass set` typed in the monitor, this board can also be updated from Node A's Wi-Fi page: see [[Wi-Fi and Updates|Wi-Fi-and-Updates]]. `wifi status` and `ota status` show whether it's ready. Its Wi-Fi is off at all other times.
+
 ## Common problems
 
 | What you see | Meaning |

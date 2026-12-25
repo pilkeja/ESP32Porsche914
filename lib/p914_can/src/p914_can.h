@@ -31,7 +31,9 @@ namespace p914 {
 //     status from Node C; byte 6 of 0x301 is reserved
 // 12: command 3 "garage Wi-Fi" (0x602 -> Node A, reply 0x681); byte 7 of the
 //     0x1F0 node health record is the garage Wi-Fi state
-constexpr uint8_t kProtocolVersion = 12;
+// 13: command 4 "update available" (0x601, Node A -> Node B or E) and its status
+//     replies (0x682, 0x685)
+constexpr uint8_t kProtocolVersion = 13;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -84,6 +86,7 @@ constexpr uint16_t kAllIds[] = {
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        kIdSecurity,
     cmdId(kNodeSecurity), replyId(kNodeSecurity), heartbeatId(kNodeSecurity), cmdId(kNodeDash),
     cmdId(kNodeGps),     cmdId(kNodeChassis), cmdId(kNodeKnock),   replyId(kNodeEngine),
+    cmdId(kNodeEngine),
     replyId(kNodeDash),  replyId(kNodeGps),   replyId(kNodeChassis), replyId(kNodeKnock),
     heartbeatId(kNodeEngine), heartbeatId(kNodeDash), heartbeatId(kNodeGps),
     heartbeatId(kNodeChassis), heartbeatId(kNodeKnock),
@@ -497,6 +500,7 @@ constexpr uint8_t kSelfTestEcho = 0;  // reply only: boot-time CAN path check
 constexpr uint8_t kSetInstalled = 1;  // B -> A: switch sensor channels installed or not
 constexpr uint8_t kSetFuel = 2;       // B -> A: set the fuel blend that goes into the log
 constexpr uint8_t kGarageWifi = 3;    // B -> A: garage Wi-Fi off, on, or just say
+constexpr uint8_t kUpdateAvailable = 4;  // A -> B or E: fetch your new firmware from Node A
 }  // namespace cmd
 
 enum class CmdResult : uint8_t {
@@ -640,6 +644,56 @@ constexpr CmdResult checkGarageWifi(uint8_t sender, const GarageWifi& req, bool 
          : (req.action == WifiAction::kOn && engine_running) ? CmdResult::kEngineRunning
                                                             : CmdResult::kOk;
 }
+
+// ---------------------------------------------------------------------------
+// Command 4, update available (0x601, Node A -> Node B or Node E).
+// params: [u32 image_bytes][u16 ssid_suffix]
+// Node A holds a firmware file for the target node and has its hotspot open.
+// The target decides for itself: its own evidence that the engine is
+// stopped, then its own signature, node and version checks.
+// Reply (0x682 / 0x685), first as the answer and then once a second and on
+// every change until it is over: data [u8 stage][u8 fail][u8 percent][u8 rsv 0 x2]
+// Node A repeats the command until the first reply; repeats are harmless.
+// No password is ever sent: the target has its own copy, set over USB.
+// ---------------------------------------------------------------------------
+enum class UpdateStage : uint8_t {
+  kIdle = 0,
+  kJoining = 1,      // joining Node A's hotspot
+  kDownloading = 2,  // percent counts
+  kRestarting = 3,   // installed, signature OK, restarting into it
+  kKept = 4,         // the new firmware ran 60 s and is kept
+  kRolledBack = 5,   // the new firmware failed; the old one is back
+  kFailed = 6,       // nothing changed: see fail
+};
+
+enum class UpdateFail : uint8_t {
+  kNone = 0,
+  kBoardFailed = 1,    // the target's boot check failed: no radio
+  kEngine = 2,         // the target sees the engine turn or the car move
+  kNoPassword = 3,     // the hotspot password was never set on the target
+  kNoKey = 4,          // the target's firmware has no signing key built in
+  kJoin = 5,           // could not join the hotspot (wrong password, too far)
+  kDownload = 6,       // the download stopped
+  kWrongFile = 7,      // not a firmware for this node
+  kNotNewer = 8,       // same or older build
+  kBadSignature = 9,
+  kFlash = 10,         // could not write or start the new firmware
+};
+
+struct UpdateOffer {
+  uint8_t target = 0;
+  uint32_t image_bytes = 0;
+  uint16_t ssid_suffix = 0;
+};
+
+struct UpdateStatus {
+  UpdateStage stage = UpdateStage::kIdle;
+  UpdateFail fail = UpdateFail::kNone;
+  uint8_t percent = 0;
+};
+
+// Nodes that take updates from Node A. Never Node C (docs/wifi_service.md).
+constexpr bool takesUpdates(uint8_t node) { return node == kNodeDash || node == kNodeKnock; }
 
 // ---------------------------------------------------------------------------
 // 0x400 shift light (Node B -> Node C), 20 Hz
@@ -923,6 +977,12 @@ Command makeGarageWifi(uint8_t sender, const GarageWifi& in);
 bool decodeGarageWifi(const Command& in, GarageWifi& out);
 Reply makeGarageWifiReply(uint8_t to_node, const GarageWifiReply& in);
 bool decodeGarageWifiReply(const Reply& in, GarageWifiReply& out);
+
+Command makeUpdateOffer(const UpdateOffer& in);
+// Only an offer sent by Node A to a node that takes updates decodes.
+bool decodeUpdateOffer(const Command& in, UpdateOffer& out);
+Reply makeUpdateStatus(uint8_t node, const UpdateStatus& in);
+bool decodeUpdateStatus(const Reply& in, UpdateStatus& out);  // in.sender = the node
 
 void packHeartbeat(uint8_t node, const Heartbeat& in, CanFrame& out);
 // On success `node` receives the sender's node number.

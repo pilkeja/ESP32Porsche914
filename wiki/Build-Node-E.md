@@ -37,7 +37,7 @@ You should see:
 ```
 === P914 Node E - knock monitor ===
 ...
-Protocol version 12, node ..., bench mode
+Protocol version 13, node ..., bench mode
 ...
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
 ```
@@ -57,6 +57,10 @@ Node E uses Node A's setting: `kCanSelfTestLoopback` in `src/node_a/config.h`. I
 | 11 / 12 / 13 / 14 / 15 / 16 | The TPIC8101 knock chip (through the level shifter: it's a 5 V part) |
 
 The TPIC8101 runs on 5 V and the ESP32 doesn't tolerate 5 V, so it always goes through the level shifter and divider in `docs/architecture.md` ("Node E"). Never wire it straight to the pins.
+
+## Updates over Wi-Fi
+
+After one more USB upload with your signing key made, and `wifi pass set` typed in the monitor, this board can also be updated from Node A's Wi-Fi page: see [[Wi-Fi and Updates|Wi-Fi-and-Updates]]. `wifi status` and `ota status` show whether it's ready. Its Wi-Fi is off at all other times.
 
 ## Common problems
 

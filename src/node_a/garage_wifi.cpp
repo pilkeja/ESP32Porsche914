@@ -8,6 +8,7 @@
 #include <esp_random.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +19,7 @@
 
 #include "config.h"
 #include "logger.h"
+#include "node_updates.h"
 #include "ota_update.h"
 #include "power_hold.h"
 #include "settings.h"
@@ -180,16 +182,16 @@ void formatSize(uint32_t bytes, char* out, size_t cap) {
 
 // Upload with a progress line; the page reloads to show the result.
 constexpr const char* kUploadScript =
-    "<script>function up(){var f=document.getElementById('fw').files[0];if(!f)return;"
-    "var s=document.getElementById('st');var x=new XMLHttpRequest();"
+    "<script>function up(n){var f=document.getElementById('fw'+n).files[0];if(!f)return;"
+    "var s=document.getElementById('st'+n);var x=new XMLHttpRequest();"
     "x.upload.onprogress=function(e){s.textContent='Uploading '+Math.round(100*e.loaded/e.total)+"
     "'%. Keep this page open.';};"
     "x.onload=function(){s.textContent=x.responseText;setTimeout(function(){location.reload();},1500);};"
     "x.onerror=function(){s.textContent='Upload failed: connection lost.';};"
-    "x.open('POST','/ota');x.send(f);s.textContent='Uploading...';}</script>";
+    "x.open('POST','/ota?node='+n);x.send(f);s.textContent='Uploading...';}</script>";
 
 void sendFirmwareSection(httpd_req_t* req, const ota_update::Status& ota_st) {
-  sendf(req, "<h3>Firmware update</h3>");
+  sendf(req, "<h3>Firmware update: Node A (this board)</h3>");
   if (ota_st.pending_verify) {
     sendf(req, "<p class=note>This firmware is new: it is kept once it has run for 60 s. A reset "
                "before then goes back to the previous firmware.</p>");
@@ -214,9 +216,32 @@ void sendFirmwareSection(httpd_req_t* req, const ota_update::Status& ota_st) {
   sendf(req, "<p>Choose <b>firmware_signed.bin</b> from the build folder. Only files signed with "
              "your key, built for Node A and newer than this one are accepted.%s</p>",
         ota_st.downgrade_allowed ? " Older builds are allowed once (ota allow-downgrade)." : "");
-  sendf(req, "<p><input type=file id=fw accept=.bin> <button onclick=up()>Install</button></p>"
-             "<p id=st></p>");
-  sendRaw(req, kUploadScript);
+  sendf(req, "<p><input type=file id=fwa accept=.bin> <button onclick=\"up('a')\">Install</button>"
+             "</p><p id=sta></p>");
+}
+
+// Node B and Node E: the file goes to Node A, which hands it on.
+void sendNodeUpdateSection(httpd_req_t* req) {
+  sendf(req, "<h3>Firmware update: the other boards</h3>");
+  char text[128];
+  node_updates::describe(text, sizeof(text));
+  if (text[0] != '\0') sendf(req, "<p class=note>%s</p>", text);
+  if (node_updates::inProgress()) {
+    sendRaw(req, "<p class=muted>This page refreshes by itself. Keep the key off and the power on."
+                 "</p><script>setTimeout(function(){location.reload();},3000);</script>");
+    return;
+  }
+  sendf(req, "<p>Choose the board's own <b>firmware_signed.bin</b>. The board fetches it from here "
+             "and checks your signature itself.</p>");
+  static constexpr struct {
+    char id;
+    const char* name;
+  } kBoards[] = {{'b', "Dash (node_b)"}, {'e', "Knock node (node_e)"}};
+  for (const auto& b : kBoards) {
+    sendf(req, "<p>%s: <input type=file id=fw%c accept=.bin> <button onclick=\"up('%c')\">Install"
+               "</button></p><p id=st%c></p>",
+          b.name, b.id, b.id, b.id);
+  }
 }
 
 esp_err_t sendMainPage(httpd_req_t* req) {
@@ -282,7 +307,9 @@ esp_err_t sendMainPage(httpd_req_t* req) {
     }
     sendf(req, "</table>");
   }
+  sendRaw(req, kUploadScript);
   sendFirmwareSection(req, ota_st);
+  sendNodeUpdateSection(req);
   sendf(req, "<form method=post action=/logout><p><button>Log out</button></p></form>"
              "</body></html>");
   return httpd_resp_send_chunk(req, nullptr, 0);
@@ -449,40 +476,38 @@ esp_err_t replyText(httpd_req_t* req, const char* status, const char* text) {
   return httpd_resp_send(req, text, HTTPD_RESP_USE_STRLEN);
 }
 
-esp_err_t handleOta(httpd_req_t* req) {
-  noteRequest();
-  if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "Log in first.");
-  struct Busy {
-    Busy() { g_updating = true; }
-    ~Busy() { g_updating = false; }
-  } busy;
-  ota_update::Result why = ota_update::Result::kOk;
-  if (!ota_update::startUpload(req->content_len, why)) {
-    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(why));
-    return replyText(req, "400 Bad Request", g_notice);
+// Which node a request is for: "?node=a|b|e". 0 if it names none of them.
+uint8_t nodeOf(httpd_req_t* req) {
+  char query[16] = {};
+  char id[4] = {};
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+      httpd_query_key_value(query, "node", id, sizeof(id)) != ESP_OK || id[1] != '\0') {
+    return 0;
   }
+  switch (id[0]) {
+    case 'a': return p914::kNodeEngine;
+    case 'b': return p914::kNodeDash;
+    case 'e': return p914::kNodeKnock;
+    default: return 0;
+  }
+}
+
+// Read the uploaded file and hand it on piece by piece. False if it stopped:
+// connection lost, session ended (key on, engine turning, time up) or `write`
+// failed.
+bool receiveFile(httpd_req_t* req, bool (*write)(const uint8_t*, size_t)) {
   size_t got = 0;
   size_t next_print = cfg::kOtaProgressBytes;
   uint8_t timeouts = 0;
-  bool ok = true;
   while (got < req->content_len) {
-    if (!g_open) {  // session ended (key on, engine turning, time up)
-      ok = false;
-      break;
-    }
+    if (!g_open) return false;
     const size_t want = req->content_len - got < sizeof(g_chunk) ? req->content_len - got
                                                                  : sizeof(g_chunk);
     const int n = httpd_req_recv(req, reinterpret_cast<char*>(g_chunk), want);
     if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 3) continue;
-    if (n <= 0) {
-      ok = false;
-      break;
-    }
+    if (n <= 0) return false;
     timeouts = 0;
-    if (!ota_update::writeUpload(g_chunk, static_cast<size_t>(n))) {
-      ok = false;
-      break;
-    }
+    if (!write(g_chunk, static_cast<size_t>(n))) return false;
     got += static_cast<size_t>(n);
     noteRequest();
     if (got >= next_print) {
@@ -491,6 +516,65 @@ esp_err_t handleOta(httpd_req_t* req) {
       next_print += cfg::kOtaProgressBytes;
     }
   }
+  return true;
+}
+
+esp_err_t handleNodeOta(httpd_req_t* req, uint8_t node) {
+  const char* why = "";
+  if (!node_updates::startUpload(node, req->content_len, &why)) {
+    snprintf(g_notice, sizeof(g_notice), "Not sent: %s.", why);
+    return replyText(req, "400 Bad Request", g_notice);
+  }
+  if (!receiveFile(req, &node_updates::writeUpload)) {
+    node_updates::abortUpload();
+    snprintf(g_notice, sizeof(g_notice), "Not sent: the upload stopped before the end.");
+    return ESP_FAIL;  // closes the connection; the browser reports the failure
+  }
+  if (!node_updates::finishUpload(ssidSuffix(), nowMs(), &why)) {
+    snprintf(g_notice, sizeof(g_notice), "Not sent: %s.", why);
+    return replyText(req, "400 Bad Request", g_notice);
+  }
+  return replyText(req, "200 OK", "Uploaded. Telling the board to fetch it...");
+}
+
+// The file for the node being updated. No login: the node has no web
+// password, the file holds no secret, and it is served only while that
+// node's update is running.
+esp_err_t handleNodeImage(httpd_req_t* req) {
+  noteRequest();
+  size_t len = 0;
+  const uint8_t* file = g_open ? node_updates::image(nodeOf(req), len) : nullptr;
+  if (file == nullptr) return httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Nothing to fetch");
+  commonHeaders(req);
+  httpd_resp_set_type(req, "application/octet-stream");
+  for (size_t sent = 0; sent < len; sent += cfg::kGarageChunkBytes) {
+    if (!g_open) return ESP_FAIL;
+    const size_t n = len - sent < cfg::kGarageChunkBytes ? len - sent : cfg::kGarageChunkBytes;
+    if (httpd_resp_send_chunk(req, reinterpret_cast<const char*>(file + sent),
+                              static_cast<ssize_t>(n)) != ESP_OK) {
+      return ESP_FAIL;
+    }
+    noteRequest();
+  }
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+esp_err_t handleOta(httpd_req_t* req) {
+  noteRequest();
+  if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "Log in first.");
+  struct Busy {
+    Busy() { g_updating = true; }
+    ~Busy() { g_updating = false; }
+  } busy;
+  const uint8_t node = nodeOf(req);
+  if (node == 0) return replyText(req, "400 Bad Request", "Which board?");
+  if (node != p914::kNodeEngine) return handleNodeOta(req, node);
+  ota_update::Result why = ota_update::Result::kOk;
+  if (!ota_update::startUpload(req->content_len, why)) {
+    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(why));
+    return replyText(req, "400 Bad Request", g_notice);
+  }
+  const bool ok = receiveFile(req, &ota_update::writeUpload);
   if (!ok) {
     ota_update::abortUpload();
     snprintf(g_notice, sizeof(g_notice), "Not installed: %s.",
@@ -530,6 +614,7 @@ bool startServer() {
   config.task_priority = cfg::kGarageTaskPrio;
   config.stack_size = cfg::kGarageTaskStack;
   config.max_open_sockets = 4;
+  config.max_uri_handlers = 12;
   config.lru_purge_enable = true;
   config.recv_wait_timeout = cfg::kGarageSocketTimeoutS;
   config.send_wait_timeout = cfg::kGarageSocketTimeoutS;
@@ -546,7 +631,7 @@ bool startServer() {
       {"/", HTTP_GET, handleRoot},          {"/login", HTTP_POST, handleLogin},
       {"/logout", HTTP_POST, handleLogout}, {"/dl", HTTP_GET, handleDownload},
       {"/delete", HTTP_POST, handleDelete}, {"/ota", HTTP_POST, handleOta},
-      {"/restart", HTTP_POST, handleRestart},
+      {"/restart", HTTP_POST, handleRestart}, {"/fw", HTTP_GET, handleNodeImage},
   };
   for (const Route& r : kRoutes) {
     httpd_uri_t h = {};  // the server copies it
@@ -570,6 +655,7 @@ void stopRadio() {
     g_server = nullptr;
   }
   g_token[0] = '\0';
+  node_updates::release();  // the server is gone: nobody reads the file any more
   if (g_network == Network::kHotspot) {
     WiFi.AP.end();
   } else {
@@ -624,6 +710,35 @@ bool startRadio() {
     Serial.printf("[WIFI] joining %s (Wokwi)...\r\n", cfg::kGarageWokwiSsid);
   }
   return true;
+}
+
+// The hotspot has a second place only for the node being updated. At any other
+// time the device that came first stays and a second one is sent away.
+void enforceOneDevice() {
+  static uint8_t first[6] = {};
+  static bool have_first = false;
+  if (!g_radio || g_network != Network::kHotspot) {
+    have_first = false;
+    return;
+  }
+  wifi_sta_list_t list = {};
+  if (esp_wifi_ap_get_sta_list(&list) != ESP_OK) return;
+  bool first_here = false;
+  for (int i = 0; i < list.num; ++i) {
+    if (have_first && memcmp(list.sta[i].mac, first, sizeof(first)) == 0) first_here = true;
+  }
+  if (!first_here) {
+    have_first = list.num > 0 && !node_updates::active();
+    if (have_first) memcpy(first, list.sta[0].mac, sizeof(first));
+  }
+  if (!have_first || list.num < 2 || node_updates::active()) return;
+  for (int i = 0; i < list.num; ++i) {
+    if (memcmp(list.sta[i].mac, first, sizeof(first)) == 0) continue;
+    uint16_t aid = 0;
+    if (esp_wifi_ap_get_sta_aid(list.sta[i].mac, &aid) == ESP_OK && aid != 0) {
+      esp_wifi_deauth_sta(aid);
+    }
+  }
 }
 
 bool credentialsFor(Network n) {
@@ -746,6 +861,8 @@ void task(void*) {
                         : "");
     }
     ota_update::service(now);
+    node_updates::service(now);
+    enforceOneDevice();
     if (g_restart.exchange(false) && g_session.radioOn()) {
       Serial.println("[OTA] restarting into the new firmware");
       stopRadio();
@@ -842,7 +959,7 @@ uint8_t wifiStatusByte() {
   if (st.state == garage::State::kWaiting) {
     state = p914::WifiState::kWaiting;
   } else if (st.state == garage::State::kOn) {
-    state = g_updating        ? p914::WifiState::kUpdating
+    state = g_updating || node_updates::active() ? p914::WifiState::kUpdating
             : st.devices > 0 ? p914::WifiState::kConnected
                              : p914::WifiState::kOn;
   }

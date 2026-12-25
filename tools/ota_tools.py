@@ -1,9 +1,9 @@
 # ota_tools.py - PlatformIO extra script for signed firmware updates
-# (docs/wifi_service.md "Firmware updates"). Used by env:node_a.
+# (docs/wifi_service.md "Firmware updates"). Used by env:node_a, node_b and node_e.
 #
 # 1. Build number: writes $BUILD_DIR/p914_generated/p914_build_stamp.h with
 #    the build time in Unix seconds, so every build has a higher number than
-#    the one before. Only src/node_a/main.cpp includes it.
+#    the one before. Only each node's main.cpp includes it.
 # 2. Signing key: your private key lives OUTSIDE the project, in
 #    <your home folder>/.p914/ota_signing_key.pem (override with the
 #    environment variable P914_SIGNING_KEY). Its public half is written next

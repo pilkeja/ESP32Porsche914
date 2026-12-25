@@ -1,6 +1,6 @@
 # P914 CAN message map
 
-Protocol version 12 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0; 10: shift light frame 0x400 from the dash to Node C; 11: 0x050, 0x300 and 0x301 come from the new GPS node, Node F, with heartbeat 0x706, byte 6 of 0x301 is reserved, and Node C sends its immobilizer state in 0x310; 12: command 3 "garage Wi-Fi" from the dash to Node A, and the garage Wi-Fi state in byte 7 of the 0x1F0 node health record). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
+Protocol version 13 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup record in 0x1F0, index 0xFD; 4: thermocouple records in 0x1F0, index 6-8, and a four-slot rotation; 5: Node E knock monitor, 0x110, 0x111 and heartbeat 0x705; 6: immobilizer mode 4 "block pending" in 0x301; 7: command and reply layouts, command 1 "set installed" from the dash to Node A; 8: air 0x106 and fuel blend 0x107 from Node A, command 2 "set fuel" from the dash to Node A; 9: 0x105 EGT cylinders 3&4 and transmission temperature from Node A, sensor channels 13 and 14, thermocouple record for index 14 in 0x1F0; 10: shift light frame 0x400 from the dash to Node C; 11: 0x050, 0x300 and 0x301 come from the new GPS node, Node F, with heartbeat 0x706, byte 6 of 0x301 is reserved, and Node C sends its immobilizer state in 0x310; 12: command 3 "garage Wi-Fi" from the dash to Node A, and the garage Wi-Fi state in byte 7 of the 0x1F0 node health record; 13: command 4 "update available" from Node A, 0x601, and its status replies on 0x682 and 0x685). This file, [`p914.dbc`](p914.dbc) and `lib/p914_can` change together in one commit.
 
 ## Rules
 
@@ -18,7 +18,7 @@ Protocol version 12 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup
 
 | Node | ID | Sends |
 |---|---|---|
-| A: Engine bay | 1 | 0x100-0x10F, 0x120-0x1FF, 0x681, heartbeat 0x701 |
+| A: Engine bay | 1 | 0x100-0x10F, 0x120-0x1FF, 0x601, 0x681, heartbeat 0x701 |
 | B: Dash | 2 | 0x400, 0x602, 0x682, heartbeat 0x702 |
 | C: Security / cellular | 3 | 0x310-0x3FF, 0x603, 0x683, heartbeat 0x703 |
 | D: Chassis (future) | 4 | 0x200-0x2FF, 0x604, 0x684, heartbeat 0x704 |
@@ -46,7 +46,7 @@ Protocol version 12 (2: board check record in 0x1F0, index 0xFE; 3: sensor setup
 | 0x301 | F | 5 Hz | [u16 speed_kph_x10][u16 heading_x10][u8 sats][u8 fix_type][u8 rsv 0xFF][u8 seq] |
 | 0x310 | C | 5 Hz | [u8 immobilizer_state][u8 rsv 0xFF x6][u8 seq] |
 | 0x400 | B | 20 Hz | [u8 flags: bit0 RPM lights on, bit1 alert takes over, bit2 alert flash red][u8 brightness_pct][5 x u8 rsv 0][u8 seq] |
-| 0x600 + node | B, C, D, E, F | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
+| 0x600 + node | A, B, C, D, E, F | on demand | [u8 target_node][u8 cmd_id][u8 param0..5]; commands in the table below |
 | 0x680 + node | A, B, C, D, E, F | reply | [u8 to_node][u8 cmd_id][u8 result][u8 data0..4] |
 | 0x700 + node | all | 1 Hz | [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node specific] |
 
@@ -58,9 +58,9 @@ A node acts only on a command whose `target_node` is itself and reads only a rep
 |---|---|---|---|
 | 0 | (reply only) | | Self-test echo at boot, `to_node` = the sender itself |
 | 1 set installed | B (0x602) to A, reply 0x681 | [u16 change_mask][u16 installed_bits][u8 token][u8 rsv 0] | [u16 installed_mask][u8 token][u8 rsv 0][u8 rsv 0] |
-
 | 2 set fuel | B (0x602) to A, reply 0x681 | [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane][u8 token][u8 rsv 0][u8 rsv 0] | [u8 fuel1_pct][u8 fuel1_octane][u8 fuel2_octane] as saved now (0xFF each while never set)[u8 token] |
 | 3 garage Wi-Fi | B (0x602) to A, reply 0x681 | [u8 action: 0 off, 1 on, 2 query][u8 token][u8 rsv 0 x4] | [u8 wifi][u16 ssid_suffix][u8 token][u8 rsv 0] |
+| 4 update available | A (0x601) to B or E, reply 0x682 / 0x685 | [u32 image_bytes][u16 ssid_suffix] | [u8 stage][u8 fail][u8 percent][u8 rsv 0 x2], repeated while the update runs |
 
 Reply `result`: 0 ok, 1 unknown command, 2 bad parameter, 3 not allowed (this sender may not send it), 4 engine running, 5 busy (send it again shortly), 6 save failed.
 
@@ -84,6 +84,7 @@ Estimated load: about 253 frames/s, roughly 33 kbit/s or about 7% of the bus (ab
 - **Blocked node:** when Node A's board check fails it sends only its heartbeat (`node_state` 3 = fault) and 0x1F0. If its CAN loopback check failed it sends nothing at all.
 - **Set installed (command 1, 0x602 to Node A, reply 0x681):** sent by the dash Sensors screen. Every sensor channel whose bit is set in `change_mask` becomes installed (its bit in `installed_bits` is 1) or not installed (0); the other channels keep their setting. Bits are the 0x1F0 sensor setup bits (0 RPM ... 14 EGT 3-4). Node A saves the result in NVS and answers with its `installed_mask` after the command and the command's `token`, so the dash can match the answer and shows Node A's real list even when the command is refused. Node A refuses it with: not allowed when the sender is not Node B; bad parameter when `change_mask` is 0, names a channel above 14, or `installed_bits` has a bit outside `change_mask`; engine running while RPM is installed and the engine turns (settings change only when stopped, as on the dash); busy when it comes less than 250 ms after the previous accepted one (an NVS wear guard); save failed when NVS could not be written (nothing changed). The command sets absolute values, so the dash simply sends it again after 0.5 s without an answer, or after busy, up to 4 times. The new list also shows in the next 0x1F0 sensor setup record. While Node A runs its self-test loopback (bench and Wokwi), its console command `dash install <name> on|off` sends this command itself so the whole path can be tested without Node B.
 - **Garage Wi-Fi (command 3, and the `wifi` byte):** `wifi` = state in bits 0-3, reason in bits 4-7. States: 0 off, 1 waiting (asked for, radio still off), 2 on (no device yet), 3 device connected, 4 firmware file being installed. Reasons: 0 none, 1 switched off, 2 board check failed, 3 passwords not set, 4 ignition sense not fitted, 5 RPM not installed, 6 key on, 7 engine turning, 8 car moving, 9 waiting out the 5 s settle time, 10 request expired, 11 no device for 15 min, 12 60 min limit. `ssid_suffix` = the four hex digits of the hotspot name `P914-xxxx`. Action 1 only asks for a session: Node A's own rules still decide when the radio starts ([wifi_service.md](wifi_service.md#when-wi-fi-may-be-on)). Refused with: not allowed when the sender is not Node B; bad parameter for another action; engine running for "on" while the engine turns. "Off" and "query" are never refused. The dash sends a switch again after 0.5 s without an answer, up to 4 times, and queries once a second while its Wi-Fi screen is open. No password or credential is ever sent on CAN.
+- **Update available (command 4):** Node A holds a firmware file for the target and has its hotspot open. It repeats the command every second until the first reply, for 10 s at most. The target answers once a second and on every change: `stage` 1 joining the hotspot, 2 downloading (`percent` counts), 3 installed and restarting, 4 new firmware kept, 5 rolled back to the old one, 6 failed. `fail`: 1 board check failed, 2 engine turning or car moving (its own evidence), 3 hotspot password not set on it, 4 no signing key built in, 5 could not join, 6 download stopped, 7 not a firmware for this node, 8 not newer, 9 bad signature, 10 flash. Stages 4 and 5 come after the restart, three times, so nobody has to ask. `result` is 0, or 3 (not allowed) with stage 6. Never sent to Node C. A target acts only on an offer from Node A, and the offer is only an invitation: the target checks the signature itself. No password is sent.
 - **0x681 / 0x683 / 0x685 / 0x686 self-test echo:** at boot Node A (and Nodes C, E and F) sends a few frames on its own reply ID (0x681, 0x683, 0x685, 0x686) with `to_node` = itself and `cmd_id` 0, in self-test mode, to check its CAN path. Receivers ignore replies not addressed to them.
 - **0x301 `fix_type`:** 0 no fix, 2 = 2D, 3 = 3D, 0xFF not available.
 - **0x300 / 0x301 without a fix:** latitude and longitude 0x7FFFFFFF, speed and heading 0xFFFF; `sats` and `fix_type` are 0xFF when no GPS data arrives at all.
