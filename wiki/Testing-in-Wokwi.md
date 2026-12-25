@@ -119,13 +119,13 @@ Wokwi's card can't be pulled out mid-run, so "no card", "card full" and real pow
 
 ## 11. Try Node C (security board)
 
-Node C has its own firmware and its own simulator set-up. It is built for the LILYGO T-SIM7080G (an ESP32-S3). The simulator has no modem and no power chip, so only the immobilizer part can be tried here. The BN-220 GPS moved to its own node, so Node C has no GPS and no speed.
+Node C has its own firmware and its own simulator set-up. It is built for the LILYGO T-SIM7080G (an ESP32-S3). The simulator has no modem and no power chip, so only the immobilizer and the pretend text messages can be tried here. The BN-220 GPS moved to its own node, so Node C has no GPS and no speed.
 
 1. In the blue bar at the bottom, click the environment name (it says `Default` or `env:node_a`) and pick **env:node_c_wokwi** (the simulator build of Node C; `env:node_c` is the one for the real board). Click **✓** to build. It should end with **SUCCESS**.
 2. Press **F1** > **Wokwi: Select Config File** > `wokwi/node_c/wokwi.toml`.
 3. **F1** > **Wokwi: Start Simulator**.
 
-You should see the board check, then `CAN: started`, `GPS: none on Node C ...`, `Immobilizer: mode DISARMED ...`, and every 5 seconds a line like:
+You should see the board check, then `CAN: started`, `Immobilizer: mode DISARMED ...`, and every 5 seconds a line like:
 
 ```
 [NODE C] state=1 relay=OFF | CAN RUNNING tx=5 ... | heartbeats rx=5 from [C]
@@ -137,10 +137,10 @@ The simulator only partly copies the CAN part of the chip. If the board check sh
 
 **Shift light:** above the board is a row of 28 LEDs. Type `leds test` in the serial monitor and press Enter: it fills from both ends for about a second, green, then yellow, then red. It stays dark otherwise, because the simulator has no Node A sending RPM.
 
-**The immobilizer:** next to the board there is a slide switch (the ignition key), a relay module (the kill relay), an orange LED ("coil fed": lit means the engine could run), a black push button (the hidden release button) and a slider labelled "Car 12 V (scaled)" (not used by the firmware yet). Every 5 seconds you'll also see:
+**The immobilizer:** next to the board there is a slide switch (the ignition key), a relay module (the kill relay), an orange LED ("coil fed": lit means the engine could run), a black push button (the hidden release button) and a slider labelled "Car 12 V (scaled)" (not used by the firmware: the low-battery rule is off until the real divider is wired). Every 5 seconds you'll also see:
 
 ```
-[IMMOB] mode=DISARMED relay=OFF key=OFF circuit=dead speed=unknown (no GPS) button=NOT SET blocked=0 fault=none
+[IMMOB] mode=DISARMED relay=OFF key=OFF circuit=dead keyoff=5s button=NOT SET blocked=0 fault=none
 ```
 
 If it says `key=ON` at the start, slide the switch to the other side. Click in the serial monitor to type commands, and press Enter after each one. Try this:
@@ -150,7 +150,9 @@ If it says `key=ON` at the start, slide the switch to the other side. Click in t
 3. **Release with the button:** type `button set`, then type a 4-digit code using digits 1 to 9 (for example one you make up just for the simulator) and press Enter. With the key ON, click the button: tap the number of the first digit, wait about a second, tap the second digit, and so on. After the last digit and a short pause: `button code OK: RELEASE done`. A wrong code says `wrong button code (1 of 3)`; three in a row lock it for 15 minutes.
 4. **Power cut:** stop and start the simulator. The mode comes back from memory (`Immobilizer: mode ... from NVS`). Type `immob disarm` when you're done.
 
-**Not possible yet:** the car never reaches "immobilized" in this build, because the old rule needed a GPS speed and the new rule (key off for 2 minutes) is not built yet. A `kill` stays at "block pending". That rule is the next Node C change.
+5. **Block a start:** type `immob arm`, key OFF, wait 2 minutes, type `immob kill`: `immobilized`. Turn the key ON: the relay clicks and the LED stays dark. Off and on again: still blocked. Type `immob release` to let it start.
+
+**Pretend text messages:** type `phone add`, then a made-up number such as `+447700900001`. Type `secret set`, then a made-up passphrase. Now `sms +447700900001 kill yourpassphrase` prints a reply asking for `YES` and a number; send that with `sms +447700900001 YES 1234` (using the number shown).
 
 `immob status` prints the status line straight away, and `help` lists the commands. The relay check (the "circuit" in the status line) is wired through the relay too, so it agrees with the relay and never shows a fault in the simulator; the fault cases are covered by the PC unit tests.
 

@@ -6,16 +6,17 @@
 //   1. the mode is Immobilized (Block pending becomes Immobilized when 3 holds),
 //   2. the key has just gone from off to on (a fresh key-on: the engine
 //      cannot be running), judged from the local ignition input only,
-//   3. the car is stationary: a trusted GPS speed under 3 km/h for 10 s, or,
-//      with no trusted speed, the key off for 2 min and the last good fix
-//      stationary. An Immobilized car stays blocked without GPS, unless the
-//      GPS showed it moving in the last 10 s.
+//   3. the car is stationary: the key has been off for at least 2 minutes, or
+//      the engine has had no chance to run since the last block (the relay
+//      held the circuit open every time the key was on since). Without the
+//      second part, turning the key off and straight on again would start an
+//      Immobilized car.
 // It then holds while the key stays on and drops when the key goes off. It
 // never energizes while the key was already on (a running engine is never
-// cut), never in Disarmed or Fault, and nothing from CAN is an input.
+// cut), never in Disarmed or Fault. No GPS and nothing from CAN is an input.
 //
 // No Arduino or ESP-IDF headers: built and unit tested on the native
-// platform. The Node C driver reads the pins and the GPS, calls update()
+// platform. The Node C driver reads the pins, calls update()
 // every 10 ms and drives the relay from the result.
 #pragma once
 
@@ -23,7 +24,7 @@
 
 namespace immob {
 
-// Saved in NVS and sent in 0x301 (same numbers as p914::ImmobilizerMode).
+// Saved in NVS and sent in 0x310 (same numbers as p914::ImmobilizerMode).
 enum class Mode : uint8_t {
   kDisarmed = 0,      // security off; KILL refused; relay never energizes
   kArmed = 1,         // a confirmed KILL can block the car
@@ -36,10 +37,7 @@ Mode modeFromByte(uint8_t b);
 
 struct Config {
   uint32_t key_debounce_ms = 20;         // ignition input must be steady this long
-  uint32_t stationary_max_mms = 833;     // 3 km/h
-  uint32_t stationary_hold_ms = 10000;   // trusted and stationary this long
-  uint32_t key_off_min_ms = 120000;      // no-fix rule: key off at least 2 min
-  uint32_t moving_memory_ms = 10000;     // a trusted "moving" reading counts this long
+  uint32_t key_off_min_ms = 120000;      // rule 3: key off at least 2 min
   bool feedback_fitted = true;           // relay feedback input wired
   uint32_t feedback_settle_ms = 300;     // ignore feedback after key or relay changes
   uint32_t feedback_fault_ms = 500;      // disagreement this long = fault
@@ -50,8 +48,6 @@ struct Inputs {
   uint32_t now_ms = 0;
   bool key_on = false;         // ignition sense, raw (debounced here)
   bool feedback_live = false;  // relay load side has voltage
-  bool gps_trusted = false;    // fix, fresh and accurate (gps::speedTrusted)
-  uint32_t gps_speed_mms = 0;  // ground speed, used only when trusted
 };
 
 // Things the firmware reports (console now, SMS alerts in step 4).
@@ -60,7 +56,7 @@ constexpr uint16_t kModeChanged = 1u << 0;     // save the mode to NVS
 constexpr uint16_t kKeyOnWhileArmed = 1u << 1; // rate-limited
 constexpr uint16_t kRestartBlocked = 1u << 2;  // relay energized at a fresh key-on
 constexpr uint16_t kBlockWaiting = 1u << 3;    // fresh key-on, block pending, not safe yet
-constexpr uint16_t kBlockSkipped = 1u << 4;    // Immobilized, but GPS shows the car moving
+constexpr uint16_t kKeyOnTooSoon = 1u << 4;    // Immobilized, but the key was off under 2 min
 constexpr uint16_t kFault = 1u << 5;           // relay feedback disagrees: relay held off
 }  // namespace event
 
@@ -106,10 +102,10 @@ class Immobilizer {
   Fault fault() const { return fault_; }
   bool keyOn() const { return key_on_; }
   bool relayOn() const { return relay_on_; }
-  bool stationaryFresh(uint32_t now_ms) const;  // trusted, under 3 km/h for 10 s
-  bool movingRecently(uint32_t now_ms) const;   // trusted "moving" within 10 s
   bool safeToBlock(uint32_t now_ms) const;      // rule 3 above, for a key-off car
-  // 0x301 immobilizer_state mode bits: Fault (3) overrides the mode.
+  // Milliseconds the key has been off (since boot if it was off then), 0 with it on.
+  uint32_t keyOffMs(uint32_t now_ms) const;
+  // 0x310 immobilizer_state mode bits: Fault (3) overrides the mode.
   uint8_t canMode() const;
   uint32_t restartsBlocked() const { return restarts_blocked_; }
 
@@ -117,7 +113,6 @@ class Immobilizer {
   void setMode(Mode m, uint16_t& events);
   void onKeyOn(uint32_t now_ms, uint16_t& events);
   void onKeyOff(uint32_t now_ms);
-  void trackGps(const Inputs& in);
   void checkFeedback(const Inputs& in, uint16_t& events);
 
   Config cfg_;
@@ -132,6 +127,8 @@ class Immobilizer {
   uint32_t key_raw_since_ms_ = 0;
   bool key_off_known_ = false;  // key_off_since_ms_ valid
   uint32_t key_off_since_ms_ = 0;
+  bool rested_ = false;  // off long enough; latched, so the clock may wrap
+  bool held_ = false;    // the engine cannot have run since the last block
 
   // Relay
   bool block_this_cycle_ = false;
@@ -139,15 +136,6 @@ class Immobilizer {
   uint32_t outputs_changed_ms_ = 0;
   bool mismatch_ = false;
   uint32_t mismatch_since_ms_ = 0;
-
-  // GPS
-  bool trusted_ = false;
-  bool stationary_run_ = false;
-  uint32_t stationary_since_ms_ = 0;
-  bool has_fix_ = false;
-  bool last_fix_stationary_ = false;
-  bool moving_seen_ = false;
-  uint32_t last_moving_ms_ = 0;
 
   bool alerted_ = false;
   uint32_t last_alert_ms_ = 0;

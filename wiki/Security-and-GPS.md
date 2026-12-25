@@ -41,7 +41,7 @@ Three wrong tries lock out remote commands for an hour and alert you. To release
 
 | Text | What it does |
 |---|---|
-| `STATUS` | Tells you whether security is on, GPS, battery and signal |
+| `STATUS` | Tells you whether security is on, when the position was last saved, and signal (battery volts once its monitor is wired) |
 | `LOCATE` + passphrase | Sends you a map link to the car |
 | `ARM` / `DISARM` + passphrase | Turns security on or off (off for the workshop or valet) |
 | `KILL` + passphrase | Blocks the next restart, once it is safe |
@@ -63,7 +63,7 @@ The mode is remembered through power cuts. On top of these, "Fault" means the re
 ## How Node C knows the car is parked
 
 - **The engine can't be running** when the key has just gone from off to on. Node C watches the key itself; it never relies on another node or on CAN.
-- **The car is standing still** when the key has been off for at least 2 minutes. You can't drive with the key off, and turning the key off and on again while rolling takes seconds, not minutes. Node C works this out from the key alone: no GPS, and nothing from the CAN bus (chosen on 16 Dec 2026).
+- **The car is standing still** when the key has been off for at least 2 minutes, or when the block has held ever since (so turning the key off and straight on again doesn't get a thief anywhere). You can't drive with the key off, and turning the key off and on again while rolling takes seconds, not minutes. Node C works this out from the key alone: no GPS, and nothing from the CAN bus (chosen on 16 Dec 2026).
 - If Node C restarts while the key is on, it waits for the key to go off and on again before it does anything. A running engine is never cut.
 
 ## The hidden button
@@ -72,17 +72,20 @@ A small button hidden in the cabin lets you release the block without phone sign
 
 ## How it will be tested
 
-Wokwi can simulate the ESP32, the key switch, the relay and (with a small custom model) the GPS. It **can't** simulate the cellular modem, so in the simulator you type pretend text messages into the serial monitor and see the replies. The real modem, your SIM card, and the relay timing are tested on the bench only after the board has passed its own self-test, like every other board.
+Wokwi can simulate the ESP32, the key switch and the relay. It **can't** simulate the cellular modem, so in the simulator (or on the real board without a SIM) you type pretend text messages into the serial monitor and see the replies. The real modem, your SIM card, and the relay timing are tested on the bench only after the board has passed its own self-test, like every other board.
 
 ## Status
 
 The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step).
 
-Built so far, on the first board (T-SIM7000G): the board self-test and heartbeat, the GPS (which now moves to the [[GPS Node|GPS-Node]]), and the immobilizer logic with the relay, the key and relay-check inputs, the hidden button and the USB commands. All of it can be tried in the simulator ([[Testing in Wokwi|Testing-in-Wokwi]] section 11).
+Built so far: the board self-test and heartbeat, the immobilizer (relay, key and relay-check inputs, hidden button, USB commands), the 2-minute key-off rule, and since 25 Dec the texting side: commands, alerts, the parked position and `LOCATE`. **Texting has not been tried on a real network**, because there is no SIM card yet.
 
-Next, after the 16 Dec rework:
+### Setting it up over USB
 
-1. Move the GPS to its own node: done on 25 Dec (firmware). The security state now has its own CAN message.
-2. Switch the "standing still" rule to the 2-minute key-off timer.
-3. Move Node C to the T-SIM7080G: built on 18 Dec (new pins, new board self-test), waiting for its first run on the real board. Node C no longer has a GPS, so a "kill" waits as "block pending" until step 2 is built.
-4. The modem and texting, including `LOCATE` with the board's own GPS.
+| Type | What it does |
+|---|---|
+| `secret set` | Set your passphrase (typed on the next line) |
+| `phone add` | Allow a number to text the car (up to 3) |
+| `sms +447700900001 STATUS` | Pretend that text arrived and see the reply (the number here is made up) |
+| `gps fix` / `gps last` | Take a position now / show the saved one |
+| `modem status` | Modem, signal, and whether a passphrase and numbers are set |

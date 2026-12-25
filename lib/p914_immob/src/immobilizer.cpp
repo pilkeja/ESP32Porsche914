@@ -57,7 +57,7 @@ const char* resultName(Result r) {
     case Result::kAlready: return "nothing to change";
     case Result::kRefused: return "refused (disarmed)";
     case Result::kPending: return "block pending: will block the next restart once the key is "
-                                  "off and the car is stopped";
+                                  "off for 2 minutes";
     case Result::kImmobilized: return "immobilized: the next restart is blocked";
   }
   return "?";
@@ -77,10 +77,8 @@ void Immobilizer::begin(Mode saved, bool key_on_now, uint32_t now_ms) {
   relay_on_ = false;
   outputs_changed_ms_ = now_ms;
   mismatch_ = false;
-  trusted_ = false;
-  stationary_run_ = false;
-  has_fix_ = false;
-  moving_seen_ = false;
+  rested_ = false;
+  held_ = false;
   alerted_ = false;
 }
 
@@ -91,41 +89,15 @@ void Immobilizer::setMode(Mode m, uint16_t& events) {
   if (m != Mode::kImmobilized) block_this_cycle_ = false;  // release takes effect at once
 }
 
-bool Immobilizer::stationaryFresh(uint32_t now_ms) const {
-  return trusted_ && stationary_run_ && elapsed(now_ms, stationary_since_ms_, cfg_.stationary_hold_ms);
-}
-
-bool Immobilizer::movingRecently(uint32_t now_ms) const {
-  return moving_seen_ && !elapsed(now_ms, last_moving_ms_, cfg_.moving_memory_ms);
+uint32_t Immobilizer::keyOffMs(uint32_t now_ms) const {
+  if (key_on_ || !key_off_known_) return 0;
+  return static_cast<uint32_t>(now_ms - key_off_since_ms_);
 }
 
 bool Immobilizer::safeToBlock(uint32_t now_ms) const {
-  if (stationaryFresh(now_ms)) return true;
-  if (trusted_ || movingRecently(now_ms)) return false;  // trusted but not yet 10 s stationary
-  // No trusted speed: key off long enough and the last good fix stationary.
-  return !key_on_ && key_off_known_ && elapsed(now_ms, key_off_since_ms_, cfg_.key_off_min_ms) &&
-         has_fix_ && last_fix_stationary_;
-}
-
-void Immobilizer::trackGps(const Inputs& in) {
-  trusted_ = in.gps_trusted;
-  if (!trusted_) {
-    stationary_run_ = false;
-    return;
-  }
-  const bool still = in.gps_speed_mms < cfg_.stationary_max_mms;
-  has_fix_ = true;
-  last_fix_stationary_ = still;
-  if (still) {
-    if (!stationary_run_) {
-      stationary_run_ = true;
-      stationary_since_ms_ = in.now_ms;
-    }
-  } else {
-    stationary_run_ = false;
-    moving_seen_ = true;
-    last_moving_ms_ = in.now_ms;
-  }
+  if (key_on_) return false;
+  if (held_ || rested_) return true;
+  return key_off_known_ && elapsed(now_ms, key_off_since_ms_, cfg_.key_off_min_ms);
 }
 
 void Immobilizer::onKeyOn(uint32_t now_ms, uint16_t& events) {
@@ -151,8 +123,8 @@ void Immobilizer::onKeyOn(uint32_t now_ms, uint16_t& events) {
       setMode(Mode::kImmobilized, events);
       break;
     case Mode::kImmobilized:
-      if (movingRecently(now_ms)) {
-        events |= event::kBlockSkipped;
+      if (!safeToBlock(now_ms)) {
+        events |= event::kKeyOnTooSoon;
         return;
       }
       break;
@@ -166,6 +138,7 @@ void Immobilizer::onKeyOff(uint32_t now_ms) {
   block_this_cycle_ = false;
   key_off_known_ = true;
   key_off_since_ms_ = now_ms;
+  rested_ = false;
 }
 
 void Immobilizer::checkFeedback(const Inputs& in, uint16_t& events) {
@@ -198,7 +171,9 @@ Output Immobilizer::update(const Inputs& in) {
   uint16_t events = pending_events_;
   pending_events_ = 0;
 
-  trackGps(in);
+  if (!key_on_ && key_off_known_ && elapsed(in.now_ms, key_off_since_ms_, cfg_.key_off_min_ms)) {
+    rested_ = true;
+  }
 
   // Debounce the ignition input.
   if (in.key_on != key_raw_) {
@@ -242,6 +217,14 @@ Output Immobilizer::update(const Inputs& in) {
     relay_on_ = relay;
     outputs_changed_ms_ = in.now_ms;
   }
+  // With the relay holding the circuit open the engine cannot run; with the
+  // key on and the relay off it can.
+  if (relay_on_) {
+    held_ = true;
+  } else if (key_on_) {
+    held_ = false;
+  }
+
   Output out;
   out.relay_on = relay_on_;
   out.events = events;

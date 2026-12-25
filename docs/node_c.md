@@ -176,7 +176,7 @@ The relay energizes only when **all** of these are true:
 
 1. The mode is Immobilized (or Block pending, and the next two conditions have just become true).
 2. **The engine cannot be running, judged locally on Node C:** the key went from off to on (a fresh key-on). With the key off, a carburetted engine with a PerTronix ignition cannot run, so a fresh key-on means the engine is stopped. This needs no CAN data at all.
-3. **The car is stationary, judged locally on Node C:** the key has been off for at least 2 minutes before this key-on (choice C4, reworked 2026-12-16: key-off timer only). A car cannot be driven with the key off, and a restart while still rolling (key turned off and on again while coasting) happens well within 2 minutes. No GPS and no CAN data are used.
+3. **The car is stationary, judged locally on Node C:** the key has been off for at least 2 minutes before this key-on (choice C4, reworked 2026-12-16: key-off timer only). A car cannot be driven with the key off, and a restart while still rolling (key turned off and on again while coasting) happens well within 2 minutes. No GPS and no CAN data are used. Also stationary: **the relay has held the circuit open at every key-on since the last block**, so the engine has had no chance to run. Without this, turning the key off and straight on again would start an Immobilized car (added when step 5 was built).
 
 The block then holds for as long as the key stays on. The relay drops out when the key goes off (its coil is fed from the key), and Node C energizes it again at the next fresh key-on. Node C has 100 ms from key-on to open the circuit, well before a person can turn the key on to the start position.
 
@@ -194,24 +194,36 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 - **Hidden button** (choice C10): with the key on, press a short tap code (for example 4 digits as groups of taps). 3 wrong codes lock the button out for 15 minutes and send an SMS alert.
 - **USB console** on the bench (`immob release`), for development.
 
-### As built (step 3)
-
-> Step 3 was built with the earlier stationary rule (GPS speed on Node C). The rework replaces the **Stationary** and **Immobilized** bullets below with the key-off timer (rule 3); everything else stays.
+### As built (steps 3 and 5)
 
 The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
-- **Inputs:** ignition sense GPIO 33 and relay feedback GPIO 34 are opto outputs, low = voltage present. The button on GPIO 18 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
+- **Inputs:** ignition sense GPIO 11 and relay feedback GPIO 18 are opto outputs, low = voltage present. The button on GPIO 21 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
 - **Boot:** the key state counts only after a steady 20 ms reading, and a key that is on then is never a fresh key-on. So a Node C reset while the engine runs never blocks it. The other side of this: a reset during cranking (for example a brownout) releases the block for that key cycle. Fixing that needs a local "engine turning" input (choice C3), not a guess.
-- **Stationary:** "trusted" speed is `gps::speedTrusted` (2D/3D fix, at most 0.5 s old, accuracy better than 1 m/s). The no-fix rule uses the last trusted fix seen at any time, including after key-off, so a car towed with the key off is not blocked on an old reading. A trusted "moving" reading in the last 10 s always prevents a block.
-- **KILL:** with the key off and the car safe to block (rule 3), KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized as soon as rule 3 holds with the key off, or at a fresh key-on that meets it.
-- **Immobilized:** blocks at every fresh key-on, also without GPS, unless a trusted reading in the last 10 s shows the car moving (being towed or rolling). That cycle is skipped and reported.
-- **Relay feedback:** expected "live" exactly when the key is on and the relay off. After 300 ms of settling, a disagreement lasting 500 ms is a fault: relay off, 0x301 mode 3, heartbeat degraded. Three kinds are reported: relay on but circuit live (welded contact, coil wire), key on but circuit dead (fuse, wiring), live with the key off (ignition sense or feedback wiring). The fault stays until `immob clear` or a reboot; after `clear` the relay waits for the next fresh key-on. The saved mode is kept through a fault.
+- **Stationary:** the key-off time is measured from the moment Node C sees the key go off, or from boot if it is off then. After a reset the 2 minutes start again, so an Immobilized car could be started in the first 2 minutes after Node C reboots with the key off.
+- **KILL:** with the key off for 2 minutes, KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized when the key has been off for 2 minutes.
+- **Immobilized:** blocks at every fresh key-on that meets rule 3. A key-on that does not (for example just after a Node C reboot) is not blocked and is reported on the console.
+- **Relay feedback:** expected "live" exactly when the key is on and the relay off. After 300 ms of settling, a disagreement lasting 500 ms is a fault: relay off, 0x310 mode 3, heartbeat degraded. Three kinds are reported: relay on but circuit live (welded contact, coil wire), key on but circuit dead (fuse, wiring), live with the key off (ignition sense or feedback wiring). The fault stays until `immob clear` or a reboot; after `clear` the relay waits for the next key-on that meets rule 3. The saved mode is kept through a fault.
 - **NVS:** the mode (`immob_mode`) is written on every change, after the relay has been driven. An empty NVS starts Disarmed. The NVS handle is opened once at boot and stays open.
 - **Hidden button tap code:** 4 digits, each 1 to 9 taps; a pause of 1 s ends a digit, a pause of 6 s throws away an unfinished entry, more than 9 taps makes the digit wrong. It works only with the key on. A right code releases the block (mode Armed). 3 wrong codes lock the button for 15 minutes. The code is set on USB with `button set` (asked on the next line, not echoed) and kept only as a salted SHA-256 hash (`btn_code`: 16 random salt bytes from `esp_fill_random` plus the hash); `button clear` removes it. No code set = the button does nothing.
 - **USB console:** `help`, `immob status | arm | disarm | kill | release | clear`, `button set | clear`. Anyone with USB access can also re-flash the board, so the console needs no passphrase.
-- **Alerts** (choice C11) print on the console as `[IMMOB] ALERT: ...` for now: restart blocked, key on while Armed (at most every 10 minutes), fault, button lockout, boot after a power loss while not Disarmed. Step 4 sends them as SMS.
-- **0x301:** mode bits from the immobilizer (fault overrides as 3); bit 7 (cellular link) stays 0 until step 4, so the dash shows Armed as amber "no link" for now.
-- `lib/p914_auth` already holds what the SMS step reuses: SHA-256, salted secret records with a constant-time check, and the lockout counter.
+- **Alerts** (choice C11) print on the console as `[IMMOB] ALERT: ...` and go to the allowed numbers by SMS (step 7): restart blocked, key on while Armed (at most every 10 minutes), fault, button lockout, boot after a power loss while not Disarmed.
+- **0x310:** mode bits from the immobilizer (fault overrides as 3); bit 7 is set while the modem is registered on the network, otherwise the dash shows Armed as amber "no link".
+- `lib/p914_auth` holds SHA-256, salted secret records with a constant-time check, the lockout counter and the SMS rules (`sms_gate`).
+
+### Modem and texting
+
+Built 2026-12-25 **without a SIM card, so nothing that needs the network has been tried**: registration, receiving and sending texts, the AT+CMGS exchange and alerts by SMS. The command rules are unit tested, and the console command `sms <number> <text>` runs a pretend message through them on the board: replies are printed, not sent, but the commands are real and move the relay.
+
+- **Files:** `src/node_c/sim_modem.*` (AT commands on UART1), `src/node_c/remote_task.*` (one low-priority task: modem, texts, alerts, position, battery), `lib/p914_modem` (answer parsing, map link, low-battery rule, send limit).
+- **Modem:** powered as in the bring-up. Text mode, `IRA` character set, LTE-M only (`AT+CNMP=38`, `AT+CMNB=1`). Messages are polled every 5 s, deleted as soon as they are read, and the sender is taken only from the message header. No APN or data connection is set up; if the SIM needs one to register, that is found when it arrives.
+- **Limits:** at most 20 texts an hour. Alerts wait until there is a network and an allowed number; one of each kind is kept. They are held in RAM, so a reset drops them.
+- **Passphrase:** `secret set` on USB, 6 to 100 characters. Letters, digits and spaces are safest. It is stored only as a salted hash.
+- **Numbers:** `phone add` (with `+` and country code), up to 3, stored on the board. `phone list` shows only the last two digits.
+- **Lockout:** wrong passphrases and wrong YES numbers are counted apart, so sending a command again does not give more YES guesses.
+- **Position:** 3 minutes after key-off, and for `LOCATE` and `gps fix`, the cellular radio is switched off (`AT+CFUN=0`), the antenna rail (BLDO2) on, and `AT+CGNSINF` polled. The last fix and its UTC time are kept in NVS.
+- **Car 12 V:** the low-battery rule is built but switched off (`cfg::kCar12vMonitorFitted`) until the divider is wired.
+- **Not built:** 0x3F0 and the signal byte in 0x703 (they need a protocol bump), and sleep to save power while parked.
 
 ### What happens when things fail
 
@@ -302,7 +314,7 @@ The retarget (2026-12-18) changed:
 - **Board checks:** `chip` expects an ESP32-S3; flash 16 MB and PSRAM 8 MB are expected; the jumpers are 47-48, 17-18 and 11-10 (2-1 until 2026-12-24). Two lines that are not among the 16 board-check bits are added to the bring-up: `pmu` (the AXP2101 answers on I2C and sees VBUS) and `modem` (the rails come on, the power key is pulsed, `AT` is answered). A failing `pmu` or `modem` fails the bring-up.
 - **Modem power-up:** DC3 at 3.0 V, then BLDO1 at 3.3 V, then the power key low 100 ms and high 1 s (what James's probe used). If the modem already answers `AT` (the power chip keeps its rails through an ESP32 reset), the pulse is skipped, because the key toggles the modem.
 - **GPS removed from Node C:** `gps_receiver.*` is deleted. Node C no longer sends 0x050 and 0x300 and its 0x301 carries only the immobilizer state (speed, heading, satellites and fix are "not available"). The dash loses MPH until Node F is built; the dash's security icon still read 0x301 then. No layout changed, so no protocol bump. (0x301 went to Node F and the state to 0x310 with protocol 11, 2026-12-25.)
-- **Consequence for the immobilizer:** with no GPS input the "stationary" test can never pass, so a `kill` stays at **block pending** and never reaches Immobilized. The key-off timer rule (step 5) fixes that and is the next change. This firmware is for the bench only until then.
+- **Consequence for the immobilizer:** until step 5 (built 2026-12-25) a `kill` stayed at block pending.
 - **Not changed:** the immobilizer logic, the button, the console, the CAN driver.
 
 ### Node C board self-test
@@ -341,9 +353,9 @@ Built for the T-SIM7000G:
 After the 2026-12-16 rework:
 
 4. **GPS moves to Node F (protocol 11, built 2026-12-25):** Node F firmware ([node_f_gps.md](node_f_gps.md)), 0x050 / 0x300 / 0x301 from Node F, 0x310 from Node C, the dash shield reads 0x310, GPS code removed from Node C. Needs no new hardware for Node C.
-5. **Key-off timer stationary rule:** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests and Wokwi updated.
+5. **Key-off timer stationary rule (built 2026-12-25):** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests updated.
 6. **Retarget to the T-SIM7080G (ESP32-S3):** built 2026-12-18 (this change): new pins, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagrams; GPS removed from Node C. First real-board bring-up passed 2026-12-24 (version 3, after ignition sense and the 12 V monitor moved to 11 and 10); the only warning was `can_bus`, with no other node connected.
-7. **Modem and SMS:** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
+7. **Modem and SMS (built 2026-12-25 except 0x3F0 and the 0x703 byte; untested on a network, see [Modem and texting](#modem-and-texting)):** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
 8. **Later:** cloud upload, SD card use, any passive arming (choice C17).
 
 ## Testing: what Wokwi can and can't do

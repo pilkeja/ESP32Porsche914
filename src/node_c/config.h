@@ -54,14 +54,14 @@ constexpr uint32_t kCanRxTaskPrio = 5;
 constexpr uint32_t kCanHealthTaskPrio = 4;
 constexpr uint32_t kHeartbeatTaskPrio = 3;
 
-// Heartbeat "node specific" byte: cellular signal strength once the modem
-// driver exists (step 4, docs/node_c.md); not available until then.
+// Heartbeat "node specific" byte: meant for the cellular signal strength,
+// which needs a protocol bump with 0x3F0 (docs/node_c.md "CAN changes").
 constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------
 // CAN frames from docs/can_map.md. The BN-220 GPS moved to Node F, so Node C
 // no longer sends the GPS frames 0x300 and 0x050; it sends 0x310
-// (immobilizer state) until the security status gets its own frame 0x310.
+// (immobilizer state).
 // ---------------------------------------------------------------------------
 constexpr uint32_t kFrameTaskPeriodMs = 20;
 constexpr uint32_t kFrameTaskStack = 3072;
@@ -76,7 +76,7 @@ constexpr uint32_t kImmobTaskPeriodMs = 10;  // key-on to relay well inside 100 
 constexpr uint32_t kImmobTaskStack = 4096;
 constexpr uint32_t kImmobTaskPrio = 6;       // above CAN and GPS: the relay comes first
 constexpr uint32_t kImmobStatusPeriodMs = 5000;
-constexpr uint32_t kImmobQueueLen = 4;       // console requests
+constexpr uint32_t kImmobQueueLen = 4;       // console and remote requests
 
 // Relay feedback opto wired on GPIO 18. With it fitted, a disagreement
 // between the relay command and the circuit is a fault (relay held off).
@@ -90,12 +90,47 @@ constexpr uint8_t kButtonMaxStrikes = 3;
 constexpr uint32_t kButtonLockoutMs = 15u * 60u * 1000u;
 
 constexpr uint32_t kConsoleTaskPeriodMs = 50;
-constexpr uint32_t kConsoleTaskStack = 4096;
+constexpr uint32_t kConsoleTaskStack = 6144;
 constexpr uint32_t kConsoleTaskPrio = 1;
-constexpr size_t kConsoleLineMax = 64;
+constexpr size_t kPassphraseMax = 100;  // leaves room for the command word in one SMS
+constexpr size_t kConsoleLineMax = 192;  // `sms <number> <text>`
 
 // 0x310 immobilizer_state when the immobilizer is not running.
 constexpr uint8_t kImmobilizerStateNa = 0xFF;
+
+// ---------------------------------------------------------------------------
+// Modem, texting and position (src/node_c/sim_modem.*, remote_task.*)
+// ---------------------------------------------------------------------------
+constexpr size_t kModemLineMax = 200;
+constexpr size_t kModemRxBuffer = 2048;
+constexpr uint32_t kModemPollMs = 10;
+constexpr uint32_t kModemCmdTimeoutMs = 2000;
+constexpr uint32_t kModemListTimeoutMs = 20000;
+constexpr uint32_t kModemRadioTimeoutMs = 10000;  // AT+CFUN
+constexpr uint32_t kModemSendTimeoutMs = 60000;   // AT+CMGS
+constexpr uint32_t kModemRetryMs = 60000;         // after no answer to AT
+constexpr uint32_t kModemStatusPeriodMs = 10000;  // SIM, signal, registration
+constexpr uint32_t kReregisterTimeoutMs = 60000;  // after a GNSS fix
+constexpr uint32_t kGnssPollMs = 1000;
+constexpr uint32_t kLocateFixTimeoutMs = 60000;
+constexpr uint32_t kParkedFixDelayMs = 180000;    // after key-off
+constexpr uint32_t kParkedFixTimeoutMs = 180000;  // also the console `gps fix`
+constexpr uint32_t kParkedFixRetryMs = 30000;     // after being interrupted
+constexpr uint32_t kSmsPollMs = 5000;
+constexpr int kSmsPerPoll = 8;
+constexpr uint8_t kSmsPerHour = 20;
+constexpr uint32_t kAlertGapMs = 5000;
+constexpr uint32_t kRemotePeriodMs = 100;
+constexpr uint32_t kRemoteQueueLen = 2;
+constexpr uint32_t kRemoteTaskStack = 8192;
+constexpr uint32_t kRemoteTaskPrio = 1;
+constexpr uint32_t kImmobReplyTimeoutMs = 500;
+
+// The car 12 V monitor (choice C13). Off until the divider is wired: a bare
+// pin floats and could read as a flat battery. Divider 47k over 10k.
+constexpr bool kCar12vMonitorFitted = false;
+constexpr uint32_t kCar12vDividerNum = 57;
+constexpr uint32_t kCar12vDividerDen = 10;
 
 // ---------------------------------------------------------------------------
 // Shift light (src/node_c/shift_leds.*, task in main.cpp). WS2812B timing at a
@@ -125,6 +160,9 @@ constexpr const char* kNvsKeyBringUpVer = "bringup_ver";
 constexpr const char* kNvsKeyProbe = "st_probe";
 constexpr const char* kNvsKeyImmobMode = "immob_mode";  // immob::Mode as u8
 constexpr const char* kNvsKeyButtonCode = "btn_code";   // auth::SecretRecord (salt + hash)
+constexpr const char* kNvsKeyPassphrase = "sms_secret";  // auth::SecretRecord
+constexpr const char* kNvsKeyNumbers = "sms_nums";       // sms::NumberList
+constexpr const char* kNvsKeyPosition = "last_pos";      // modem::Position
 
 // ---------------------------------------------------------------------------
 // Board self-test (hardware gate, CLAUDE.md)
@@ -168,6 +206,7 @@ constexpr uint16_t kPmuI2cTimeoutMs = 50;
 constexpr uint32_t kPmuLockTimeoutMs = 100;
 constexpr uint16_t kModemSupplyMv = 3000;         // DC3
 constexpr uint16_t kModemLevelShifterMv = 3300;   // BLDO1
+constexpr uint16_t kGnssAntennaMv = 3300;         // BLDO2
 constexpr uint32_t kModemRailSettleMs = 200;
 constexpr uint32_t kModemBaud = 115200;
 constexpr uint32_t kModemPwrKeyLowMs = 100;
