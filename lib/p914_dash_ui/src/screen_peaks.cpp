@@ -58,7 +58,7 @@ void PeaksPage::create(lv_obj_t* parent, DashUi&) {
     val_[i] = label(root, &dash_text_24, colour::kStale, "---");
     lv_obj_align(val_[i], LV_ALIGN_TOP_RIGHT, -(kScreenSize - right), y - 14);
   }
-  label(root, &dash_text_18, colour::kDim, "HOLD 2 S TO RESET", 0, 188);
+  label(root, &dash_text_18, colour::kNav, "HOLD 2 S TO RESET", 0, 188);
 }
 
 void PeaksPage::update(const dash::DashView& v) {

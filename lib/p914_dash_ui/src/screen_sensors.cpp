@@ -17,7 +17,7 @@ const char* const kChannelName[] = {"RPM",       "THROTTLE",   "MAP",      "OIL 
                                     "EGT CYL 1-2", "BATTERY",   "FUEL LEVEL", "OIL TEMP",
                                     "TRANS TEMP", "EGT CYL 3-4"};
 constexpr uint8_t kNodeIds[] = {p914::kNodeGps, p914::kNodeKnock, p914::kNodeChassis};
-const char* const kNodeName[] = {"GPS", "KNOCK", "CHASSIS"};
+const char* const kNodeName[] = {"SECURITY", "KNOCK", "CHASSIS"};
 
 // Bit of channel i in SensorSetup::installed. Bit 12 is the 5 V supply monitor
 // (not shown), so trans temp and EGT cylinders 3-4 use bits 13 and 14.
@@ -53,7 +53,7 @@ lv_obj_t* textButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y) {
   lv_obj_set_style_bg_opa(b, LV_OPA_TRANSP, 0);
   lv_obj_set_style_shadow_width(b, 0, 0);
   lv_obj_set_style_border_width(b, 0, 0);
-  label(b, &dash_text_18, colour::kLabel, text);
+  label(b, &dash_text_18, colour::kNav, text);
   return b;
 }
 

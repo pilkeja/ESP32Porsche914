@@ -13,7 +13,7 @@ namespace {
 
 constexpr uint8_t kNodeOrder[] = {p914::kNodeEngine, p914::kNodeDash, p914::kNodeGps,
                                   p914::kNodeChassis, p914::kNodeKnock};
-const char* const kNodeName[] = {"ENGINE", "DASH", "GPS", "CHASSIS", "KNOCK"};
+const char* const kNodeName[] = {"ENGINE", "DASH", "SECURITY", "CHASSIS", "KNOCK"};
 
 void pillStyle(lv_obj_t* pill, lv_obj_t* text, uint32_t c, const char* s) {
   lv_obj_set_style_border_color(pill, hex(c), 0);
@@ -42,10 +42,10 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
     lv_obj_set_style_border_width(node_row_[i], 1, 0);
     lv_obj_set_style_radius(node_row_[i], 6, 0);
     node_name_[i] = label(node_row_[i], &dash_text_18, colour::kText, kNodeName[i]);
-    lv_obj_align(node_name_[i], LV_ALIGN_LEFT_MID, 6, 0);
+    lv_obj_align(node_name_[i], LV_ALIGN_LEFT_MID, 4, 0);
     node_pill_[i] = plain(node_row_[i]);
-    lv_obj_set_size(node_pill_[i], 46, 20);
-    lv_obj_align(node_pill_[i], LV_ALIGN_RIGHT_MID, -4, 0);
+    lv_obj_set_size(node_pill_[i], 42, 20);
+    lv_obj_align(node_pill_[i], LV_ALIGN_RIGHT_MID, -2, 0);
     lv_obj_set_style_radius(node_pill_[i], LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(node_pill_[i], 2, 0);
     node_pill_text_[i] = label(node_pill_[i], &dash_text_18, colour::kGreen, "ON");
@@ -83,6 +83,9 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
     can_val_[i] = label(root, &dash_text_24, colour::kText, "0", x, 134);
     label(root, &dash_text_18, colour::kDim, kCap[i], x, 156);
   }
+
+  // The way into Settings and Sensors has no button (James, 2026-12-25).
+  label(root, &dash_text_18, colour::kNav, "HOLD 2 s: SENSOR SETUP", 0, 182);
 }
 
 void DiagPage::update(const dash::DashView& v) {

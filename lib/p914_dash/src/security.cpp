@@ -62,7 +62,7 @@ const char* securityLabel(const SecurityStatus& s) {
     case SecurityIcon::kAttention: break;
   }
   switch (s.issue) {
-    case SecurityIssue::kNodeLost: return "GPS NODE LOST";
+    case SecurityIssue::kNodeLost: return "NODE LOST";
     case SecurityIssue::kNodeFault: return "NODE FAULT";
     case SecurityIssue::kProtocolMismatch: return "PROTOCOL MISMATCH";
     case SecurityIssue::kNoStatus: return "NO STATUS";

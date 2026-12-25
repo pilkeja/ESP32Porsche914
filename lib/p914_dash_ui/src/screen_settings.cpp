@@ -34,7 +34,10 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
 
   label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", 0, -134);
   switch_ = lv_switch_create(root);
-  lv_obj_set_size(switch_, 76, 38);
+  // Same 18 px track and 34 px knob as the sliders below (James, 2026-12-25).
+  lv_obj_set_size(switch_, 64, 18);
+  lv_obj_set_style_pad_all(switch_, 8, LV_PART_KNOB);
+  lv_obj_set_ext_click_area(switch_, 16);  // still an easy finger target
   lv_obj_align(switch_, LV_ALIGN_CENTER, 0, -100);
   lv_obj_set_style_bg_color(switch_, hex(colour::kUnlit), LV_PART_MAIN);
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), LV_PART_INDICATOR);
@@ -45,7 +48,7 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), checked);
   lv_obj_add_event_cb(switch_, &SettingsPage::onSwitch, LV_EVENT_VALUE_CHANGED, this);
 
-  percent_ = label(root, &dash_text_18, colour::kAccent, "BRIGHTNESS", 0, -56);
+  percent_ = label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT BRIGHTNESS", 0, -56);
   slider_ = styledSlider(root, -28, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
@@ -66,8 +69,8 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
 }
 
 void SettingsPage::showValues(int pct, int startup_s) {
-  char text[32];
-  snprintf(text, sizeof(text), "BRIGHTNESS  %d%%", pct);
+  char text[40];
+  snprintf(text, sizeof(text), "SHIFT LIGHT BRIGHTNESS  %d%%", pct);
   setText(percent_, text);
   snprintf(text, sizeof(text), "STARTUP CHECK TIME  %d s", startup_s);
   setText(startup_label_, text);
