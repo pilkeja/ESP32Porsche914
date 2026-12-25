@@ -15,7 +15,7 @@ Every pull request (PR) is built and tested by GitHub on its own computers. You 
 | **Build rpm_gen** | Builds the bench RPM pulse maker | The test tool stays usable |
 | **Native unit tests** | Runs all the PC unit tests (CAN messages, RPM maths, self-test rules, analog scaling, thermocouple and oil temp / fuel level maths, SD log format, dash logic) | Catches logic mistakes without any hardware |
 | **Dash screens** | Runs only when the change touches the dash. It taps, holds, swipes and drags on the real dash screens, then draws each one and compares it with the approved picture | The simulator can't run the dash display, so this catches a button that stopped working or a screen that looks different by accident |
-| **Wokwi Node A** | Starts Node A in the simulator and waits for it to boot and hear its own CAN messages. Runs only when Node A code changes | Catches firmware that builds but doesn't run |
+| **Wokwi Node A, C, E, F** | Starts each board in the simulator and checks it does its job: Node A boots and hears its own CAN messages, Node C arms and answers a pretend text, Node E picks up pretend knock, Node F follows the pretend GPS. Each runs only when that board's code changes | Catches firmware that builds but doesn't run |
 | **CAN database check** | Opens the CAN message file used by PC tools (`p914.dbc`) and compares it with the firmware's message list | Keeps the CAN map, the DBC file and the code in step |
 
 The checks run on every PR, every time new commits are pushed to it, and on every merge into `main`. A full run takes a few minutes; the first run after a toolchain change takes longer because GitHub has to download the ESP32 tools again.
@@ -50,7 +50,7 @@ It needs a free [Wokwi CI](https://wokwi.com/dashboard/ci) token saved in the re
 
 ## What green does and doesn't mean
 
-Green means the code compiles for every board setup and all the PC tests pass. It does **not** mean the change has been tried fully in Wokwi (the automatic check is only a short Node A start-up) or on a real board. You still follow the [[Testing in Wokwi|Testing-in-Wokwi]] steps for each PR, and the [[hardware gate|Roadmap]] still applies.
+Green means the code compiles for every board setup and all the PC tests pass. It does **not** mean the change has been tried fully in Wokwi (the automatic simulator checks are short and only try the main things) or on a real board. You still follow the [[Testing in Wokwi|Testing-in-Wokwi]] steps for each PR, and the [[hardware gate|Roadmap]] still applies.
 
 ## If a check is red
 

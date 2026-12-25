@@ -1,0 +1,13 @@
+# Short automated run of Node E in Wokwi (.github/workflows/wokwi.yml): sparks
+# at 3000 rpm, a quiet engine first, then knock on cylinders 1-2.
+name: Node E hears knock
+version: 1
+steps:
+  - wait-serial: "=== P914 Node E"
+  - wait-serial: "CAN: started"
+  - wait-serial: "monitoring | bank1 ok"
+  - set-control:
+      part-id: knock
+      name: knock1
+      value: 80
+  - wait-serial: "level=HEAVY"
