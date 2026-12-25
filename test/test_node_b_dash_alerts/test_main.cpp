@@ -495,7 +495,32 @@ void test_new_critical_after_ack_flashes_again() {
   b.run(2100);
   const dash::AlertView v = b.view();
   TEST_ASSERT_EQUAL(Ring::kFlashing, v.ring);
-  TEST_ASSERT_EQUAL(AlertId::kOvercharging, v.critical);  // newest critical shows
+  TEST_ASSERT_EQUAL(AlertId::kLowOilPressure, v.critical);  // oil stays on screen
+  TEST_ASSERT_EQUAL_UINT8(1, v.others);
+}
+
+void test_low_oil_shows_first_whichever_raised_first() {
+  Bench b;
+  warm(b);
+  b.car.batt_v = 15.5f;
+  b.run(2100);
+  b.car.oil_psi = 4.0f;
+  b.run(1100);
+  TEST_ASSERT_EQUAL(AlertId::kLowOilPressure, b.view().critical);
+  b.car.oil_psi = 40.0f;  // oil back: the other critical takes the screen again
+  b.run(200);
+  TEST_ASSERT_EQUAL(AlertId::kOvercharging, b.view().critical);
+}
+
+void test_newest_critical_shows_without_low_oil() {
+  Bench b;
+  warm(b);
+  b.car.batt_v = 15.5f;
+  b.run(2100);
+  b.car.cht2 = 265;
+  b.run(3100);
+  const dash::AlertView v = b.view();
+  TEST_ASSERT_EQUAL(AlertId::kChtCritical, v.critical);
   TEST_ASSERT_EQUAL_UINT8(1, v.others);
 }
 
@@ -558,6 +583,8 @@ int main() {
   RUN_TEST(test_acknowledge_keeps_steady_ring_until_clear);
   RUN_TEST(test_returning_alert_flashes_again);
   RUN_TEST(test_new_critical_after_ack_flashes_again);
+  RUN_TEST(test_low_oil_shows_first_whichever_raised_first);
+  RUN_TEST(test_newest_critical_shows_without_low_oil);
   RUN_TEST(test_critical_beats_warning_and_counts_others);
   RUN_TEST(test_levels);
   return UNITY_END();

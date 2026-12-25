@@ -67,6 +67,11 @@ constexpr uint8_t kMinBrightnessPct = 5;
 constexpr uint8_t kMaxBrightnessPct = 100;
 constexpr uint8_t kMinStartupCheckS = 3;
 constexpr uint8_t kMaxStartupCheckS = 20;
+// Screen backlight. The minimum keeps the picture readable, so the slider
+// cannot black out the dash.
+constexpr uint8_t kMinScreenPct = 10;
+constexpr uint8_t kMaxScreenPct = 100;
+constexpr uint8_t kDefaultScreenPct = 80;
 struct LightSettings {
   bool enabled = true;
   uint8_t brightness_pct = kMaxBrightnessPct;
@@ -74,7 +79,15 @@ struct LightSettings {
   // screen, James 2026-12-20). Kept here so the Settings screen has one
   // struct to load, show and save.
   uint8_t startup_check_s = 5;
+  // Screen brightness (James, 2026-12-25), here for the same reason.
+  uint8_t screen_pct = kDefaultScreenPct;
 };
+
+// Clamp the saved screen brightness to 10..100 %.
+uint8_t clampScreenPct(int pct);
+// What to drive the backlight with: a flashing (unacknowledged) critical
+// alert is never dimmer than the default, like the shift light.
+uint8_t backlightPct(uint8_t screen_pct, bool alert_flashing);
 
 // Clamp the startup check time to 3..20 seconds.
 uint8_t clampStartupCheckS(int seconds);

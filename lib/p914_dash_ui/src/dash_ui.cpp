@@ -212,14 +212,17 @@ void DashUi::setLights(const dash::LightSettings& lights) {
   lights_.enabled = lights.enabled;
   lights_.brightness_pct = dash::clampBrightnessPct(lights.brightness_pct);
   lights_.startup_check_s = dash::clampStartupCheckS(lights.startup_check_s);
+  lights_.screen_pct = dash::clampScreenPct(lights.screen_pct);
   setStartupSeconds(lights_.startup_check_s);
   g_settings.setLights(lights_);
 }
 
-void DashUi::lightsFromScreen(bool enabled, int brightness_pct, int startup_s, bool commit) {
+void DashUi::lightsFromScreen(bool enabled, int brightness_pct, int startup_s, int screen_pct,
+                              bool commit) {
   lights_.enabled = enabled;
   lights_.brightness_pct = dash::clampBrightnessPct(brightness_pct);
   lights_.startup_check_s = dash::clampStartupCheckS(startup_s);
+  lights_.screen_pct = dash::clampScreenPct(screen_pct);
   setStartupSeconds(lights_.startup_check_s);
   emit(UiEvent::kLightsChanged);
   if (commit) emit(UiEvent::kLightsCommit);
