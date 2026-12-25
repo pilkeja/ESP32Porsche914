@@ -121,12 +121,16 @@ void DashUi::create(lv_display_t* disp) {
   lv_obj_set_style_radius(g_failure, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_border_color(g_failure, hex(colour::kRed), 0);
   lv_obj_set_style_border_width(g_failure, kRingWidth, 0);
-  label(g_failure, &dash_text_32, colour::kRed, "BOOT CHECK FAILED", 0, -50);
-  g_failure_reason = label(g_failure, &dash_text_24, colour::kText, "", 0, 0);
+  // The title stays put; the list of failed checks grows downwards under it,
+  // with room for the longest one the board can build.
+  label(g_failure, &dash_text_32, colour::kRed, "BOOT CHECK FAILED", 0, -105);
+  g_failure_reason = label(g_failure, &dash_text_18, colour::kText, "", 0, 0);
   lv_obj_set_width(g_failure_reason, 320);
+  // Placed inside the 48 px border, which the alignment counts from.
+  lv_obj_align(g_failure_reason, LV_ALIGN_TOP_MID, 0, 120);
   lv_obj_set_style_text_align(g_failure_reason, LV_TEXT_ALIGN_CENTER, 0);
   lv_label_set_long_mode(g_failure_reason, LV_LABEL_LONG_MODE_WRAP);
-  label(g_failure, &dash_text_18, colour::kLabel, "DASH NOT RUNNING", 0, 70);
+  label(g_failure, &dash_text_18, colour::kLabel, "DASH NOT RUNNING", 0, 115);
 
   lv_timer_create(startupTimerCb, 100, this);
   show(current_);

@@ -365,6 +365,10 @@ void renderAll() {
 
   g_ui.showBootFailure("PSRAM TEST FAILED");
   capture("14_boot_failure", "Boot check failed: dash stays out of normal operation");
+  // About as long as the board's 96-character reason list can get.
+  g_ui.showBootFailure(
+      "I2C_CHIPS DISPLAY BACKLIGHT TOUCH FLASH_SIZE PSRAM_SIZE INTERNAL_RAM CAN_LOOPBACK GPIO ADC");
+  capture("19_boot_failure_long", "Boot check failed with many checks: the list stays under the title");
 }
 
 // All shots on one sheet, at half size, 5 per row.
