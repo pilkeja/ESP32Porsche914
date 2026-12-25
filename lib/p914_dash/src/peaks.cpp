@@ -21,7 +21,10 @@ void Peaks::track(Peak p, float v, bool higher_is_peak) {
 
 void Peaks::update(const DashStore& store, int64_t now_us) {
   const Reading rpm = store.read(Sig::kRpm, now_us);
-  if (okValue(rpm)) track(Peak::kMaxRpm, rpm.value, true);
+  // Node A sends an RPM over its plausible limit as a fault and keeps the value.
+  if ((okValue(rpm) || rpm.state == p914::SignalState::kFault) && rpm.value > 0.0f) {
+    track(Peak::kMaxRpm, rpm.value, true);
+  }
 
   const Reading cht1 = store.read(Sig::kCht1, now_us);
   if (okValue(cht1)) track(Peak::kMaxCht1, cht1.value, true);
