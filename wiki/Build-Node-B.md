@@ -61,7 +61,7 @@ Alone on the bench, every value shows grey dashes and an amber **ENGINE NODE LOS
 
 ## The shift-light LEDs
 
-The strip is **not** wired to the dash. The dash board's only spare pin has a capacitor on it that scrambles the LED signal, so the security board drives the strip: see [[Build Node C|Build-Node-C]]. The dash still has the on/off switch and brightness slider, and sends them over CAN.
+The strip is **not** wired to the dash. The dash board's only spare pin has a capacitor on it that scrambles the LED signal, so the security board drives the strip: see [[Build Node C|Build-Node-C]]. The dash still has the on/off checkbox and brightness slider, and sends them over CAN.
 
 ## The CAN connection
 

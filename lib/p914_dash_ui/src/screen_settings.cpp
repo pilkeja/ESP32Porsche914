@@ -1,8 +1,8 @@
 // screen_settings.cpp - Settings: screen brightness slider, shift light on/off
-// switch and brightness slider, startup check time, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
+// checkbox and brightness slider, startup check time, and the way on to Settings > Sensors and Settings > Fuel. Opened from Diagnostics with a
 // 2 s hold, only when the car is stopped (the application checks that).
 // Changes apply live (kLightsChanged) and are saved when the finger comes off
-// the slider or the switch is flipped (kLightsCommit).
+// the slider or the box is tapped (kLightsCommit).
 // docs/node_b_ui.md "Settings".
 #include <stdio.h>
 
@@ -37,22 +37,26 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  // Label and switch on one line, so the shift light reads as its own group.
-  label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT", -44, -68);
-  switch_ = lv_switch_create(root);
-  // Same 18 px track and 34 px knob as the sliders below (James, 2026-12-25).
-  lv_obj_set_size(switch_, 64, 18);
-  lv_obj_set_style_pad_all(switch_, 8, LV_PART_KNOB);
-  lv_obj_set_ext_click_area(switch_, 16);  // still an easy finger target
-  lv_obj_align(switch_, LV_ALIGN_CENTER, 62, -68);
-  lv_obj_set_style_bg_color(switch_, hex(colour::kUnlit), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(switch_, hex(colour::kText), LV_PART_KNOB);
+  // The label is part of the checkbox, so tapping the words works too.
+  checkbox_ = lv_checkbox_create(root);
+  lv_checkbox_set_text_static(checkbox_, "SHIFT LIGHT");
+  lv_obj_set_style_text_font(checkbox_, &dash_text_18, LV_PART_MAIN);
+  lv_obj_set_style_text_color(checkbox_, hex(colour::kAccent), LV_PART_MAIN);
+  lv_obj_set_style_pad_column(checkbox_, 12, LV_PART_MAIN);
+  // The dash fonts have no tick symbol: take it from the LVGL default font.
+  lv_obj_set_style_text_font(checkbox_, LV_FONT_DEFAULT, LV_PART_INDICATOR);
+  lv_obj_set_style_pad_all(checkbox_, 6, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(checkbox_, hex(colour::kUnlit), LV_PART_INDICATOR);
+  lv_obj_set_style_border_color(checkbox_, hex(colour::kText), LV_PART_INDICATOR);
   // Part and state are different enum types: combine them as a selector.
   const lv_style_selector_t checked = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) |
                                       static_cast<lv_style_selector_t>(LV_STATE_CHECKED);
-  lv_obj_set_style_bg_color(switch_, hex(colour::kGreen), checked);
-  lv_obj_add_event_cb(switch_, &SettingsPage::onSwitch, LV_EVENT_VALUE_CHANGED, this);
+  lv_obj_set_style_bg_color(checkbox_, hex(colour::kGreen), checked);
+  lv_obj_set_style_border_color(checkbox_, hex(colour::kGreen), checked);
+  lv_obj_set_style_text_color(checkbox_, hex(colour::kBg), checked);
+  lv_obj_set_ext_click_area(checkbox_, 16);  // still an easy finger target
+  lv_obj_align(checkbox_, LV_ALIGN_CENTER, 0, -68);
+  lv_obj_add_event_cb(checkbox_, &SettingsPage::onCheckbox, LV_EVENT_VALUE_CHANGED, this);
 
   percent_ = label(root, &dash_text_18, colour::kAccent, "SHIFT LIGHT BRIGHTNESS", 0, -32);
   slider_ = styledSlider(root, -4, dash::kMinBrightnessPct, dash::kMaxBrightnessPct);
@@ -86,9 +90,9 @@ void SettingsPage::showValues(int pct, int startup_s, int screen_pct) {
 
 void SettingsPage::setLights(const dash::LightSettings& lights) {
   if (lights.enabled) {
-    lv_obj_add_state(switch_, LV_STATE_CHECKED);
+    lv_obj_add_state(checkbox_, LV_STATE_CHECKED);
   } else {
-    lv_obj_remove_state(switch_, LV_STATE_CHECKED);
+    lv_obj_remove_state(checkbox_, LV_STATE_CHECKED);
   }
   lv_slider_set_value(slider_, lights.brightness_pct, LV_ANIM_OFF);
   lv_slider_set_value(startup_slider_, lights.startup_check_s, LV_ANIM_OFF);
@@ -101,10 +105,10 @@ void SettingsPage::fromScreen(bool commit) {
   const int secs = lv_slider_get_value(startup_slider_);
   const int screen = lv_slider_get_value(screen_slider_);
   showValues(pct, secs, screen);
-  ui_->lightsFromScreen(lv_obj_has_state(switch_, LV_STATE_CHECKED), pct, secs, screen, commit);
+  ui_->lightsFromScreen(lv_obj_has_state(checkbox_, LV_STATE_CHECKED), pct, secs, screen, commit);
 }
 
-void SettingsPage::onSwitch(lv_event_t* e) {
+void SettingsPage::onCheckbox(lv_event_t* e) {
   static_cast<SettingsPage*>(lv_event_get_user_data(e))->fromScreen(true);
 }
 

@@ -239,13 +239,13 @@ class SettingsPage : public Page {
   void setLights(const dash::LightSettings& lights);
 
  private:
-  static void onSwitch(lv_event_t* e);
+  static void onCheckbox(lv_event_t* e);
   static void onSlider(lv_event_t* e);
   static void onButton(lv_event_t* e);
   void showValues(int pct, int startup_s, int screen_pct);
   void fromScreen(bool commit);
   DashUi* ui_ = nullptr;
-  lv_obj_t* switch_ = nullptr;
+  lv_obj_t* checkbox_ = nullptr;
   lv_obj_t* slider_ = nullptr;
   lv_obj_t* percent_ = nullptr;
   lv_obj_t* screen_slider_ = nullptr;
