@@ -52,7 +52,7 @@ All of them, including the start-up splash and the boot-check failure screen, ar
 
 ## Sensors you haven't fitted yet
 
-Not every sensor will be there on day one, and that's fine. Each sensor has an **installed** switch on a Sensors screen (in Settings, so only when stopped). A sensor that's switched off is simply hidden: no dashes, no warnings. Once you fit a sensor and switch it on, losing it later raises a warning that names it. The list is stored on the engine node, so the log and the dash always agree. Tapping Save sends the change to the engine node, which only accepts it with the engine stopped; if it says no, the screen tells you why and keeps the engine node's list.
+Not every sensor will be there on day one, and that's fine. Each sensor has an **installed** switch on a Sensors screen (in Settings, so only when stopped). A sensor that's switched off is simply hidden: no dashes, no warnings. Once you fit a sensor and switch it on, losing it later raises a warning that names it. The list is stored on the engine node, so the log and the dash always agree. Tapping Save sends the change to the engine node, which only accepts it with the engine stopped; the line above the switches says **SAVED**, or tells you why not. The same screen has switches for the other boards (security, GPS, knock, chassis); those are remembered by the dash itself, and a board that starts talking is added on its own.
 
 ## Shift light
 

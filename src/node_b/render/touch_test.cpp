@@ -188,7 +188,7 @@ void sensorTests(const dash::DashView& v) {
   const uint8_t nodes = g_ui->sensorSetup().fitted_nodes;
   tap(100, 107);  // first box, RPM
   check("a sensor box toggles", g_ui->sensorSetup().installed != installed);
-  tap(100, 317);  // first node box, GPS
+  tap(100, 317);  // first node box, SECURITY
   check("a node box toggles", g_ui->sensorSetup().fitted_nodes != nodes);
   check("each toggle is reported", count(UiEvent::kSensorToggled) == 2);
   tap(176, 388);
@@ -196,7 +196,7 @@ void sensorTests(const dash::DashView& v) {
         g_ui->sensorSetup().installed == installed && g_ui->sensorSetup().fitted_nodes == nodes);
   g_events.clear();
   tap(324, 388);
-  check("Sensors CANCEL is reported", count(UiEvent::kSensorsCancel) == 1);
+  check("Sensors BACK is reported", count(UiEvent::kSensorsCancel) == 1);
   tap(240, 426);
   check("Sensors SAVE is reported", count(UiEvent::kSensorsSave) == 1);
 }

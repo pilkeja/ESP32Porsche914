@@ -186,8 +186,13 @@ void DashUi::setSensorSetup(const SensorSetup& setup) {
   g_sensors.setSetup(sensors_);
 }
 
+void DashUi::setSensorStatus(SaveStatus status) { g_sensors.setStatus(status); }
+
+void DashUi::setSensorsKnown(bool known) { g_sensors.setKnown(known); }
+
 void DashUi::toggleSensor(uint8_t channel) {
   sensors_.installed = static_cast<uint16_t>(sensors_.installed ^ (1u << channel));
+  g_sensors.setStatus(SaveStatus::kEditing);
   emit(UiEvent::kSensorToggled);
 }
 
@@ -199,6 +204,7 @@ void DashUi::resetSensors() {
 
 void DashUi::toggleNode(uint8_t node) {
   sensors_.fitted_nodes = static_cast<uint8_t>(sensors_.fitted_nodes ^ (1u << node));
+  g_sensors.setStatus(SaveStatus::kEditing);
   emit(UiEvent::kSensorToggled);
 }
 
@@ -228,10 +234,10 @@ void DashUi::setFuelBlend(const fuel::Blend& blend) {
 void DashUi::fuelFromScreen(const fuel::Blend& blend) {
   if (!fuel::valid(blend)) return;
   fuel_ = blend;
-  g_fuel.setStatus(FuelStatus::kEditing);
+  g_fuel.setStatus(SaveStatus::kEditing);
 }
 
-void DashUi::setFuelStatus(FuelStatus status) { g_fuel.setStatus(status); }
+void DashUi::setFuelStatus(SaveStatus status) { g_fuel.setStatus(status); }
 
 void DashUi::setFuelKnown(bool known) { g_fuel.setKnown(known); }
 

@@ -210,6 +210,8 @@ class SensorsPage : public Page {
   void update(const dash::DashView& v) override;
   const char* title() const override { return "SENSORS"; }
   void setSetup(const SensorSetup& s);
+  void setStatus(SaveStatus status);
+  void setKnown(bool known);
 
  private:
   // The 14 sensor channels in p914::sensor_channel order (minus the 5 V supply
@@ -221,9 +223,12 @@ class SensorsPage : public Page {
   DashUi* ui_ = nullptr;
   lv_obj_t* box_[kChannels] = {};
   lv_obj_t* node_box_[kNodes] = {};
+  lv_obj_t* status_ = nullptr;  // the heading, or how the save went
   lv_obj_t* reset_ = nullptr;
   lv_obj_t* cancel_ = nullptr;
   lv_obj_t* save_ = nullptr;
+  bool known_ = false;
+  SaveStatus status_state_ = SaveStatus::kEditing;
 };
 
 class SettingsPage : public Page {
@@ -259,7 +264,7 @@ class FuelPage : public Page {
   void update(const dash::DashView&) override {}
   const char* title() const override { return "FUEL"; }
   void setBlend(const fuel::Blend& blend);
-  void setStatus(FuelStatus status);
+  void setStatus(SaveStatus status);
   void setKnown(bool known);
 
  private:
@@ -280,7 +285,7 @@ class FuelPage : public Page {
   lv_obj_t* save_ = nullptr;
   lv_obj_t* cancel_ = nullptr;
   bool known_ = false;
-  FuelStatus status_state_ = FuelStatus::kEditing;
+  SaveStatus status_state_ = SaveStatus::kEditing;
 };
 
 // A rounded 116x40 button centred at (x, y) from the parent's centre.
