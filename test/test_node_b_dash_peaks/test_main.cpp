@@ -100,6 +100,32 @@ void test_stale_or_fault_never_sets_a_peak() {
   TEST_ASSERT_EQUAL_FLOAT(600.0f, p.value(Peak::kMaxEgt));
 }
 
+// Node A sends an RPM above 8500 as a fault and keeps the value: that over-rev
+// is the peak worth seeing.
+void test_over_rev_sets_the_rpm_peak() {
+  Bench b;
+  dash::Peaks p;
+  b.car.rpm = 6000;
+  drive(b, p, 500);
+  b.car.rpm = 9100;
+  b.car.rpm_state = bench::kFault;
+  drive(b, p, 500);
+  TEST_ASSERT_EQUAL_FLOAT(9100.0f, p.value(Peak::kMaxRpm));
+}
+
+void test_min_oil_still_tracked_during_over_rev() {
+  Bench b;
+  dash::Peaks p;
+  b.car.rpm = 6000;
+  b.car.oil_psi = 55.0f;
+  drive(b, p, 500);
+  b.car.rpm = 9100;
+  b.car.rpm_state = bench::kFault;
+  b.car.oil_psi = 20.0f;
+  drive(b, p, 500);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 20.0f, p.value(Peak::kMinOil));
+}
+
 void test_reset_clears() {
   Bench b;
   dash::Peaks p;
@@ -148,6 +174,8 @@ int main() {
   RUN_TEST(test_tracks_highest_egt2);
   RUN_TEST(test_min_oil_only_above_2000_rpm);
   RUN_TEST(test_stale_or_fault_never_sets_a_peak);
+  RUN_TEST(test_over_rev_sets_the_rpm_peak);
+  RUN_TEST(test_min_oil_still_tracked_during_over_rev);
   RUN_TEST(test_reset_clears);
   RUN_TEST(test_max_oil_pressure_and_top_speed);
   RUN_TEST(test_no_speed_peak_without_a_fix);

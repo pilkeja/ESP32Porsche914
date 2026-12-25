@@ -1,7 +1,9 @@
 // peaks.h - Node B Peaks screen: the highest (or lowest) value of the key
 // engine signals since the last reset (long-press 2 s on the Peaks screen).
 //
-// Only OK readings count, so a stale or faulted sensor never sets a peak.
+// Only OK readings count, so a stale or faulted sensor never sets a peak. The
+// one exception is RPM: Node A marks an over-rev (above 8500) as a fault and
+// keeps the value, which counts for max RPM and as running for min oil.
 // Minimum oil pressure is tracked only above min_oil_rpm, where low oil
 // pressure matters (at idle it is normally low).
 //
