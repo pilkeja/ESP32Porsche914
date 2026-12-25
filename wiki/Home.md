@@ -6,9 +6,9 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 
 ## Where things stand
 
-- **Done:** the CAN network code and shared message format, the board self-test every real board has to pass before it goes near the car, engine RPM, the analog sensors, cylinder head and exhaust temperatures, oil temperature and fuel level, the SD card black box, and the knock node. All tested in the Wokwi simulator and with PC unit tests.
-- **In progress:** the dash display (logic and screens built, waiting for the board), Node C (immobilizer built; moving to a new board, the T-SIM7080G, with the GPS on its own small node) and the knock display.
-- **In progress:** garage Wi-Fi for downloading logs (built, try it in Wokwi) and updating firmware (next) ([[Wi-Fi and Updates|Wi-Fi-and-Updates]]).
+- **Built and tested in the simulator or on the PC:** the CAN network, the board self-test, all the engine sensors, the SD card black box, garage Wi-Fi log download and signed updates, the knock node and the GPS node.
+- **Tried on real boards on the bench:** the engine node, the dash and the security board talking to each other, with the RPM dial and shift light following test pulses.
+- **Next:** texting and the key-off timer on the security board, the dash's Garage Wi-Fi switch, the boards not built yet, and the in-car power supply and wiring.
 
 The full plan is on the [[Roadmap]].
 
@@ -18,9 +18,9 @@ New here, or thinking of helping? The repository's [README](https://github.com/p
 
 | Page | What it covers |
 |---|---|
-| [[Architecture]] | The four nodes, what each one does, and how data flows |
+| [[Architecture]] | What each node does, and how data flows |
 | [[CAN Map\|CAN-Map]] | Which messages go on the bus, how often, and what is in them |
-| [[Pin Map\|Pin-Map]] | Which ESP32 pin is wired to what on Node A |
+| [[Pin Map\|Pin-Map]] | Which ESP32 pin is wired to what on each node |
 | [[Sensors]] | Every sensor, which node reads it, and its status |
 | [[SD Card Logging\|SD-Card-Logging]] | The black box: what Node A records on the SD card and how to read it |
 | [[Dash Display\|Dash-Display]] | What the round dash screen shows, the shift light and the alerts |

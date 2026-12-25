@@ -42,13 +42,13 @@ The `can_bus` warning is normal with no other node connected. A `[FAIL]` line na
 You should see:
 
 ```
-Protocol version 7, node 1, bench mode
+Protocol version 11, node 1, bench mode
 --- Board check (every boot) ---
   [PASS] chip ...
   ...
 Board check: PASS (...)
 CAN: started (500000 bit/s, TX=GPIO4 RX=GPIO5, ...)
-Sensors: 13/13 initialized
+Sensors: 15/15 initialized
 ```
 
 Then status lines every few seconds. Type **`help`** and press Enter for the list of commands, and **`sensors`** for the sensor list.
