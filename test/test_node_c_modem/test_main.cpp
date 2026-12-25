@@ -69,11 +69,24 @@ void test_low_battery_ignores_cranking_and_a_missing_monitor() {
 }
 
 void test_send_cap() {
-  modem::SendCap c(2, 1000);
-  TEST_ASSERT_TRUE(c.take(0));
-  TEST_ASSERT_TRUE(c.take(1));
-  TEST_ASSERT_FALSE(c.take(2));
-  TEST_ASSERT_TRUE(c.take(1000));
+  modem::SendCap c(2, 1, 1000);
+  TEST_ASSERT_TRUE(c.take(0, false));
+  TEST_ASSERT_TRUE(c.take(1, false));
+  TEST_ASSERT_FALSE(c.ready(2));
+  TEST_ASSERT_FALSE(c.take(2, false));
+  TEST_ASSERT_TRUE(c.ready(1000));
+  TEST_ASSERT_TRUE(c.take(1000, false));
+}
+
+void test_routine_texts_leave_room_for_the_others() {
+  modem::SendCap c(5, 2, 1000);
+  TEST_ASSERT_TRUE(c.take(0, true));
+  TEST_ASSERT_TRUE(c.take(1, true));
+  for (uint32_t t = 2; t < 20; ++t) TEST_ASSERT_FALSE(c.take(t, true));
+  TEST_ASSERT_TRUE(c.ready(20));
+  for (uint32_t t = 20; t < 23; ++t) TEST_ASSERT_TRUE(c.take(t, false));
+  TEST_ASSERT_FALSE(c.take(23, false));
+  TEST_ASSERT_TRUE(c.take(1000, true));  // a new hour
 }
 
 int main() {
@@ -85,5 +98,6 @@ int main() {
   RUN_TEST(test_low_battery_needs_five_minutes_with_key_off);
   RUN_TEST(test_low_battery_ignores_cranking_and_a_missing_monitor);
   RUN_TEST(test_send_cap);
+  RUN_TEST(test_routine_texts_leave_room_for_the_others);
   return UNITY_END();
 }

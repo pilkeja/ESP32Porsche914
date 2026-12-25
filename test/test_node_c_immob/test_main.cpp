@@ -4,6 +4,8 @@
 // Node C task.
 #include <string.h>
 
+#include <initializer_list>
+
 #include <immobilizer.h>
 #include <unity.h>
 
@@ -368,6 +370,43 @@ void test_fault_blocks_and_clear_waits_for_next_key_on() {
   TEST_ASSERT_TRUE(c.relay);
 }
 
+void test_kill_during_a_fault_says_not_blocked() {
+  for (Mode m : {Mode::kArmed, Mode::kImmobilized, Mode::kBlockPending, Mode::kDisarmed}) {
+    Car c(m, false);
+    c.fuse_blown = true;
+    c.run(100);
+    c.key(true);
+    c.run(1300);
+    TEST_ASSERT_EQUAL(Fault::kCircuitDead, c.im.fault());
+    TEST_ASSERT_EQUAL(m == Mode::kDisarmed ? Result::kRefused : Result::kFaultNotBlocked,
+                      c.cmd(Command::kKill));
+    c.run(1000);
+    TEST_ASSERT_FALSE(c.relay);
+  }
+}
+
+void test_kill_during_a_fault_blocks_once_cleared() {
+  Car c = parked();
+  c.fuse_blown = true;
+  c.key(true);
+  c.run(1000);
+  c.key(false);
+  c.run(121000);
+  TEST_ASSERT_EQUAL(Result::kFaultNotBlocked, c.cmd(Command::kKill));
+  TEST_ASSERT_EQUAL(Result::kFaultNotBlocked, c.cmd(Command::kKill));  // asked again
+  c.key(true);
+  c.run(1000);
+  TEST_ASSERT_FALSE(c.relay);
+  c.key(false);
+  c.fuse_blown = false;
+  TEST_ASSERT_EQUAL(Result::kDone, c.cmd(Command::kClearFault));
+  c.run(121000);
+  TEST_ASSERT_EQUAL(Result::kImmobilized, c.cmd(Command::kKill));
+  c.key(true);
+  c.run(100);
+  TEST_ASSERT_TRUE(c.relay);
+}
+
 void test_feedback_not_fitted_never_faults() {
   immob::Config cfg;
   cfg.feedback_fitted = false;
@@ -496,6 +535,8 @@ int main() {
   RUN_TEST(test_live_with_key_off_is_a_fault);
   RUN_TEST(test_short_feedback_glitch_is_ignored);
   RUN_TEST(test_fault_blocks_and_clear_waits_for_next_key_on);
+  RUN_TEST(test_kill_during_a_fault_says_not_blocked);
+  RUN_TEST(test_kill_during_a_fault_blocks_once_cleared);
   RUN_TEST(test_feedback_not_fitted_never_faults);
   RUN_TEST(test_tap_code_entry);
   RUN_TEST(test_tap_code_bounce_counts_once);

@@ -6,6 +6,12 @@
 // hash, asks for a YES confirmation before anything changes, and locks out
 // after 3 bad tries. It sends nothing and drives nothing itself.
 //
+// Two lockouts, counted apart:
+// - wrong passphrases: only wrong ones are ignored until it ends. The right
+//   passphrase, STATUS and a waiting confirmation go on working.
+// - wrong YES numbers, counted only while a confirmation is waiting: every
+//   text is ignored until it ends.
+//
 // Sender numbers can be faked; that is why a change needs the YES reply,
 // which only the real phone receives.
 //
@@ -44,17 +50,23 @@ enum class Verb : uint8_t { kStatus, kLocate, kArm, kDisarm, kKill, kRelease };
 const char* verbName(Verb v);
 
 enum class Action : uint8_t {
-  kIgnore,        // unknown number, or locked out: no reply
+  kIgnore,        // unknown number, or refused by a lockout: no reply
   kHelp,          // allowed number, not a command
   kNoPassphrase,  // no passphrase has been set on the board yet
   kWrong,         // wrong passphrase or YES number
-  kLockedNow,     // that was the third wrong try: tell every allowed number
+  kPassLocked,    // third wrong passphrase: tell every allowed number
+  kConfirmLocked, // third wrong YES number: tell every allowed number
+  kNotWaiting,    // YES with no confirmation waiting for this number
   kExpired,       // YES came after the 5 minutes
   kConfirm,       // ask for YES `code`
   kStatus,        // report the status
   kLocate,        // report the position
   kExecute,       // carry out `verb`
 };
+
+// Answers that were given without a right passphrase or YES number. They get
+// only a part of the hourly texts (modem::SendCap).
+bool isRoutine(Action a);
 
 struct Decision {
   Action action = Action::kIgnore;
@@ -81,7 +93,8 @@ class Gate {
   // Drop every waiting confirmation (the numbers or passphrase changed).
   void forget();
 
-  bool locked(uint32_t now_ms) const { return pass_.locked(now_ms) || yes_.locked(now_ms); }
+  bool passLocked(uint32_t now_ms) const { return pass_.locked(now_ms); }
+  bool confirmLocked(uint32_t now_ms) const { return yes_.locked(now_ms); }
   uint32_t ignored() const { return ignored_; }
   uint32_t badTries() const { return bad_; }
 
@@ -92,8 +105,6 @@ class Gate {
     uint16_t code = 0;
     uint32_t since_ms = 0;
   };
-  Action strike(auth::Lockout& l, uint32_t now_ms);
-
   GateConfig cfg_;
   // Two counters: a right passphrase must not reset the wrong YES numbers,
   // or the YES number could be guessed by sending the command again.

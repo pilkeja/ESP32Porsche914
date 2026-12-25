@@ -59,6 +59,8 @@ const char* resultName(Result r) {
     case Result::kPending: return "block pending: will block the next restart once the key is "
                                   "off for 2 minutes";
     case Result::kImmobilized: return "immobilized: the next restart is blocked";
+    case Result::kFaultNotBlocked: return "FAULT: the car is NOT blocked. KILL is saved and "
+                                          "works only after the fault is fixed and cleared";
   }
   return "?";
 }
@@ -250,14 +252,11 @@ Result Immobilizer::command(Command c, uint32_t now_ms) {
       return Result::kDone;
     case Command::kKill:
       if (mode_ == Mode::kDisarmed) return Result::kRefused;
-      if (mode_ == Mode::kImmobilized) return Result::kImmobilized;
-      if (mode_ == Mode::kBlockPending) return Result::kPending;
-      if (!key_on_ && safeToBlock(now_ms)) {
-        setMode(Mode::kImmobilized, ev);
-        return Result::kImmobilized;
+      if (mode_ == Mode::kArmed) {
+        setMode(!key_on_ && safeToBlock(now_ms) ? Mode::kImmobilized : Mode::kBlockPending, ev);
       }
-      setMode(Mode::kBlockPending, ev);
-      return Result::kPending;
+      if (fault_ != Fault::kNone) return Result::kFaultNotBlocked;  // the relay is held off
+      return mode_ == Mode::kImmobilized ? Result::kImmobilized : Result::kPending;
     case Command::kClearFault:
       if (fault_ == Fault::kNone) return Result::kAlready;
       // The relay stays off for the rest of this key cycle; the next fresh

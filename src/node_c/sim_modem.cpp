@@ -87,6 +87,24 @@ bool command(const char* cmd, uint32_t timeout_ms = cfg::kModemCmdTimeoutMs, Lin
   return finish(nowMs() + timeout_ms, fn, ctx);
 }
 
+bool radioOn() {
+  for (int i = 0; i < cfg::kRadioOnTries; ++i) {
+    if (i > 0) wait(cfg::kModemAtRetryMs);
+    if (command("AT+CFUN=1", cfg::kModemRadioTimeoutMs)) return true;
+  }
+  Serial.println("[MODEM] the radio did not switch on");
+  return false;
+}
+
+// The modem keeps its state through an ESP32 reset, so a reset during a fix
+// leaves the GNSS on and the radio off. Done before the SIM is looked at,
+// which may not answer with the radio off.
+bool leaveGnssMode() {
+  command("AT+CGNSPWR=0");  // an error only means it was off already
+  pmu::gnssAntenna(false);
+  return radioOn();
+}
+
 }  // namespace
 
 void begin() {
@@ -112,7 +130,7 @@ bool powerOn() {
   }
   const uint32_t deadline = nowMs() + cfg::kModemAtTimeoutMs;
   while (before(deadline)) {
-    if (alive()) return command("ATE0");
+    if (alive()) return command("ATE0") && leaveGnssMode();
     wait(cfg::kModemAtRetryMs);
   }
   return false;
@@ -257,7 +275,7 @@ FixResult gnssFix(uint32_t timeout_ms, bool (*abort)(), modem::Position& out) {
     command("AT+CGNSPWR=0");
   }
   pmu::gnssAntenna(false);
-  command("AT+CFUN=1", cfg::kModemRadioTimeoutMs);
+  radioOn();
   return result;
 }
 

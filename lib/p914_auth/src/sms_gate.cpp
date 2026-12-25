@@ -79,22 +79,33 @@ const char* verbName(Verb v) {
   return "?";
 }
 
-void Gate::forget() {
-  for (Pending& p : pending_) p = Pending();
+bool isRoutine(Action a) {
+  switch (a) {
+    case Action::kHelp:
+    case Action::kNoPassphrase:
+    case Action::kWrong:
+    case Action::kNotWaiting:
+    case Action::kExpired:
+    case Action::kStatus: return true;
+    case Action::kIgnore:
+    case Action::kPassLocked:
+    case Action::kConfirmLocked:
+    case Action::kConfirm:
+    case Action::kLocate:
+    case Action::kExecute: return false;
+  }
+  return true;
 }
 
-Action Gate::strike(auth::Lockout& l, uint32_t now_ms) {
-  ++bad_;
-  if (!l.fail(now_ms)) return Action::kWrong;
-  forget();
-  return Action::kLockedNow;
+void Gate::forget() {
+  for (Pending& p : pending_) p = Pending();
 }
 
 Decision Gate::handle(const NumberList& list, const auth::SecretRecord& secret, const char* from,
                       const char* text, uint32_t now_ms, uint32_t random) {
   Decision d;
   d.sender = findNumber(list, from);
-  if (d.sender < 0 || locked(now_ms)) {
+  if (d.sender < 0 || confirmLocked(now_ms)) {
     ++ignored_;
     return d;
   }
@@ -107,21 +118,31 @@ Decision Gate::handle(const NumberList& list, const auth::SecretRecord& secret, 
   }
 
   if (takeWord(p, "YES")) {
+    if (!pend.active) {
+      d.action = Action::kNotWaiting;
+      return d;
+    }
+    if (static_cast<uint32_t>(now_ms - pend.since_ms) >= cfg_.confirm_ms) {
+      pend.active = false;
+      d.action = Action::kExpired;
+      return d;
+    }
     while (space(*p)) ++p;
     uint32_t code = 0;
     int digits = 0;
     for (; digit(*p) && digits < 6; ++p, ++digits) code = code * 10 + static_cast<uint32_t>(*p - '0');
     while (space(*p)) ++p;
-    if (!pend.active || digits != 4 || *p != '\0' || code != pend.code) {
-      d.action = strike(yes_, now_ms);
+    if (digits != 4 || *p != '\0' || code != pend.code) {
+      ++bad_;
+      d.action = Action::kWrong;
+      if (yes_.fail(now_ms)) {
+        forget();
+        d.action = Action::kConfirmLocked;
+      }
       return d;
     }
     pend.active = false;
     d.verb = pend.verb;
-    if (static_cast<uint32_t>(now_ms - pend.since_ms) >= cfg_.confirm_ms) {
-      d.action = Action::kExpired;
-      return d;
-    }
     yes_.succeed();
     d.action = Action::kExecute;
     return d;
@@ -150,7 +171,13 @@ Decision Gate::handle(const NumberList& list, const auth::SecretRecord& secret, 
   const bool ok = len > 0 && auth::verify(secret, pass, len);
   auth::wipe(pass, sizeof(pass));
   if (!ok) {
-    d.action = strike(pass_, now_ms);
+    if (passLocked(now_ms)) {
+      ++ignored_;
+      return d;
+    }
+    ++bad_;
+    // Waiting confirmations are kept: each had the right passphrase.
+    d.action = pass_.fail(now_ms) ? Action::kPassLocked : Action::kWrong;
     return d;
   }
   pass_.succeed();

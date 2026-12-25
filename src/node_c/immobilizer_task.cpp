@@ -70,8 +70,12 @@ void driveRelay(bool on) { digitalWrite(pins::kRelayDrive, on ? HIGH : LOW); }
 void saveMode() {
   const uint8_t m = static_cast<uint8_t>(g_im.mode());
   const bool ok = g_prefs_ok && g_prefs.putUChar(cfg::kNvsKeyImmobMode, m) == sizeof(uint8_t);
-  Serial.printf("[IMMOB] mode %s%s\r\n", immob::modeName(g_im.mode()),
-                ok ? " (saved)" : " - NOT SAVED, NVS unavailable");
+  const bool wants_block =
+      g_im.mode() == immob::Mode::kImmobilized || g_im.mode() == immob::Mode::kBlockPending;
+  Serial.printf("[IMMOB] mode %s%s%s\r\n", immob::modeName(g_im.mode()),
+                ok ? " (saved)" : " - NOT SAVED, NVS unavailable",
+                wants_block && g_im.fault() != immob::Fault::kNone
+                    ? " - FAULT: the car is NOT blocked" : "");
 }
 
 void reportEvents(uint16_t ev) {

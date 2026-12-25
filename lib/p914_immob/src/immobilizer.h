@@ -77,6 +77,7 @@ enum class Result : uint8_t {
   kRefused,         // KILL while disarmed
   kPending,         // KILL accepted: block pending
   kImmobilized,     // KILL accepted: restart blocked from the next key-on
+  kFaultNotBlocked, // KILL saved, but a fault holds the relay off: nothing is blocked
 };
 const char* resultName(Result r);
 

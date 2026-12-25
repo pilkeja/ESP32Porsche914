@@ -42,9 +42,9 @@ flowchart LR
     end
     subgraph Cabin
       B["Node B<br/>dash display"]
-      C["Node C<br/>security / immobilizer"]
       F["Node F<br/>GPS"]
     end
+    C["Node C<br/>security / immobilizer"]
     A --- BUS{{"CAN bus 500 kbit/s"}}
     E --- BUS
     B --- BUS
