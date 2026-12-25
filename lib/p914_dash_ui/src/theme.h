@@ -23,6 +23,7 @@ namespace dash_ui {
 
 constexpr int32_t kCentre = kScreenSize / 2;
 constexpr int32_t kRingWidth = 48;    // outer band kept for the critical-alert ring
+constexpr int32_t kRingSteadyWidth = 10;  // acknowledged: thin, so it covers no values
 
 namespace colour {
 constexpr uint32_t kBg = 0x000000;

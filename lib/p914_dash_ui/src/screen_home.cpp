@@ -345,7 +345,7 @@ void HomePage::update(const dash::DashView& v) {
       setText(row_caption_[3], "CHARGING");
       break;
     case dash::Charge::kNotCharging:
-      setText(row_caption_[3], "NOT CHARGING");
+      setText(row_caption_[3], "NO CHARGE");  // the column fits no more
       setColour(row_caption_[3], hex(colour::kAmber));
       break;
     case dash::Charge::kEngineOff:

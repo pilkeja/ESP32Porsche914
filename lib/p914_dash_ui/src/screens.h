@@ -179,6 +179,7 @@ class PeaksPage : public Page {
   SegBar knock_bar_[dash::kKnockBanks];
   lv_obj_t* knock_val_[dash::kKnockBanks] = {};
   lv_obj_t* knock_ev_[dash::kKnockBanks] = {};
+  lv_obj_t* units_ = nullptr;
   lv_obj_t* cap_[kCells] = {};
   lv_obj_t* val_[kCells] = {};
 };
@@ -297,6 +298,9 @@ class Overlay {
   lv_obj_t* ring_ = nullptr;
   bool ring_on_ = false;
   bool ring_lit_ = false;
+  int32_t ring_width_ = kRingWidth;
+  int tab_tall_ = -1;  // tab sized for the banner: 1 yes, 0 no, -1 not set
+  lv_obj_t* parent_ = nullptr;  // where the banner sits on Home
   Screen styled_for_ = Screen::kCount;  // screen the tab, banner and dots are laid out for
   lv_obj_t* takeover_ = nullptr;
   lv_obj_t* take_title_ = nullptr;

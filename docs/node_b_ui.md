@@ -17,7 +17,7 @@ Wokwi cannot simulate this board, so display code on hardware waits for the boar
 | Units | MPH, psi, Fahrenheit by default; metric selectable in settings |
 | Shift light | 28 LEDs (60 LEDs/m strip, about 18.4 in): bar graph 1000 to 7500 RPM (the distributor limiter is at 7500), 464 RPM per pair, green to 5000, yellow to 6500, red to 7500, next pair fades in; critical alerts always flash it (James 2026-12-17) |
 | Fuel system | Carburettors, regulator 2.5-2.8 psi; fuel pressure sender must be low range (0-15 psi) |
-| Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; ring stays until the condition clears |
+| Critical alerts | Thick flashing red ring on the screen edge, buzzer, shift LEDs flash red; after a tap a thin ring stays until the condition clears |
 | Node lost | Warning only (analog gauges are the backup), shown as a persistent amber banner naming the node |
 | Buzzer | Critical alerts only |
 | Security indicator | Small shield icon at the top of every screen showing whether the immobilizer on Node C is armed and working (James, 2026-12-14; states proposed below) |
@@ -72,7 +72,7 @@ The look was redesigned to match these images (James, 2026-12-20; every screen s
 - **Home:** RPM only on the face, 270-degree dial with 6500 RPM at 12 o'clock and a green to amber to red gradient fan; numbers turn black once the gradient has passed them. MPH sits in the red centre ring; the right column is Fuel, Oil temp, CHT and Battery. No tap-to-swap (a tap only acknowledges alerts). The speed scale is 140 MPH.
 - **Critical:** oil pressure and oil temp, fuel pressure and trans temp side by side, CHT CYL 1&2 and 3&4 side by side, then the two EGTs.
 - **Engine tuning:** AFR arc (rich 10.0, stoich 14.7, lean 18.0), MAP and throttle bars. Knock moved to Peaks.
-- **Peaks:** knock peak and event count per cylinder pair at the top, then engine peaks on one line per pair: RPM | speed, CHT | EGT (x2), oil pressure min | max. Max oil temperature was dropped for space.
+- **Peaks:** knock peak and event count per cylinder pair at the top, then engine peaks on one line per pair: RPM | speed, CHT | EGT (x2), oil pressure min | max. The units are written once in the heading, and the speed line is named after its unit, so long numbers stay clear of their names. Max oil temperature was dropped for space.
 - **Diagnostics:** online nodes, security, fault log, GPS satellites, CAN counters. Reset reason and node state words are left off.
 - **Startup check (new, between the splash and Home):** pages through every node and sensor with a status pill (ON/OK green, WAIT grey, LOST/FAULT red, N/A grey for anything not fitted). It runs for 5 s in total (Settings > STARTUP CHECK TIME, 3 to 20 s, saved in NVS as `chk_s`) and then goes Home. A node LOST or a sensor FAULT keeps it on that page until a tap. It is not in the swipe loop (the loop is Home, Critical, Tuning, Peaks, Diagnostics). Touch stops the auto-run. Tap or swipe left = next page, swipe right = back, hold 2 s = skip to Home; the last page, and any problem page, say TAP TO CONTINUE, and the bottom line otherwise reads `1/3  TAP FOR NEXT`.
 - **Trans temp and EGT CYL 3&4:** read from Node A's frame 0x105 (`dash::Sig::kTransTemp` and `kEgt2`), so they have their own rows in the Sensors list, the startup check and (EGT) the Peaks screen. Critical hides a tile while its sensor is not fitted. The EGT alert follows the hotter of the two EGTs and the hotter tile takes the alert colour. There is no alert on the transmission temperature yet: the limits are not agreed (a gearbox warning at about 120 C and a critical at about 140 C are the likely numbers, to be confirmed).
@@ -102,7 +102,7 @@ The screen is a 480 px circle, about 71 mm across, and the outer 48 px is kept f
 - **Layout concern:** 44 px digits are readable when parked but small at a glance while driving. If they turn out too small on the real screen, the fallback is to move fuel pressure to the Engine tuning screen (it only matters when it is wrong, and its alert still takes over any screen).
 - Not-fitted sensors are hidden, so the tiles reflow; a screen with nothing fitted stays in the swipe loop and says NO SENSORS FITTED (issue #79).
 
-The security icon sits at the top centre of every screen (see [Security indicator](#security-indicator)), and the amber warning banner sits just under it.
+The security icon sits at the top centre of every screen (see [Security indicator](#security-indicator)), and the amber warning banner sits beside it, inside the title tab (above the shield on Home), so it covers no values.
 
 ### Touch
 
@@ -139,7 +139,7 @@ The 28-LED WS2812B strip (BTF-Lighting 60 LEDs/m, IP30, cut to 28 LEDs, about 18
 
 ## Alerts and takeovers
 
-Every critical alert in the table below (not only oil pressure) puts a thick red ring (48 px, about a fifth of the radius) around the edge of the screen, flashing at 2 Hz, with the alert name and live value in large type in the middle, and sounds the buzzer. A warning shows an amber banner across the top. Alerts are evaluated at 20 Hz on Node B, with a hold time before raising and hysteresis before clearing, so a single noisy reading never fires one.
+Every critical alert in the table below (not only oil pressure) puts a thick red ring (48 px, about a fifth of the radius) around the edge of the screen, flashing at 2 Hz, with the alert name and live value in large type in the middle, and sounds the buzzer. A warning shows an amber banner at the top, on two short lines: inside the title tab in place of the screen name, or above the shield on Home. Alerts are evaluated at 20 Hz on Node B, with a hold time before raising and hysteresis before clearing, so a single noisy reading never fires one.
 
 ### Thresholds
 
@@ -180,7 +180,7 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
 ### Behaviour
 
 - **Priority:** critical beats warning; when several are active the newest critical shows, and a counter shows how many others are active.
-- **Acknowledge:** a tap stops the flashing and the buzzer and brings back the normal screen inside the ring, but the thick red ring stays, steady, with the alert name and value on it, until the condition clears. It cannot be dismissed while the fault is still there. If the same alert clears and returns, the flashing ring and buzzer come back.
+- **Acknowledge:** a tap stops the flashing and the buzzer and brings back the normal screen inside the ring, but a red ring stays, steady and thin (10 px, so it covers no readings), with the alert name and value on it, until the condition clears. It cannot be dismissed while the fault is still there. If the same alert clears and returns, the flashing ring and buzzer come back.
 - **Buzzer:** critical only, 3 short beeps, repeated every 10 s until acknowledged. It uses the on-board buzzer through the I/O expander.
 - **No false alarms on bad data:** an alert rule only runs on a signal whose state is OK. A stale or faulted sensor raises "sensor fault" instead of "low oil pressure".
 - **Engine-off:** oil pressure, charging and fuel pressure alerts stay quiet while the engine is stopped (0x101 bit 0 or RPM 0), so key-on does not set them off.
@@ -189,7 +189,7 @@ Agreed 2026-12-14 with the knock node (Node E, [architecture.md](architecture.md
 
 ## Security indicator
 
-James asked on 2026-12-14 for a small, simple symbol showing that security is active and working. It is a shield icon, about 32 px, at the top centre of every screen, just inside the critical-alert ring so it stays visible during an alert. The amber warning banner sits under it.
+James asked on 2026-12-14 for a small, simple symbol showing that security is active and working. It is a shield icon, about 32 px, at the top centre of every screen, just inside the critical-alert ring so it stays visible during an alert. The amber warning banner sits beside it in the title tab (above it on Home).
 
 It reads only Node C's heartbeat (0x703) and the `immobilizer_state` byte in 0x301 ([can_map.md](can_map.md)). It is status only: the dash has no way to arm, disarm or trigger the immobilizer, and nothing on CAN can cut the engine (decision 1).
 

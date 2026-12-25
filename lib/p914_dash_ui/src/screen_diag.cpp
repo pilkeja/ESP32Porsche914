@@ -3,6 +3,7 @@
 // Long-press 2 s opens settings when stopped. Design: diagnostics.jpeg, with
 // the nodes named by their job (James 2026-12-20).
 #include <cstdio>
+#include <cstring>
 
 #include "screens.h"
 
@@ -51,15 +52,17 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
   }
 
   // Security state and fault log, side by side.
-  lv_obj_t* sec = panel(root, 142, 62, -75, -22);
-  label(sec, &dash_text_18, colour::kAccent, "SECURITY", 0, -18);
+  lv_obj_t* sec = panel(root, 142, 72, -75, -19);
+  label(sec, &dash_text_18, colour::kAccent, "SECURITY", 0, -23);
   sec_icon_.create(sec);
-  lv_obj_align(sec_icon_.obj(), LV_ALIGN_CENTER, -46, 12);
-  sec_value_ = label(sec, &dash_text_18, colour::kText, "NOT FITTED", 12, 12);
+  lv_obj_align(sec_icon_.obj(), LV_ALIGN_CENTER, -52, 11);
+  sec_value_ = label(sec, &dash_text_18, colour::kText, "NOT FITTED", 14, 11);
+  lv_obj_set_style_text_align(sec_value_, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_line_space(sec_value_, -2, 0);
 
-  lv_obj_t* faults = panel(root, 142, 62, 75, -22);
-  label(faults, &dash_text_18, colour::kAccent, "FAULT LOG", 0, -18);
-  fault_value_ = label(faults, &dash_text_18, colour::kGreen, "SYSTEM OK", 0, 12);
+  lv_obj_t* faults = panel(root, 142, 72, 75, -19);
+  label(faults, &dash_text_18, colour::kAccent, "FAULT LOG", 0, -23);
+  fault_value_ = label(faults, &dash_text_18, colour::kGreen, "SYSTEM OK", 0, 11);
 
   // GPS satellites.
   label(root, &dash_text_18, colour::kAccent, "GPS SATELLITES", 0, 26);
@@ -102,7 +105,12 @@ void DiagPage::update(const dash::DashView& v) {
   sec_icon_.set(v.security.icon == dash::SecurityIcon::kHidden ? dash::SecurityIcon::kDisarmed
                                                                 : v.security.icon);
   setVisible(sec_icon_.obj(), v.security.icon != dash::SecurityIcon::kHidden);
-  setText(sec_value_, v.security_label);
+  // Long reasons ("PROTOCOL MISMATCH") take two lines.
+  std::snprintf(txt, sizeof(txt), "%s", v.security_label);
+  if (std::strlen(txt) > 10) {
+    if (char* space = std::strrchr(txt, ' '); space != nullptr) *space = '\n';
+  }
+  setText(sec_value_, txt);
   uint32_t sc = colour::kLabel;
   switch (v.security.icon) {
     case dash::SecurityIcon::kArmed: sc = colour::kGreen; break;
@@ -113,7 +121,7 @@ void DiagPage::update(const dash::DashView& v) {
   }
   setColour(sec_value_, hex(sc));
   lv_obj_align(sec_value_, LV_ALIGN_CENTER,
-               v.security.icon == dash::SecurityIcon::kHidden ? 0 : 14, 12);
+               v.security.icon == dash::SecurityIcon::kHidden ? 0 : 14, 11);
 
   if (v.fault_count == 0) {
     setText(fault_value_, "SYSTEM OK");
