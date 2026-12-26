@@ -52,6 +52,7 @@ struct Car {
   p914::NodeState sec_node_state = p914::NodeState::kRunning;
   uint8_t sec_protocol = p914::kProtocolVersion;
   bool sec_status_on = true;
+  uint8_t cell_signal = p914::kNaU8;  // heartbeat node_specific, 0-31
   uint8_t immobilizer = p914::immobilizerState(p914::ImmobilizerMode::kArmed, true);
   // Node F (GPS)
   bool gps_node_on = false;
@@ -167,6 +168,7 @@ struct Bench {
       p914::Heartbeat hb;
       hb.node_state = car.sec_node_state;
       hb.protocol_version = car.sec_protocol;
+      hb.node_specific = car.cell_signal;
       p914::packHeartbeat(p914::kNodeSecurity, hb, f);
       send(f);
     }

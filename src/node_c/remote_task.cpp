@@ -55,6 +55,7 @@ static_assert(sizeof(kAlertText) / sizeof(kAlertText[0]) == static_cast<size_t>(
 
 std::atomic<uint32_t> g_alerts{0};
 std::atomic<bool> g_link_up{false};
+std::atomic<int> g_signal{-1};  // 0-31, -1 unknown
 std::atomic<bool> g_on_cell{false};
 
 StaticQueue_t g_queue_buf;
@@ -76,7 +77,6 @@ sms::ChangeNotice g_notice;
 uint32_t g_notice_ms = 0;  // when to try sending it
 Link g_link = Link::kOff;
 bool g_configured = false;
-int g_signal = -1;
 uint32_t g_car_mv = 0;  // 0 = no monitor
 Request g_request;      // too big for the stack
 
@@ -420,7 +420,7 @@ void formatStatus(char* out, size_t cap) {
                   static_cast<unsigned long>(g_car_mv % 1000 / 100));
   }
   if (g_signal >= 0 && n > 0 && static_cast<size_t>(n) < cap) {
-    n += snprintf(out + n, cap - n, " Signal %d/31.", g_signal);
+    n += snprintf(out + n, cap - n, " Signal %d/31.", g_signal.load());
   }
   if (g_tracker.active() && n > 0 && static_cast<size_t>(n) < cap) {
     n += snprintf(out + n, cap - n, " Tracking.");
@@ -549,7 +549,7 @@ bool saveNumbers() {
 
 void printStatus() {
   Serial.printf("[REMOTE] modem=%s signal=%d passphrase=%s numbers=%u position=%s car12v=",
-                linkName(g_link), g_signal, auth::isSet(g_secret) ? "set" : "NOT SET",
+                linkName(g_link), g_signal.load(), auth::isSet(g_secret) ? "set" : "NOT SET",
                 g_numbers.count, g_pos.valid ? "saved" : "none");
   if (g_car_mv == 0) {
     Serial.println("no monitor");
@@ -947,6 +947,7 @@ bool begin(bool power_on_reset_alert) {
 }
 
 bool linkUp() { return g_link_up; }
+int signalQuality() { return g_signal; }
 bool onCell() { return g_on_cell; }
 
 void alert(Alert a) { g_alerts.fetch_or(1u << static_cast<uint8_t>(a)); }

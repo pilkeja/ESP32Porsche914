@@ -54,8 +54,7 @@ constexpr uint32_t kCanRxTaskPrio = 5;
 constexpr uint32_t kCanHealthTaskPrio = 4;
 constexpr uint32_t kHeartbeatTaskPrio = 3;
 
-// Heartbeat "node specific" byte: meant for the cellular signal strength,
-// which needs a protocol bump with 0x3F0 (docs/node_c.md "CAN changes").
+// Heartbeat "node specific" byte (cellular signal strength 0-31) while unknown.
 constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------

@@ -259,6 +259,37 @@ void WifiSymbol::draw(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
   drawArc(layer, cx, cy, 18, 3, 222.0f, 318.0f, c);
 }
 
+// --- Cellular signal ---------------------------------------------------------
+
+void CellBars::create(lv_obj_t* parent, int32_t x, int32_t y) {
+  obj_ = painter(parent, 0, 0, 22, 16, &CellBars::draw, this);
+  lv_obj_align(obj_, LV_ALIGN_CENTER, x, y);
+  setVisible(obj_, false);
+}
+
+void CellBars::set(uint8_t bars) {
+  if (bars == bars_) return;
+  bars_ = bars;
+  setVisible(obj_, bars != dash::kCellUnknown);
+  lv_obj_invalidate(obj_);
+}
+
+void CellBars::draw(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
+  const CellBars& b = *static_cast<const CellBars*>(ctx);
+  lv_draw_rect_dsc_t d;
+  lv_draw_rect_dsc_init(&d);
+  d.radius = 1;
+  for (int32_t i = 0; i < 4; ++i) {
+    lv_area_t s;
+    s.x1 = area.x1 + i * 6;
+    s.x2 = s.x1 + 3;
+    s.y1 = area.y1 + (3 - i) * 4;
+    s.y2 = area.y2;
+    d.bg_color = hex(i >= b.bars_ ? colour::kDim : b.bars_ == 1 ? colour::kAmber : colour::kText);
+    lv_draw_rect(layer, &d, &s);
+  }
+}
+
 // --- Tick ring ---------------------------------------------------------------
 
 namespace {

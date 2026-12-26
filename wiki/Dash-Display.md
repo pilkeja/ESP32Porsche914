@@ -85,6 +85,8 @@ A small shield at the top of every screen tells you at a glance whether the immo
 | Dim grey | The security node is still starting up |
 | No shield | No security node fitted yet |
 
+The Diagnostics screen also shows the security board's **cell signal** as four small bars in the SECURITY panel. One amber bar is weak, all dark means no network (texts won't get through), and no bars at all means the board hasn't reported a signal.
+
 It only shows status. The dash can't arm, disarm or trigger the immobilizer, and it never stops the engine. Node C now reports its immobilizer state; until the modem step, "Armed" shows amber because there's no phone connection yet.
 
 ## Knock bars

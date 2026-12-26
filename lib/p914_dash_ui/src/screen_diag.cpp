@@ -1,5 +1,5 @@
 // screen_diag.cpp - Screen 5, Diagnostics: online nodes with a status pill,
-// security state, faults, GPS satellites and fix, volts and amps of the
+// security state and cellular signal, faults, GPS satellites and fix, volts and amps of the
 // telemetry 12 V feed, and Node B's CAN counters.
 // Long-press 2 s opens settings when stopped. Design: diagnostics.jpeg, with
 // the nodes named by their job (James 2026-12-20).
@@ -66,7 +66,8 @@ void DiagPage::create(lv_obj_t* parent, DashUi&) {
 
   // Security state and fault log, side by side.
   lv_obj_t* sec = panel(root, 142, 72, -75, -19);
-  label(sec, &dash_text_18, colour::kAccent, "SECURITY", 0, -23);
+  label(sec, &dash_text_18, colour::kAccent, "SECURITY", -12, -23);
+  cell_.create(sec, 52, -24);
   sec_icon_.create(sec);
   lv_obj_align(sec_icon_.obj(), LV_ALIGN_CENTER, -52, 11);
   sec_value_ = label(sec, &dash_text_18, colour::kText, "NOT FITTED", 14, 11);
@@ -124,6 +125,7 @@ void DiagPage::update(const dash::DashView& v) {
   sec_icon_.set(v.security.icon == dash::SecurityIcon::kHidden ? dash::SecurityIcon::kDisarmed
                                                                 : v.security.icon);
   setVisible(sec_icon_.obj(), v.security.icon != dash::SecurityIcon::kHidden);
+  cell_.set(v.cell_bars);
   // Long reasons ("PROTOCOL MISMATCH") take two lines.
   std::snprintf(txt, sizeof(txt), "%s", v.security_label);
   if (std::strlen(txt) > 10) {

@@ -405,6 +405,7 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
 
   out.security = securityStatus(st, now_us);
   out.security_label = securityLabel(out.security);
+  out.cell_bars = cellBars(st, now_us);
   if (gps_fresh) {
     out.sats = gs.sats;
     if (gs.fix_type == p914::kNaU8) {

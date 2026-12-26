@@ -897,7 +897,8 @@ struct ThermoDiag {
 // [u32 uptime_s][u8 node_state][u8 reset_reason][u8 protocol_version][u8 node_specific]
 // reset_reason is the sender's own reset cause code (ESP-IDF esp_reset_reason_t
 // for ESP32 nodes), 0xFF if unknown. Node A and Node E put the low byte of
-// their boot counter in node_specific.
+// their boot counter in node_specific, Node C its cellular signal strength
+// (0-31, 0xFF unknown).
 // ---------------------------------------------------------------------------
 enum class NodeState : uint8_t {
   kBooting = 0,

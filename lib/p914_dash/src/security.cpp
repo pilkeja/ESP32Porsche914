@@ -73,4 +73,19 @@ const char* securityLabel(const SecurityStatus& s) {
   return "CHECK";
 }
 
+uint8_t cellBars(const DashStore& store, int64_t now_us) {
+  constexpr uint8_t kNode = p914::kNodeSecurity;
+  if (!store.nodeFitted(kNode) || !store.heartbeatSeen(kNode) || store.nodeLost(kNode, now_us) ||
+      store.protocolMismatch(kNode) || !store.securityFresh(now_us)) {
+    return kCellUnknown;
+  }
+  const uint8_t state = store.securityFrame().immobilizer_state;
+  if (state == p914::kNaU8) return kCellUnknown;
+  if (!p914::immobilizerLinkUp(state)) return 0;
+  // AT+CSQ steps: 2 dB each, from -113 dBm (0) to -51 dBm (31).
+  const uint8_t csq = store.heartbeat(kNode).node_specific;
+  if (csq > 31) return kCellUnknown;
+  return csq >= 20 ? 4 : csq >= 15 ? 3 : csq >= 10 ? 2 : 1;
+}
+
 }  // namespace dash
