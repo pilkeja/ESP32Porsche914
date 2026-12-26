@@ -378,6 +378,15 @@ void renderAll() {
     capture("12_alert_acknowledged", "After a tap: ring stays steady until the oil pressure is back");
   }
 
+  {  // Transmission too hot: the longest of the temperature alert names.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.trans_temp_c = 137.0f;  // 279 F
+    r.run(6000);
+    show(Screen::kCritical, r.view());
+    capture("23_trans_temp_critical", "Critical alert: transmission over 275 F");
+  }
+
   {  // Security node lost: amber banner, security amber.
     Rig r;
     cruise(r.b.car);

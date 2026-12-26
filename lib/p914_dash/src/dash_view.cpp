@@ -107,6 +107,8 @@ void alertValueText(AlertId id, float v, const ViewSettings& s, char* out, size_
     case AlertId::kChtHigh:
     case AlertId::kOilTempCritical:
     case AlertId::kOilTempHigh:
+    case AlertId::kTransTempCritical:
+    case AlertId::kTransTempHigh:
     case AlertId::kEgtHigh:
       std::snprintf(out, n, "%ld \xC2\xB0%s", static_cast<long>(std::lround(tempOut(v, s.units))),
                     metric ? "C" : "F");
@@ -305,11 +307,11 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   const bool egt2_hotter = egt2_ok && (!egt1_ok || egt2.value > egt.value);
   applyAlert(al, egt2_hotter ? out.egt2 : out.egt, AlertId::kEgtHigh, AlertId::kCount);
 
-  // No alert on the transmission temperature yet: the limits are not agreed.
   const Reading trans = st.read(Sig::kTransTemp, now_us);
   if (fromReading(trans, kScaleTransTemp, out.trans_temp)) {
     fmtInt(out.trans_temp, tempOut(trans.value, u));
   }
+  applyAlert(al, out.trans_temp, AlertId::kTransTempHigh, AlertId::kTransTempCritical);
 
   // --- Engine tuning ----------------------------------------------------
   const Reading afr = st.read(Sig::kAfr, now_us);

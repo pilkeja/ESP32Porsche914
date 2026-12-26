@@ -23,11 +23,13 @@ enum class AlertId : uint8_t {
   kLowOilPressure,
   kChtCritical,
   kOilTempCritical,
+  kTransTempCritical,
   kOvercharging,
   kHeavyKnock,
   // Warning
   kChtHigh,
   kOilTempHigh,
+  kTransTempHigh,
   kLeanUnderLoad,
   kEgtHigh,
   kNotCharging,
@@ -92,6 +94,12 @@ struct AlertConfig {
   float oil_temp_crit_c = 121.0f;  // 250 F
   float oil_temp_clear_c = 5.6f;   // 10 F below
   uint32_t oil_temp_hold_ms = 5000;
+  // Transmission temperature (James, 2026-12-25): the fluid starts to degrade
+  // at 250 F; 275 F and up breaks it down and damages the seals.
+  float trans_temp_warn_c = 121.1f;  // 250 F
+  float trans_temp_crit_c = 135.0f;  // 275 F
+  float trans_temp_clear_c = 5.6f;   // 10 F below
+  uint32_t trans_temp_hold_ms = 5000;
   // Lean under load
   float lean_afr = 15.0f;
   float lean_map_kpa = 80.0f;

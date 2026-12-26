@@ -185,6 +185,45 @@ void test_oil_temp_levels() {
   TEST_ASSERT_FALSE(b.active(AlertId::kOilTempHigh));
 }
 
+void test_trans_temp_levels() {
+  Bench b;
+  warm(b);
+  b.car.trans_temp_c = 121.0f;  // just under 250 F
+  b.run(10000);
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempHigh));
+  b.car.trans_temp_c = 122.0f;  // over 250 F, for 5 s
+  b.run(4900);
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempHigh));
+  b.run(200);
+  TEST_ASSERT_TRUE(b.active(AlertId::kTransTempHigh));
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempCritical));
+  b.car.trans_temp_c = 136.0f;  // over 275 F
+  b.run(5100);
+  dash::AlertView v = b.view();
+  TEST_ASSERT_TRUE(v.has_critical);
+  TEST_ASSERT_EQUAL(AlertId::kTransTempCritical, v.critical);
+  TEST_ASSERT_FALSE(v.has_warning);  // the warning is superseded
+  b.car.trans_temp_c = 129.0f;  // 135 - 5.6 = 129.4: back to the warning
+  b.run(250);
+  v = b.view();
+  TEST_ASSERT_FALSE(v.has_critical);
+  TEST_ASSERT_EQUAL(AlertId::kTransTempHigh, v.warning);
+  b.car.trans_temp_c = 115.0f;  // 121.1 - 5.6 = 115.5
+  b.run(250);
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempHigh));
+}
+
+void test_bad_trans_temp_gives_sensor_fault_only() {
+  Bench b;
+  warm(b);
+  b.car.trans_temp_c = 150.0f;
+  b.car.trans_temp_state = bench::kFault;
+  b.run(6000);
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempHigh));
+  TEST_ASSERT_FALSE(b.active(AlertId::kTransTempCritical));
+  TEST_ASSERT_TRUE(b.active(dash::sensorFaultAlert(Sig::kTransTemp)));
+}
+
 void test_egt_alert_follows_the_hotter_bank() {
   Bench b;
   warm(b);
@@ -558,6 +597,8 @@ void test_levels() {
   TEST_ASSERT_EQUAL(dash::Level::kCritical, dash::alertLevel(AlertId::kLowOilPressure));
   TEST_ASSERT_EQUAL(dash::Level::kCritical, dash::alertLevel(AlertId::kChtCritical));
   TEST_ASSERT_EQUAL(dash::Level::kCritical, dash::alertLevel(AlertId::kOilTempCritical));
+  TEST_ASSERT_EQUAL(dash::Level::kCritical, dash::alertLevel(AlertId::kTransTempCritical));
+  TEST_ASSERT_EQUAL(dash::Level::kWarning, dash::alertLevel(AlertId::kTransTempHigh));
   TEST_ASSERT_EQUAL(dash::Level::kCritical, dash::alertLevel(AlertId::kOvercharging));
   TEST_ASSERT_EQUAL(dash::Level::kWarning, dash::alertLevel(AlertId::kNodeLostEngine));
   TEST_ASSERT_EQUAL(dash::Level::kWarning, dash::alertLevel(AlertId::kLowFuelPressure));
@@ -577,6 +618,8 @@ int main() {
   RUN_TEST(test_cht_warning_then_critical_supersedes);
   RUN_TEST(test_cht_uses_the_ok_head);
   RUN_TEST(test_oil_temp_levels);
+  RUN_TEST(test_trans_temp_levels);
+  RUN_TEST(test_bad_trans_temp_gives_sensor_fault_only);
   RUN_TEST(test_egt_high);
   RUN_TEST(test_egt_alert_follows_the_hotter_bank);
   RUN_TEST(test_lean_only_under_load);
