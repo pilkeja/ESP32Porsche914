@@ -32,7 +32,7 @@ A handful of small computers ("nodes") sit around the car. Each one reads the se
 
 | Node | Job | Hardware | Status |
 |---|---|---|---|
-| **A: Engine bay** | Reads the engine sensors, records the whole bus to an SD card, runs the garage Wi-Fi | ESP32-S3 DevKitC-1 N16R8 | Runs on the bench with test RPM pulses; the other sensors are simulator-tested |
+| **A: Engine** | Reads the engine sensors, records the whole bus to an SD card, runs the garage Wi-Fi | ESP32-S3 DevKitC-1 N16R8 | Runs on the bench with test RPM pulses; the other sensors are simulator-tested |
 | **B: Dash** | Round touch display with gauges, alerts and settings | Waveshare ESP32-S3-Touch-LCD-2.8C | Runs on the real screen; choosing the shift RPM, units and alert limits on the dash is still to come |
 | **C: Security** | Immobilizer (stops a *restart*, never a moving car), texting, parked position; also drives the shift lights | LILYGO T-SIM7080G | Immobilizer, sleep and shift lights tried on the bench; texting built, waiting for a SIM card |
 | **D: Chassis** | Suspension travel | ESP32-S3 | Future |
@@ -57,7 +57,7 @@ You don't need all of them. Each sensor can be switched off until it is fitted, 
 
 ```mermaid
 flowchart TB
-    S["Engine sensors"] --> A["Node A: engine bay"]
+    S["Engine sensors"] --> A["Node A: engine"]
     K["Two knock sensors"] --> E["Node E: knock"]
     G["BN-220 GPS"] --> F["Node F: GPS"]
     A <--> BUS{{"CAN bus, 500 kbit/s"}}

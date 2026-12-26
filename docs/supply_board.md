@@ -53,7 +53,17 @@ If Nodes E and F share one box ([hardware_layouts.md](hardware_layouts.md)), the
 | 18650 cell, 3500 mAh, on Node C | Runs Node C through cranking and while the disconnect is open | Check its temperature rating ([node_c.md](node_c.md#power)). Not bench-tested |
 | Ground bar | The star point | See Grounding |
 
-**Wire:** 18 AWG (1 mm2) twisted pairs for every run up to about 5 m. Run each node's CAN pair in the same bundle as its 12 V pair.
+**Wire:** 18 AWG (1 mm2) twisted pairs for every run up to about 5 m. Run each node's CAN pair in the same bundle as its 12 V pair. With the nodes in the cabin (see below) the runs are probably 1-2 m: measure them before buying wire.
+
+## Where the nodes sit
+
+James decided on 2026-12-26 that Nodes A, B, E and F go inside the cabin, on the firewall. Reasons: the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach, the star ground already runs through the cabin to the dash, and the GPS antenna is easier to place and everything is easier to test. The power design above is unchanged. What the move changes:
+
+- **12 V and CAN runs between nodes are short.** The per-node 12 V pair and small buck stay as designed; only the lengths shrink. The bus ends and their termination resistors stay at the two ends of the bus ([architecture.md](architecture.md#electrical-notes)).
+- **The ground bar, the DROK and the fuses sit in the cabin,** next to the fused 12 V. The 2 AWG cable from the transmission to the star point now also passes through the firewall; use a grommet and keep it clear of sharp edges.
+- **The long wires are the sensor wires.** Thermocouple extension wire (shielded twisted pair, no copper joints), the resistive and 0-5 V senders and Node E's knock cable go through the firewall to the boards. Keep them away from the coil and HT leads and check the readings for noise on the engine. Cable lengths are not measured yet.
+- **The air sensor (BME280)** needs a spot outside the cabin air within about 1 m of Node A's I2C bus ([architecture.md](architecture.md#air-sensor-and-fuel-blend)). Open.
+- **Heat:** the boards are out of the engine bay's heat (the MAX31855K chips are rated to 85 C), but a cabin in summer sun is still hot; keep boxes out of direct sun.
 
 ## Shared buck (Node C, dash, strip)
 

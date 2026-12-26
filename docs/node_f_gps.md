@@ -6,15 +6,15 @@
 
 - The BN-220 was on Node C, but Node C is now the security board (LILYGO T-SIM7080G) in its own hidden module ([node_c.md](node_c.md#the-2026-12-16-rework)). The SIM7080G's own GNSS can't run at the same time as its cellular link, so it can't feed telemetry.
 - Node A uses every free GPIO, and Node B (dash) exposes only its console pins.
-- The knock node (Node E) has free pins but sits near the engine, and the GPS would then depend on an optional board.
-- A second DevKitC-1 N16R8 (about $15) can be mounted where the GPS sees the sky, runs the same `node_a_bringup` firmware and boot check as Node A and Node E, and reuses the GPS code that is already built and tested (`lib/p914_gps`, `gps_receiver`).
+- The knock node (Node E) has free pins, but the GPS would then depend on an optional board.
+- A second DevKitC-1 N16R8 (about $15) can be mounted where the GPS sees the sky (inside the cabin, James 2026-12-26), runs the same `node_a_bringup` firmware and boot check as Node A and Node E, and reuses the GPS code that is already built and tested (`lib/p914_gps`, `gps_receiver`).
 
 ## Hardware
 
 | Part | Choice | Notes |
 |---|---|---|
 | Board | ESP32-S3 DevKitC-1 N16R8 | Same as Node A and Node E; `node_a_bringup` firmware first |
-| GPS | Beitian BN-220 | u-blox M8 class, 3.3-5 V supply, 3.3 V UART. Mount face-up with a clear view of the sky (for example under the front or rear lid's fibreglass, or the parcel shelf), away from the ignition coil and HT leads. Keep its cable to the board short |
+| GPS | Beitian BN-220 | u-blox M8 class, 3.3-5 V supply, 3.3 V UART. Mount face-up inside the cabin with a clear view of the sky through glass, plastic or fibreglass (James 2026-12-26; the exact spot is still to be chosen), away from the ignition coil and HT leads. Keep its cable to the board short |
 | CAN | SN65HVD230 on GPIO 4 / 5 | Like Node A, so the same GPIO 4-5 bring-up jumper works |
 | Power | Automotive buck converter with load-dump and reverse-polarity protection | Fed from the same switched telemetry supply as Node A, so time and position are there whenever logging is |
 
