@@ -53,7 +53,7 @@ Ground: every return wire -> ground bar (the star point) -> 2 AWG to the transmi
 
 ## Where the nodes sit
 
-James decided on 2026-12-26 that Nodes A, B, E and F go inside the cabin, on the firewall. Reasons: the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach, the star ground already runs through the cabin to the dash, and the GPS antenna is easier to place and everything is easier to test. The power design above is unchanged. What the move changes:
+James decided on 2026-12-26 that Nodes A, E and F go inside the cabin, on the firewall, and the dash (Node B) sits under the dash, about 4 ft (1.2 m) of cable away from the 5 V block. Reasons: the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach, the star ground already runs through the cabin to the dash, and the GPS antenna is easier to place and everything is easier to test. The power design above is unchanged. What the move changes:
 
 - **12 V and CAN runs between nodes are short.** One 12 V pair runs from the DROK to the 5 V converter; the 5 V wires from there to each board are short. The bus ends and their termination resistors stay at the two ends of the bus ([architecture.md](architecture.md#electrical-notes)).
 - **The ground bar, the DROK and the fuses sit in the cabin,** next to the fused 12 V. The 2 AWG cable from the transmission to the star point now also passes through the firewall; use a grommet and keep it clear of sharp edges.
@@ -71,7 +71,8 @@ Agreed with James 2026-12-26: fewer converters, and everything in the cabin is c
 - **One failure takes five boards down:** Node A, E, F, the dash and the strip go dark together. The analog gauges are the backup, and Node C is unaffected (its own step-down and cell).
 - **Noise:** the LED strip shares this converter with the knock board. Give the strip and every board their own 5 V wire from the 5 V block, with 100 uF at each board, and check the knock signal on the engine.
 - **USB:** unplug a board's 5 V lead before connecting a computer to its USB, unless that board's schematic shows a diode that stops back-feeding. For Node C, **never connect a computer to its USB while its 5 V is connected.**
-- **Strip wire:** at up to 2 A keep the run to the strip short, or use thicker wire than 18 AWG.
+- **Dash run (about 4 ft):** a twisted 18 AWG pair, 5 V and ground, from the 5 V block to the dash. 18 AWG is about 21 mohm per metre, so 1.2 m out and back is about 0.05 ohm: about 0.03 V lost at 0.5 A. Run the dash's CAN pair in the same bundle.
+- **Strip wire:** give the strip its own twisted 18 AWG pair from the 5 V block. At 2 A over the same 4 ft the loss is about 0.1 V; the strip's real run length is not measured yet. If it is much longer, use thicker wire.
 
 ## Node C's step-down
 
