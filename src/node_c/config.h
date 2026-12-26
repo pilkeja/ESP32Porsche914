@@ -108,6 +108,7 @@ constexpr uint32_t kModemCmdTimeoutMs = 2000;
 constexpr uint32_t kModemListTimeoutMs = 20000;
 constexpr uint32_t kModemRadioTimeoutMs = 10000;  // AT+CFUN
 constexpr uint32_t kModemSendTimeoutMs = 60000;   // AT+CMGS
+constexpr uint32_t kModemPowerDownTimeoutMs = 5000;  // AT+CPOWD
 constexpr uint32_t kModemRetryMs = 60000;         // after no answer to AT
 constexpr uint32_t kModemStatusPeriodMs = 10000;  // SIM, signal, registration
 constexpr uint32_t kReregisterTimeoutMs = 60000;  // after a GNSS fix
@@ -128,6 +129,57 @@ constexpr uint32_t kRemoteQueueLen = 2;
 constexpr uint32_t kRemoteTaskStack = 8192;
 constexpr uint32_t kRemoteTaskPrio = 1;
 constexpr uint32_t kImmobReplyTimeoutMs = 500;
+
+// ---------------------------------------------------------------------------
+// Power while parked (lib/p914_standby, node_sleep.*, remote_task.*). Car power
+// is the 5 V on VBUS, as seen by the power chip.
+// ---------------------------------------------------------------------------
+constexpr uint32_t kAwakeAfterLossS = 6u * 3600u;   // then sleep and wake
+constexpr uint32_t kSleepPhaseS = 24u * 3600u;      // for this long, then off
+constexpr uint32_t kSleepPeriodS = 3u * 3600u;      // one wake per period
+constexpr uint32_t kWakeListenS = 300;              // awake on each wake if no text arrives
+constexpr uint32_t kTextHoldS = 600;                // awake after any text
+constexpr uint32_t kPowerLossS = 10;                // gone this long = lost (cranking dips)
+constexpr uint32_t kSleepHoldMaxS = 600;            // most that unsent alerts can delay a sleep
+constexpr uint16_t kCellLowMv = 3600;               // switch off below this
+constexpr uint16_t kCellCutoffMv = 3400;            // the same while tracking
+constexpr uint32_t kCellLowS = 60;                  // below it for this long
+constexpr uint16_t kPmuPowerDownMv = 3000;          // the power chip's own cut-off, the last resort
+constexpr uint32_t kBlindSleepMaxS = 900;           // if the power chip cannot wake the board
+constexpr uint32_t kSleepRetryMs = 60000;           // after a sleep that did not start
+constexpr uint32_t kSwitchOffWaitMs = 3000;         // for the power chip to switch off
+constexpr uint32_t kFreshWakeMaxMs = 500;           // key-on during a sleep: act within this
+constexpr uint32_t kCanQuietAfterMs = 10000;        // on the cell with no other node heard
+constexpr uint32_t kPowerLogLen = 24;
+
+// ---------------------------------------------------------------------------
+// Tracking (lib/p914_standby tracker, remote_task.*)
+// ---------------------------------------------------------------------------
+constexpr uint32_t kTrackReportS = 120;             // while moving
+constexpr uint32_t kTrackStoppedReportS = 3u * 3600u;
+constexpr uint32_t kTrackParkedCheckS = 900;        // stopped with car power: silent checks
+constexpr uint16_t kTrackStopKmhX10 = 50;           // under 5 km/h ...
+constexpr uint32_t kTrackStopHoldS = 600;           // ... for 10 min = stopped
+constexpr uint32_t kTrackNoFixStopS = 1800;         // no fix for this long counts as stopped
+constexpr uint32_t kTrackMovedM = 200;              // this far from where it stopped = moving
+constexpr uint32_t kTrackUnsentRetryS = 1800;       // sleep at most this long with one unsent
+constexpr uint32_t kTrackFixTimeoutMs = 90000;
+constexpr uint32_t kTrackNetworkWindowMs = 60000;   // for the network between two fixes
+constexpr uint32_t kTrackTextWaitMs = 15000;        // back on the network this long: texts were read
+constexpr uint32_t kTrackRetryMs = 30000;           // after a text that failed
+constexpr uint8_t kTrackSmsPerHour = 36;            // their own allowance: one every 2 min and spare
+constexpr int kLastPositionTries = 3;
+
+// Bench timers, `power test on` on the USB console: the same rules in minutes.
+constexpr uint32_t kTestAwakeS = 180;
+constexpr uint32_t kTestSleepPhaseS = 480;
+constexpr uint32_t kTestSleepPeriodS = 120;
+constexpr uint32_t kTestListenS = 45;
+constexpr uint32_t kTestTextHoldS = 90;
+constexpr uint32_t kTestStoppedReportS = 180;
+constexpr uint32_t kTestParkedCheckS = 60;
+constexpr uint32_t kTestStopHoldS = 120;
+constexpr uint32_t kTestNoFixStopS = 240;
 
 // The car 12 V monitor (choice C13). Off until the divider is wired: a bare
 // pin floats and could read as a flat battery. Divider 47k over 10k.
@@ -165,7 +217,9 @@ constexpr const char* kNvsKeyImmobMode = "immob_mode";  // immob::Mode as u8
 constexpr const char* kNvsKeyButtonCode = "btn_code";   // auth::SecretRecord (salt + hash)
 constexpr const char* kNvsKeyPassphrase = "sms_secret";  // auth::SecretRecord
 constexpr const char* kNvsKeyNumbers = "sms_nums";       // sms::NumberList
-constexpr const char* kNvsKeyPosition = "last_pos";      // modem::Position
+constexpr const char* kNvsKeyPosition = "last_pos2";     // modem::Position
+constexpr const char* kNvsKeyStandby = "standby";        // tracking and power timers
+constexpr const char* kNvsKeyPlannedOff = "planned_off";
 
 // ---------------------------------------------------------------------------
 // Board self-test (hardware gate, CLAUDE.md)

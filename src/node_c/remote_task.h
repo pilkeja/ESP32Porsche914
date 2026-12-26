@@ -1,6 +1,8 @@
 // remote_task.h - Node C's remote side (docs/node_c.md "Modem and texting"):
 // runs the SIM7080G, answers text messages, sends the alerts, remembers where
-// the car is parked and switches the modem off on a low battery.
+// the car is parked and switches the modem off on a low battery. It also sends
+// the tracking positions and decides when Node C sleeps or switches off on its
+// own cell (lib/p914_standby).
 //
 // It reaches the immobilizer only through immobilizer_task (the same commands
 // the console sends) and never drives the relay. Without a SIM, `sms` on the
@@ -30,6 +32,8 @@ enum class Alert : uint8_t {
 };
 // Registered on the cellular network (bit 7 of 0x310's state byte).
 bool linkUp();
+// Car power is gone: Node C runs on its own cell.
+bool onCell();
 
 // Text every allowed number. Never blocks; safe from any task.
 void alert(Alert a);
@@ -44,6 +48,9 @@ enum class RequestKind : uint8_t {
   kGpsFix,
   kGpsLast,
   kStatus,
+  kPower,
+  kPowerTestOn,
+  kPowerTestOff,
 };
 struct Request {
   RequestKind kind = RequestKind::kStatus;

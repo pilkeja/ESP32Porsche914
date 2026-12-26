@@ -21,6 +21,7 @@ void begin();
 bool alive();
 // Rails on and, if the modem does not already answer, one power key pulse.
 bool powerOn();
+// Asks the modem to leave the network and switch off, then cuts its supplies.
 void powerOff();
 
 bool simReady();

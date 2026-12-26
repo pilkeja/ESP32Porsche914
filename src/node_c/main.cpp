@@ -25,6 +25,8 @@
 //   console       - USB console commands (src/node_c/console.*)
 //   remote        - modem, texts, alerts, parked position (lowest priority)
 //   shift_light   - 100 Hz: the WS2812B strip (lowest priority of the control tasks)
+// On its own cell Node C sleeps and switches off by the rules in
+// lib/p914_standby, carried out by the remote task (node_sleep.*).
 #include <Arduino.h>
 
 #include <atomic>
@@ -42,6 +44,7 @@
 #include "config.h"
 #include "console.h"
 #include "immobilizer_task.h"
+#include "node_sleep.h"
 #include "pins.h"
 #include "remote_task.h"
 #include "shift_leds.h"
@@ -62,6 +65,15 @@ char g_board_summary[96] = {};
 // read by canHealthTask for the console.
 std::atomic<uint32_t> g_nodes_heard{0};
 std::atomic<uint32_t> g_heartbeats_rx{0};
+std::atomic<uint32_t> g_other_node_ms{0};  // when another node was last heard
+
+uint32_t upMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+
+// Without car power and with every other node off, nobody can answer a frame:
+// sending would only drain the cell.
+bool canQuiet() {
+  return remote_task::onCell() && upMs() - g_other_node_ms.load() >= cfg::kCanQuietAfterMs;
+}
 
 void subscribeWatchdog(const char* task_name) {
   const esp_err_t err = esp_task_wdt_add(nullptr);
@@ -87,6 +99,7 @@ void heartbeatTask(void*) {
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
     esp_task_wdt_reset();
+    if (canQuiet()) continue;
     p914::Heartbeat hb;
     hb.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
     hb.node_state = nodeState();
@@ -110,6 +123,7 @@ void frameTask(void*) {
     elapsed_ms += cfg::kFrameTaskPeriodMs;
     if (elapsed_ms < cfg::kFrameStatusPeriodMs) continue;
     elapsed_ms = 0;
+    if (canQuiet()) continue;
     p914::SecurityFrame st;
     const immobilizer_task::Snapshot im = immobilizer_task::snapshot();
     st.immobilizer_state =
@@ -130,12 +144,16 @@ void canRxTask(void*) {
   for (;;) {
     esp_task_wdt_reset();
     if (!can_bus::receive(frame, cfg::kCanRxWaitMs)) continue;
-    if (shift_light_task::onFrame(frame, esp_timer_get_time())) continue;
+    if (shift_light_task::onFrame(frame, esp_timer_get_time())) {
+      g_other_node_ms = upMs();
+      continue;
+    }
     uint8_t node = 0;
     p914::Heartbeat hb;
     if (p914::decodeHeartbeat(frame, node, hb)) {
       ++g_heartbeats_rx;
       g_nodes_heard |= (1u << node);
+      if (node != cfg::kNodeId) g_other_node_ms = upMs();
     }
   }
 }
@@ -194,6 +212,7 @@ void setup() {
   // Kill relay off before anything else (docs/node_c.md: relay off = car runs).
   pinMode(pins::kRelayDrive, OUTPUT);
   digitalWrite(pins::kRelayDrive, LOW);
+  node_sleep::begin();
 
   Serial.begin(cfg::kSerialBaud);
   Serial.println();
@@ -236,7 +255,9 @@ void setup() {
                   g_board_summary);
   }
   if (!g_blocked) {
-    const bool power_on = g_boot.reset_reason == selftest::reset::kPowerOn;
+    const bool planned_off = node_sleep::takePlannedOff();
+    const bool power_on = g_boot.reset_reason == selftest::reset::kPowerOn && !planned_off;
+    if (planned_off) Serial.println("[POWER] started again after a planned switch-off");
     g_immob_started = immobilizer_task::begin(power_on);
     if (!g_immob_started) {
       Serial.println("Immobilizer: FAILED to start - relay held OFF, the car can run");

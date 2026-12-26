@@ -10,6 +10,7 @@
 #include <p914_can.h>
 
 #include "config.h"
+#include "node_sleep.h"
 #include "pins.h"
 #include "remote_task.h"
 
@@ -46,6 +47,8 @@ immob::TapCode g_tap{[] {
 }()};
 auth::Lockout g_lockout(cfg::kButtonMaxStrikes, cfg::kButtonLockoutMs);
 auth::SecretRecord g_button_code;
+uint32_t g_releases = 0;
+RTC_DATA_ATTR node_sleep::Slot<auth::Lockout> g_kept_lockout;
 
 StaticQueue_t g_queue_buf;
 uint8_t g_queue_storage[cfg::kImmobQueueLen * sizeof(Request)];
@@ -58,7 +61,7 @@ portMUX_TYPE g_lock = portMUX_INITIALIZER_UNLOCKED;
 Snapshot g_snap;
 immob::Mode g_boot_mode = immob::Mode::kDisarmed;
 
-uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+uint32_t nowMs() { return node_sleep::nowMs(); }
 
 // Inputs are opto outputs pulled up: low = active.
 bool keyOn() { return digitalRead(pins::kIgnitionSense) == LOW; }
@@ -119,6 +122,7 @@ void handleRequest(const Request& r, uint32_t now_ms) {
   switch (r.kind) {
     case RequestKind::kCommand: {
       const immob::Result res = g_im.command(r.command, now_ms);
+      if (r.command == immob::Command::kRelease) ++g_releases;
       if (r.reply) xQueueOverwrite(g_reply, &res);
       Serial.printf("[IMMOB] %s %s: %s\r\n", r.reply ? "text" : "console",
                     immob::commandName(r.command),
@@ -131,6 +135,7 @@ void handleRequest(const Request& r, uint32_t now_ms) {
       if (ok) {
         g_button_code = r.record;
         g_lockout.succeed();
+        node_sleep::keep(g_kept_lockout, g_lockout);
       }
       Serial.println(ok ? "[IMMOB] button code set (stored as a salted hash)"
                         : "[IMMOB] button code NOT saved: NVS unavailable");
@@ -158,6 +163,7 @@ void handleButton(uint32_t now_ms) {
   } else if (auth::verify(g_button_code, g_tap.code(), g_tap.length())) {
     g_lockout.succeed();
     const immob::Result res = g_im.command(immob::Command::kRelease, now_ms);
+    ++g_releases;
     Serial.printf("[IMMOB] button code OK: RELEASE %s\r\n", immob::resultName(res));
   } else if (g_lockout.fail(now_ms)) {
     Serial.println("[IMMOB] ALERT: 3 wrong button codes - button locked out for 15 minutes");
@@ -166,6 +172,7 @@ void handleButton(uint32_t now_ms) {
     Serial.printf("[IMMOB] wrong button code (%u of %u)\r\n", g_lockout.strikes(),
                   cfg::kButtonMaxStrikes);
   }
+  node_sleep::keep(g_kept_lockout, g_lockout);
   g_tap.clear();  // the entered digits do not stay in memory
 }
 
@@ -207,6 +214,8 @@ void immobTask(void*) {
     s.relay_on = out.relay_on;
     s.feedback_live = in.feedback_live;
     s.key_off_s = g_im.keyOffMs(now) / 1000;
+    s.key_rested = g_im.keyRested(now);
+    s.releases = g_releases;
     s.button_code_set = auth::isSet(g_button_code);
     s.button_locked = g_lockout.locked(now);
     s.button_lock_s = g_lockout.remainingMs(now) / 1000;
@@ -242,13 +251,17 @@ bool begin(bool power_on_reset) {
   }
   const immob::Mode mode = immob::modeFromByte(saved);
   g_boot_mode = mode;
+  node_sleep::recall(g_kept_lockout, g_lockout);
   const bool key = keyOn();
-  g_im.begin(mode, key, nowMs());
+  const uint32_t up_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000);
+  const bool from_sleep = node_sleep::wake().from_sleep && up_ms <= cfg::kFreshWakeMaxMs;
+  g_im.begin(mode, key, nowMs(), from_sleep ? immob::Boot::kFromSleep : immob::Boot::kRestart);
 
-  Serial.printf("Immobilizer: mode %s (%s), key %s at boot%s, button code %s\r\n",
+  Serial.printf("Immobilizer: mode %s (%s), key %s at %s%s, button code %s, %lu ms after start\r\n",
                 immob::modeName(mode), g_prefs_ok ? "from NVS" : "NVS unavailable",
-                key ? "ON" : "OFF", key ? " (not a fresh key-on: no block until it goes off and on again)" : "",
-                auth::isSet(g_button_code) ? "set" : "NOT SET");
+                key ? "ON" : "OFF", from_sleep ? "wake-up" : "boot",
+                key && !from_sleep ? " (not a fresh key-on: no block until it goes off and on again)" : "",
+                auth::isSet(g_button_code) ? "set" : "NOT SET", static_cast<unsigned long>(up_ms));
   if (power_on_reset && mode != immob::Mode::kDisarmed) {
     Serial.printf("[IMMOB] ALERT: Node C booted after a power loss while %s\r\n",
                   immob::modeName(mode));
@@ -266,6 +279,8 @@ bool savedMode(immob::Mode& out) {
   out = g_boot_mode;
   return g_prefs_ok;
 }
+
+bool keyOnRaw() { return keyOn(); }
 
 Snapshot snapshot() {
   portENTER_CRITICAL(&g_lock);

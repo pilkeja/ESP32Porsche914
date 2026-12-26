@@ -136,7 +136,15 @@ bool powerOn() {
   return false;
 }
 
-void powerOff() { pmu::modemPowerOff(); }
+void powerOff() {
+  flushInput();
+  g_port.print("AT+CPOWD=1\r");
+  const uint32_t deadline = nowMs() + cfg::kModemPowerDownTimeoutMs;
+  while (readLine(deadline)) {
+    if (strstr(g_line, "NORMAL POWER DOWN") != nullptr || finalOf(g_line) == Final::kError) break;
+  }
+  pmu::modemPowerOff();
+}
 
 bool simReady() {
   bool ready = false;
