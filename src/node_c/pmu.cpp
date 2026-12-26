@@ -33,6 +33,8 @@ bool begin() {
     Wire.setClock(cfg::kPmuI2cHz);
     Wire.setTimeOut(cfg::kPmuI2cTimeoutMs);
     g_chip.disableTSPinMeasure();  // no battery thermistor on this board
+    g_chip.enableBattVoltageMeasure();
+    g_chip.setSysPowerDownVoltage(cfg::kPmuPowerDownMv);
   }
   unlock();
   return g_present;
@@ -42,7 +44,17 @@ bool present() { return g_present; }
 
 bool status(Status& out) {
   if (!g_present || !lock()) return false;
-  out.vbus_in = g_chip.isVbusIn();
+  // The library's yes/no calls return "no" for a failed read as well, so the
+  // two status registers are read here.
+  const int status1 = g_chip.readRegister(XPOWERS_AXP2101_STATUS1);
+  const int status2 = g_chip.readRegister(XPOWERS_AXP2101_STATUS2);
+  if (status1 < 0 || status2 < 0) {
+    unlock();
+    return false;
+  }
+  constexpr int kVbusGood = 1 << 5;     // status 1
+  constexpr int kVbusMissing = 1 << 3;  // status 2
+  out.vbus_in = (status1 & kVbusGood) != 0 && (status2 & kVbusMissing) == 0;
   out.vbus_mv = g_chip.getVbusVoltage();
   out.sys_mv = g_chip.getSystemVoltage();
   out.battery = g_chip.isBatteryConnect();
@@ -63,9 +75,26 @@ bool modemPowerOn() {
 
 bool modemPowerOff() {
   if (!g_present || !lock()) return false;
-  const bool ok = g_chip.disableDC3();
+  bool ok = g_chip.disableDC3();
+  ok = g_chip.disableBLDO1() && ok;
+  ok = g_chip.disableBLDO2() && ok;
   unlock();
   return ok;
+}
+
+bool wakeOnCarPower() {
+  if (!g_present || !lock()) return false;
+  g_chip.disableIRQ(XPOWERS_AXP2101_ALL_IRQ);
+  g_chip.clearIrqStatus();
+  const bool ok = g_chip.enableIRQ(XPOWERS_AXP2101_VBUS_INSERT_IRQ);
+  unlock();
+  return ok;
+}
+
+void shutdown() {
+  if (!g_present || !lock()) return;
+  g_chip.shutdown();
+  unlock();
 }
 
 bool gnssAntenna(bool on) {

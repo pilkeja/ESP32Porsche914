@@ -27,14 +27,21 @@ struct Position {
   int32_t lat_udeg = 0;  // millionths of a degree
   int32_t lon_udeg = 0;
   char utc[17] = {};  // "YYYY-MM-DD HH:MM"
+  uint16_t speed_kmh_x10 = 0;
+  uint16_t heading_deg = 0;  // 0-359, only meaningful while moving
 };
 
-// "+CGNSINF: <run>,<fix>,<yyyyMMddhhmmss.sss>,<lat>,<lon>,...". True only
-// with a fix and a plausible position.
+// "+CGNSINF: <run>,<fix>,<yyyyMMddhhmmss.sss>,<lat>,<lon>,<altitude>,<km/h>,
+// <degrees>,...". True only with a fix and a plausible position. A missing
+// speed or heading reads as 0.
 bool parseCgnsinf(const char* line, Position& out);
 
 // "https://maps.google.com/?q=52.123456,-1.654321"
 void formatMapLink(const Position& p, char* out, size_t cap);
+
+// One tracking text: the link, speed and heading while moving, and the time.
+enum class ReportKind : uint8_t { kMoving, kStopped, kLast };  // kLast: before switching off
+void formatReport(const Position& p, ReportKind kind, char* out, size_t cap);
 
 // Choice C13: with the key off, below 11.8 V for 5 minutes switches the modem
 // off; above 12.6 V switches it on again. A reading under 6 V means there is

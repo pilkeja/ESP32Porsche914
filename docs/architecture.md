@@ -341,7 +341,7 @@ Two things the log needs for tuning a carburettor: the air the engine breathes, 
 
 ## Supply monitor (INA226)
 
-Volts and amps of the 12 V feed that powers Nodes A, B, E and F. Agreed with James 2026-12-25; wiring in [supply_board.md](supply_board.md#supply-monitor-ina226). Information only: no alert, and nothing acts on it. The battery divider on GPIO 9 stays, and with it the battery value in 0x104 and its alerts.
+Volts and amps of the 12 V feed that powers Nodes A, E and F. Agreed with James 2026-12-25; wiring in [supply_board.md](supply_board.md#supply-monitor-ina226). Information only: no alert, and nothing acts on it. The battery divider on GPIO 9 stays, and with it the battery value in 0x104 and its alerts.
 
 - **Driver** (`src/node_a/sensors/supply_sensor.*`, register maths and fault rules in `lib/p914_supply`): an INA226 with a 10 mOhm shunt at I2C address 0x40, through the `I2cBus` wrapper. Optional and found by itself like the BME280: at boot, and then every 10 s until it answers, the driver reads the manufacturer ID (0x5449) and the die ID (0x226x; the data sheet lists revisions 0 and 1). Never found is "not fitted", never a fault, and the boot check does not look at it.
 - **Settings** (TI data sheet SBOS547C): continuous measuring, 1.1 ms per conversion, average of 64, so a new result every 141 ms; Node A polls every 250 ms and sends 0x108 at 2 Hz. The averages smooth out the converters' switching, so short peaks do not show.
@@ -393,4 +393,5 @@ The dash judges "charging" from the battery voltage. Measuring the alternator's 
 | Dash garage Wi-Fi switch: command 3 (0x602 to Node A), Wi-Fi state in 0x1F0, Settings > Wi-Fi; protocol 12 ([wifi_service.md](wifi_service.md#can-changes)) | Built 2026-12-25, not yet run on a board |
 | Firmware updates for Node B and Node E through Node A: `src/node_update/`, `src/node_a/node_updates.*`, `lib/p914_ota` `update_hub`, command 4 on 0x601, protocol 13 ([wifi_service.md](wifi_service.md#as-built-step-5)) | Built 2026-12-25, not yet run on a board |
 | Node C steps 5 and 7: key-off timer rule, SMS commands and alerts, modem driver, parked position and `LOCATE` | Built 2026-12-25; not tried on a network (no SIM yet) |
+| Node C power while parked, tracking (`TRACK`, `STOP`), saved block from the first key-on: `lib/p914_standby`, `src/node_c/node_sleep.*` | Built 2026-12-25; sleep, wake, switch-off and the cell to test on the board, texts once there is a SIM |
 | Dash: knock bars, KNOCK / HEAVY KNOCK alerts, KNOCK NODE LOST, knock peaks (`lib/p914_dash` `knock_view`, alerts and store) with native tests | Done (dash knock change, M9); drawn on screen with the rest of the Node B UI after its board self-test |

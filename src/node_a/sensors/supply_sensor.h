@@ -1,7 +1,7 @@
 // supply_sensor.h - Volts and amps of the telemetry 12 V feed, from an INA226
 // module (10 mOhm shunt) on Node A's I2C bus, through the I2cBus wrapper.
 // Sent on CAN as 0x108 and shown on the dash Diagnostics screen. It measures
-// what Nodes A, B, E and F draw, not the battery's charging current, and it
+// what Nodes A, E and F draw, not the battery's charging current, and it
 // does not replace the battery divider on GPIO 9 (docs/supply_board.md).
 //
 // Optional, like the BME280: there is no "installed" switch. At boot and then

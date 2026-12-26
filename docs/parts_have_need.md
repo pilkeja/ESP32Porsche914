@@ -14,9 +14,9 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | ADS1115 module | 1 | 4 | - (3 spare) |
 | microSD socket, bare 3.3 V type | 1 | 0 (5 modules bought, but the 5 V type) | 1 |
 | BN-220 GPS | 1 | 1 | - |
-| 12 V to 5 V buck converter, one each for the held nodes A, B, E, F | 4 | 1 (10 A buck) | 3, ordinary parts (input is the stabilised 12 V; 3 A or more for B). The 10 A one can go at Node B or stay a spare. One less if E and F share a box |
-| 12 V to 5 V step-down, 40 V-rated input, for Node C | 1 | 0 | 1, ordinary part, model to choose. See supply_board.md |
-| Lithium battery for Node C | 1 | 0 | 1, check its temperature rating. See node_c.md |
+| 12 V to 5 V buck converter, one each for the held nodes A, E, F | 3 | 1 (10 A buck) | 2, ordinary parts (input is the stabilised 12 V). One less if E and F share a box |
+| 12 V to 5 V step-down, 40 V-rated input, 5 A or more, shared by Node C, the dash and the strip | 1 | 0 | 1, model to choose. See supply_board.md |
+| 18650 cell for Node C, 3500 mAh | 1 | 0 | 1, check its temperature rating. See node_c.md |
 | DROK buck-boost 5.5-30 V in, 12 V out, 4 A / 35 W | 1 | 0 | 1, James's pick (2026-12-22); set 12.0 V and lock the knobs. See supply_board.md |
 | INA226 module, "R010" shunt (volts and amps of the 12 V feed) | 1 | 1 | -. See supply_board.md "Supply monitor (INA226)" |
 
@@ -42,7 +42,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | 100 nF ceramic capacitors | about 15 | 50 | - |
 | 10 nF ceramic capacitors | 3 | 0 | 3 |
-| 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output (A, B, E, F and Node C's) |
+| 220 uF 16 V capacitor | 5 | 0 (have 2200 uF only) | 5, one per converter output (A, E, F and the shared one), one spare |
 | TVS surge clamp, 18 V, through-hole (e.g. 5KP18A) | 2 | 0 | 2, across 12 V and ground: one right after the always-on fuse, one at the INA226's VIN on the latched feed |
 | Reverse-polarity diode (e.g. 6A10, 6 A 1000 V) | 1 | 0 | 1, across 12 V and ground, wired backwards |
 | Flyback diode | 1 | 0 | 1, 1N4007 for Node C's kill relay. Recheck before ordering |

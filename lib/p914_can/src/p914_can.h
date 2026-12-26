@@ -336,7 +336,7 @@ struct Fuel {
 // ---------------------------------------------------------------------------
 // 0x108 supply monitor (INA226), 2 Hz
 // [u16 supply_mv][i16 current_ma][u16 reserved 0xFFFF][u8 status: volts, amps][u8 seq]
-// The fused 12 V feed from the latched relay to Nodes A, B, E and F. Positive
+// The fused 12 V feed from the latched relay to Nodes A, E and F. Positive
 // current flows to the nodes. Not the battery's charging current; the battery
 // voltage stays in 0x104.
 // ---------------------------------------------------------------------------

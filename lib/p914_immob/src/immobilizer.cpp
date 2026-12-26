@@ -65,7 +65,7 @@ const char* resultName(Result r) {
   return "?";
 }
 
-void Immobilizer::begin(Mode saved, bool key_on_now, uint32_t now_ms) {
+void Immobilizer::begin(Mode saved, bool key_on_now, uint32_t now_ms, Boot boot) {
   mode_ = saved;
   fault_ = Fault::kNone;
   pending_events_ = 0;
@@ -81,7 +81,15 @@ void Immobilizer::begin(Mode saved, bool key_on_now, uint32_t now_ms) {
   mismatch_ = false;
   rested_ = false;
   held_ = false;
+  saved_block_ = saved == Mode::kImmobilized || saved == Mode::kBlockPending;
   alerted_ = false;
+  if (boot == Boot::kFromSleep) {
+    // Off all through the sleep; if it is on now, update() sees it go on.
+    key_known_ = true;
+    key_on_ = false;
+    key_off_known_ = true;
+    rested_ = true;
+  }
 }
 
 void Immobilizer::setMode(Mode m, uint16_t& events) {
@@ -89,6 +97,7 @@ void Immobilizer::setMode(Mode m, uint16_t& events) {
   mode_ = m;
   events |= event::kModeChanged;
   if (m != Mode::kImmobilized) block_this_cycle_ = false;  // release takes effect at once
+  if (m != Mode::kImmobilized && m != Mode::kBlockPending) saved_block_ = false;
 }
 
 uint32_t Immobilizer::keyOffMs(uint32_t now_ms) const {
@@ -98,8 +107,17 @@ uint32_t Immobilizer::keyOffMs(uint32_t now_ms) const {
 
 bool Immobilizer::safeToBlock(uint32_t now_ms) const {
   if (key_on_) return false;
-  if (held_ || rested_) return true;
-  return key_off_known_ && elapsed(now_ms, key_off_since_ms_, cfg_.key_off_min_ms);
+  if (held_) return true;
+  if (saved_block_ && !key_on_ && key_off_known_ &&
+      elapsed(now_ms, key_off_since_ms_, cfg_.boot_key_off_ms)) {
+    return true;
+  }
+  return keyRested(now_ms);
+}
+
+bool Immobilizer::keyRested(uint32_t now_ms) const {
+  if (key_on_ || !key_off_known_) return false;
+  return rested_ || elapsed(now_ms, key_off_since_ms_, cfg_.key_off_min_ms);
 }
 
 void Immobilizer::onKeyOn(uint32_t now_ms, uint16_t& events) {
@@ -141,6 +159,7 @@ void Immobilizer::onKeyOff(uint32_t now_ms) {
   key_off_known_ = true;
   key_off_since_ms_ = now_ms;
   rested_ = false;
+  saved_block_ = false;
 }
 
 void Immobilizer::checkFeedback(const Inputs& in, uint16_t& events) {
@@ -190,6 +209,8 @@ Output Immobilizer::update(const Inputs& in) {
       if (!key_on_) {
         key_off_known_ = true;
         key_off_since_ms_ = in.now_ms;
+      } else {
+        saved_block_ = false;  // the engine may be running: the usual rules from here
       }
     } else {
       key_on_ = key_on_ || key_raw_;  // any "on" reading before then counts as on

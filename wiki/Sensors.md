@@ -145,7 +145,7 @@ The detailed numbers (curves, limits, timings) are in [`docs/architecture.md`](h
 
 ## Volts and amps feeding the nodes
 
-A small INA226 module sits in the fused 12 V wire that feeds the telemetry boards (engine node, dash, knock and GPS). Node A reads it, and the dash shows it on Diagnostics under **NODE SUPPLY**. It tells you what the electronics draw and what voltage reaches them, which helps when a board restarts or a fuse gets warm.
+A small INA226 module sits in the fused 12 V wire that feeds the engine, knock and GPS nodes. The dash and the security board have their own supply, so they aren't in this number. Node A reads it, and the dash shows it on Diagnostics under **NODE SUPPLY**. It tells you what the electronics draw and what voltage reaches them, which helps when a board restarts or a fuse gets warm.
 
 - **No switch to flip.** Node A finds the module on its own. Without one it just says "not fitted", never a fault.
 - **No alerts.** It's there to look at. The battery voltage and its alerts still come from the battery sensor, as before.

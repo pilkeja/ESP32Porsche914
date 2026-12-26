@@ -40,6 +40,15 @@ bool readMicroDegrees(const char*& p, int32_t limit_deg, int32_t& out) {
   return true;
 }
 
+// "54.37" -> 543 (tenths). An empty field gives 0.
+uint32_t readTenths(const char* p) {
+  uint32_t whole = 0;
+  if (!readUint(p, whole)) return 0;
+  uint32_t tenths = whole * 10;
+  if (*p == '.' && digit(p[1])) tenths += static_cast<uint32_t>(p[1] - '0');
+  return tenths;
+}
+
 bool nextField(const char*& p) {
   while (*p != '\0' && *p != ',') ++p;
   if (*p != ',') return false;
@@ -103,6 +112,11 @@ bool parseCgnsinf(const char* line, Position& out) {
     return false;
   }
   if (pos.lat_udeg == 0 && pos.lon_udeg == 0) return false;
+  if (nextField(p) && nextField(p)) {  // over the altitude
+    const uint32_t speed = readTenths(p);
+    if (speed <= 9999) pos.speed_kmh_x10 = static_cast<uint16_t>(speed);
+    if (nextField(p)) pos.heading_deg = static_cast<uint16_t>(readTenths(p) / 10 % 360);
+  }
   pos.valid = true;
   out = pos;
   return true;
@@ -116,6 +130,24 @@ void formatMapLink(const Position& p, char* out, size_t cap) {
            static_cast<unsigned long>(lat % 1000000u), p.lon_udeg < 0 ? "-" : "",
            static_cast<unsigned long>(lon / 1000000u),
            static_cast<unsigned long>(lon % 1000000u));
+}
+
+void formatReport(const Position& p, ReportKind kind, char* out, size_t cap) {
+  const char* what = kind == ReportKind::kLast ? "P914 last position before switching off"
+                                               : "P914 position";
+  if (!p.valid) {
+    snprintf(out, cap, "%s: none yet.", what);
+    return;
+  }
+  char link[80];
+  formatMapLink(p, link, sizeof(link));
+  if (kind == ReportKind::kMoving) {
+    snprintf(out, cap, "%s: %s %u km/h, heading %u (%s UTC)", what, link,
+             static_cast<unsigned>((p.speed_kmh_x10 + 5) / 10),
+             static_cast<unsigned>(p.heading_deg), p.utc);
+  } else {
+    snprintf(out, cap, "%s: %s stopped (%s UTC)", what, link, p.utc);
+  }
 }
 
 bool LowBattery::update(uint32_t mv, bool key_on, uint32_t now_ms) {

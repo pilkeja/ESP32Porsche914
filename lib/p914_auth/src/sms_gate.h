@@ -46,7 +46,7 @@ int findNumber(const NumberList& list, const char* from);
 // when it does not fit.
 size_t normalizePassphrase(const char* in, char* out, size_t cap);
 
-enum class Verb : uint8_t { kStatus, kLocate, kArm, kDisarm, kKill, kRelease };
+enum class Verb : uint8_t { kStatus, kLocate, kArm, kDisarm, kKill, kRelease, kTrack, kStop };
 const char* verbName(Verb v);
 
 enum class Action : uint8_t {

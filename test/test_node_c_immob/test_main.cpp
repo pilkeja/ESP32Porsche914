@@ -1,5 +1,5 @@
 // Native tests for lib/p914_immob: the immobilizer mode machine, the relay
-// rule (fresh key-on + key off 2 min, never a running engine), relay feedback
+// rule (fresh key-on + key off 2 min or a saved block, never a running engine), relay feedback
 // faults and the hidden button tap code. Time runs in 10 ms steps like the
 // Node C task.
 #include <string.h>
@@ -33,10 +33,11 @@ struct Car {
   bool welded = false;  // relay contact stuck closed
   bool fuse_blown = false;
 
-  explicit Car(Mode m = Mode::kArmed, bool key_on = false, const immob::Config& c = immob::Config())
+  explicit Car(Mode m = Mode::kArmed, bool key_on = false, const immob::Config& c = immob::Config(),
+               immob::Boot boot = immob::Boot::kRestart)
       : im(c) {
     in.key_on = key_on;
-    im.begin(m, key_on, 0);
+    im.begin(m, key_on, 0, boot);
   }
 
   void run(uint32_t ms) {
@@ -178,18 +179,102 @@ void test_boot_glitch_reading_key_off_is_not_a_fresh_key_on() {
   TEST_ASSERT_EQUAL_UINT32(0, c.im.restartsBlocked());
 }
 
-void test_after_boot_the_timer_starts_again() {
-  Car c(Mode::kImmobilized, false);
-  c.run(60000);
+void test_saved_block_applies_at_the_first_key_on() {
+  for (const Mode m : {Mode::kImmobilized, Mode::kBlockPending}) {
+    Car c(m, false);
+    c.run(600);  // just booted
+    TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
+    c.key(true);
+    c.run(100);
+    TEST_ASSERT_TRUE(c.relay);
+    TEST_ASSERT_EQUAL_UINT32(1, c.im.restartsBlocked());
+    c.key(false);  // and it goes on blocking
+    c.run(1000);
+    c.key(true);
+    c.run(100);
+    TEST_ASSERT_TRUE(c.relay);
+  }
+}
+
+void test_restart_with_the_key_on_never_blocks_that_key_cycle() {
+  for (const Mode m : {Mode::kImmobilized, Mode::kBlockPending}) {
+    Car c(m, true);
+    c.run(3600000);
+    TEST_ASSERT_FALSE(c.relay);
+    TEST_ASSERT_EQUAL(m, c.im.mode());
+    c.key(false);  // key bumped off and on while rolling: still the 2 minute rule
+    c.run(3000);
+    c.key(true);
+    c.run(1000);
+    TEST_ASSERT_FALSE(c.relay);
+  }
+}
+
+void test_a_short_off_reading_at_boot_does_not_count() {
+  // The key input reads off for a moment at boot although the engine runs.
+  Car c(Mode::kBlockPending, false);
+  c.run(300);
   c.key(true);
-  c.run(100);
+  c.run(60000);
   TEST_ASSERT_FALSE(c.relay);
-  TEST_ASSERT_TRUE(c.events & event::kKeyOnTooSoon);
-  c.key(false);
-  c.run(121000);
+  TEST_ASSERT_EQUAL(Mode::kBlockPending, c.im.mode());
+}
+
+void test_a_new_kill_after_boot_keeps_the_two_minutes() {
+  Car c(Mode::kArmed, false);
+  c.run(1000);
+  TEST_ASSERT_EQUAL(Result::kPending, c.cmd(Command::kKill));
+  // The same when a saved block was released first.
+  Car d(Mode::kImmobilized, false);
+  d.run(1000);
+  TEST_ASSERT_EQUAL(Result::kDone, d.cmd(Command::kRelease));
+  TEST_ASSERT_EQUAL(Result::kPending, d.cmd(Command::kKill));
+  d.key(true);
+  d.run(1000);
+  TEST_ASSERT_FALSE(d.relay);
+}
+
+void test_key_on_during_a_sleep_is_fresh() {
+  for (const Mode m : {Mode::kImmobilized, Mode::kBlockPending}) {
+    Car c(m, true, immob::Config(), immob::Boot::kFromSleep);
+    c.run(50);
+    TEST_ASSERT_TRUE(c.relay);  // well inside 100 ms
+    TEST_ASSERT_EQUAL(Mode::kImmobilized, c.im.mode());
+  }
+  Car armed(Mode::kArmed, true, immob::Config(), immob::Boot::kFromSleep);
+  armed.run(5000);
+  TEST_ASSERT_FALSE(armed.relay);
+  TEST_ASSERT_TRUE(armed.events & event::kKeyOnWhileArmed);
+}
+
+void test_wake_with_the_key_off() {
+  Car c(Mode::kArmed, false, immob::Config(), immob::Boot::kFromSleep);
+  c.run(20);
+  TEST_ASSERT_TRUE(c.im.keyRested(c.in.now_ms));
+  TEST_ASSERT_EQUAL(Result::kImmobilized, c.cmd(Command::kKill));  // off for hours
   c.key(true);
   c.run(100);
   TEST_ASSERT_TRUE(c.relay);
+}
+
+void test_wake_on_a_glitch_is_not_a_key_on() {
+  Car c(Mode::kImmobilized, true, immob::Config(), immob::Boot::kFromSleep);
+  c.run(10);
+  c.key(false);
+  c.run(1000);
+  TEST_ASSERT_FALSE(c.relay);
+  TEST_ASSERT_EQUAL_UINT32(0, c.im.restartsBlocked());
+}
+
+void test_key_rested() {
+  Car c(Mode::kArmed, true);
+  c.run(1000);
+  TEST_ASSERT_FALSE(c.im.keyRested(c.in.now_ms));
+  c.key(false);
+  c.run(119000);
+  TEST_ASSERT_FALSE(c.im.keyRested(c.in.now_ms));
+  c.run(2000);
+  TEST_ASSERT_TRUE(c.im.keyRested(c.in.now_ms));
 }
 
 void test_key_off_while_coasting_does_not_block() {
@@ -372,10 +457,8 @@ void test_fault_blocks_and_clear_waits_for_next_key_on() {
 
 void test_kill_during_a_fault_says_not_blocked() {
   for (Mode m : {Mode::kArmed, Mode::kImmobilized, Mode::kBlockPending, Mode::kDisarmed}) {
-    Car c(m, false);
+    Car c(m, true);  // key already on at boot, so the relay stays off
     c.fuse_blown = true;
-    c.run(100);
-    c.key(true);
     c.run(1300);
     TEST_ASSERT_EQUAL(Fault::kCircuitDead, c.im.fault());
     TEST_ASSERT_EQUAL(m == Mode::kDisarmed ? Result::kRefused : Result::kFaultNotBlocked,
@@ -521,7 +604,14 @@ int main() {
   RUN_TEST(test_kill_while_running_never_cuts_engine);
   RUN_TEST(test_key_already_on_at_boot_is_not_fresh);
   RUN_TEST(test_boot_glitch_reading_key_off_is_not_a_fresh_key_on);
-  RUN_TEST(test_after_boot_the_timer_starts_again);
+  RUN_TEST(test_saved_block_applies_at_the_first_key_on);
+  RUN_TEST(test_restart_with_the_key_on_never_blocks_that_key_cycle);
+  RUN_TEST(test_a_short_off_reading_at_boot_does_not_count);
+  RUN_TEST(test_a_new_kill_after_boot_keeps_the_two_minutes);
+  RUN_TEST(test_key_on_during_a_sleep_is_fresh);
+  RUN_TEST(test_wake_with_the_key_off);
+  RUN_TEST(test_wake_on_a_glitch_is_not_a_key_on);
+  RUN_TEST(test_key_rested);
   RUN_TEST(test_key_off_while_coasting_does_not_block);
   RUN_TEST(test_two_minute_limit_is_exact);
   RUN_TEST(test_timer_survives_clock_wrap);

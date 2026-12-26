@@ -98,7 +98,7 @@ Speed and the satellite count come from the BN-220 GPS on its own small board, t
 
 ## Node supply (volts and amps)
 
-Diagnostics shows **NODE SUPPLY** next to the GPS satellites: the voltage and current feeding the telemetry boards, measured by a small module on the engine node ([[Sensors]]). It says NOT FITTED until that module is wired in, then appears by itself. It is only information and never raises an alert.
+Diagnostics shows **NODE SUPPLY** next to the GPS satellites: the voltage and current feeding the engine, knock and GPS nodes, measured by a small module on the engine node ([[Sensors]]). It says NOT FITTED until that module is wired in, then appears by itself. It is only information and never raises an alert.
 
 ## What is built and what is left
 

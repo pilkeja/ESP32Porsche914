@@ -25,6 +25,8 @@ struct Snapshot {
   bool relay_on = false;
   bool feedback_live = false;
   uint32_t key_off_s = 0;  // how long the key has been off, 0 with it on
+  bool key_rested = false;  // off for at least 2 minutes, or all through a sleep
+  uint32_t releases = 0;    // RELEASE commands since boot, from anywhere
   bool button_code_set = false;
   bool button_locked = false;
   uint32_t button_lock_s = 0;
@@ -32,11 +34,14 @@ struct Snapshot {
 };
 
 // Load the mode and button code from NVS, set up the pins and start the
-// task. `power_on_reset`: for the "booted after a power loss" alert (choice
+// task. After a sleep, a key that is on counts as just turned on. `power_on_reset`: for the "booted after a power loss" alert (choice
 // C15).
 bool begin(bool power_on_reset);
 
 Snapshot snapshot();
+
+// The ignition input right now, not debounced.
+bool keyOnRaw();
 
 // The mode as read from NVS in begin().
 bool savedMode(immob::Mode& out);

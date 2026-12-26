@@ -26,15 +26,21 @@ struct Status {
 bool begin();
 bool present();
 
-// Read the power status. False if the chip is missing or the bus was busy.
+// Read the power status. False if the chip is missing, did not answer or the
+// bus was busy; `out` is then not to be used.
 bool status(Status& out);
 
 // Switch on the modem's supplies in the order LILYGO's example uses: DC3 at
 // 3.0 V, then BLDO1 at 3.3 V. Does not touch the modem's power key.
 bool modemPowerOn();
-// Switch the modem's main supply off again.
+// Switch the modem's supplies off again.
 bool modemPowerOff();
 // BLDO2 at 3.3 V feeds the GNSS antenna (LILYGO's GPS example).
 bool gnssAntenna(bool on);
+
+// Before a sleep: the chip pulls its interrupt line low when car power returns.
+bool wakeOnCarPower();
+// Switch the whole board off. Car power returning starts it again.
+void shutdown();
 
 }  // namespace pmu

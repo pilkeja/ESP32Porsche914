@@ -92,6 +92,8 @@ void printHelp() {
   Serial.println("  sms <number> <text>            - pretend that text arrived; reply is printed");
   Serial.println("  gps fix | last                 - take a position now / show the saved one");
   Serial.println("  modem status");
+  Serial.println("  power                          - car power, cell, tracking and the recent log");
+  Serial.println("  power test on | off            - short timers for the bench, until a restart");
 }
 
 void setButtonCode(char* code) {
@@ -141,6 +143,23 @@ void handleLine(char* line) {
     Serial.println(shift_light_task::test() ? "[CONSOLE] shift light sweep"
                                             : "[CONSOLE] the shift light is not running");
     return;
+  }
+  if (strcasecmp(a, "power") == 0) {
+    const char* c = b != nullptr ? strtok_r(nullptr, " \t", &save) : nullptr;
+    if (b == nullptr) {
+      sendRemote(remote_task::RequestKind::kPower);
+      return;
+    }
+    if (strcasecmp(b, "test") == 0 && c != nullptr) {
+      if (strcasecmp(c, "on") == 0) {
+        sendRemote(remote_task::RequestKind::kPowerTestOn);
+        return;
+      }
+      if (strcasecmp(c, "off") == 0) {
+        sendRemote(remote_task::RequestKind::kPowerTestOff);
+        return;
+      }
+    }
   }
   if (b != nullptr) {
     static constexpr struct {

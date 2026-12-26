@@ -8,6 +8,7 @@
 #include <p914_dash.h>
 
 #include "config.h"
+#include "remote_task.h"
 #include "shift_leds.h"
 
 namespace shift_light_task {
@@ -32,6 +33,7 @@ void task(void*) {
   for (;;) {
     vTaskDelayUntil(&last_wake, period);
     esp_task_wdt_reset();
+    if (remote_task::onCell()) continue;  // the strip has no supply then
     const int64_t now_us = esp_timer_get_time();
     portENTER_CRITICAL(&g_mux);
     remote = g_remote;
