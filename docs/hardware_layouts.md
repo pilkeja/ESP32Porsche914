@@ -1,10 +1,10 @@
 # Board layouts and parts list
 
-Draft perfboard layouts for every board, drawn 2026-12-19 from `main` at 2995b25. **Nothing here has been built or bench-tested.** If a layout disagrees with `pins.h`, [architecture.md](architecture.md), [node_c.md](node_c.md), [node_f_gps.md](node_f_gps.md) or [wifi_service.md](wifi_service.md), those win.
+Draft perfboard layouts for every board, drawn 2026-12-19 from `main` at 2995b25. **None of the boards in the table below has been built or bench-tested.** If a layout disagrees with `pins.h`, [architecture.md](architecture.md), [node_c.md](node_c.md), [node_f_gps.md](node_f_gps.md) or [wifi_service.md](wifi_service.md), those win.
 
 ## Layout drawings are throw-away
 
-PDF and PNG layout drawings go out of date quickly and are expensive to make, so none are kept in the repo. James asks for a detailed solder layout only when he is about to build a board, and it is treated as a one-off reference, not a source of truth. The earlier drawings (PR 55) are still in git history if you need to look at them.
+PDF and PNG layout drawings go out of date quickly and are expensive to make, so none are kept in the repo. James asks for a detailed solder layout only when he is about to build a board, and it is treated as a one-off reference, not a source of truth. One exception, at his request (2026-12-26): the shift light driver board, which is built, is pictured in the README ([shift-light-driver-board.png](graphics/shift-light-driver-board.png)). The earlier drawings (PR 55) are still in git history if you need to look at them.
 
 The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts_have_need.md) (shopping list marked with what's already bought).
 

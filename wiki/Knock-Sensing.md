@@ -31,7 +31,7 @@ It only listens between 1500 and 7000 RPM. The first time the engine reaches a n
 
 | What | When |
 |---|---|
-| A knock bar for each side on the Tuning screen | Always, while the engine is running in range |
+| A knock bar for each side on the Peaks screen | Always, while the engine is running in range |
 | Amber **KNOCK** banner, naming the side | Any knock in the last second |
 | Red **HEAVY KNOCK** alert, flashing ring and buzzer | Knock 3 or more times a second, for 2 seconds |
 | Highest reading and a knock count per side on the Peaks screen | Until you reset the peaks |

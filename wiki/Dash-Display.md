@@ -91,7 +91,7 @@ It only shows status. The dash can't arm, disarm or trigger the immobilizer, and
 
 ## Knock bars
 
-On the Engine tuning screen each side of the engine gets a segmented bar, in the same style as the manifold pressure and throttle bars. The bar shows how loud that side is compared with its normal noise. The knock threshold sits in the middle; the bar goes green, then amber, then red, and a small marker holds the loudest reading for a second so a short knock doesn't vanish before you see it. When the knock node isn't listening (engine stopped, or below 1500 RPM) the bar shows grey dashes; that's normal, not a fault.
+On the Peaks screen each side of the engine gets a segmented bar, in the same style as the manifold pressure and throttle bars on Engine tuning. The bar shows how loud that side is compared with its normal noise. The knock threshold sits in the middle; the bar goes green, then amber, then red, and a small marker holds the loudest reading for a second so a short knock doesn't vanish before you see it. When the knock node isn't listening (engine stopped, or below 1500 RPM) the bar shows grey dashes; that's normal, not a fault.
 
 ## Speed (MPH)
 
