@@ -233,6 +233,32 @@ void Shield::draw(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
   }
 }
 
+// --- Wi-Fi symbol ------------------------------------------------------------
+
+void WifiSymbol::create(lv_obj_t* parent) {
+  obj_ = painter(parent, 0, 0, 28, 24, &WifiSymbol::draw, this);
+  setVisible(obj_, false);
+}
+
+void WifiSymbol::set(dash::WifiIcon icon) {
+  if (icon == icon_) return;
+  icon_ = icon;
+  setVisible(obj_, icon != dash::WifiIcon::kHidden);
+  lv_obj_invalidate(obj_);
+}
+
+void WifiSymbol::draw(lv_layer_t* layer, const lv_area_t& area, void* ctx) {
+  const WifiSymbol& w = *static_cast<const WifiSymbol*>(ctx);
+  const lv_color_t c = hex(w.icon_ == dash::WifiIcon::kWaiting     ? colour::kAmber
+                           : w.icon_ == dash::WifiIcon::kConnected ? colour::kGreen
+                                                                   : colour::kText);
+  const int32_t cx = area.x1 + 14;
+  const int32_t cy = area.y1 + 20;
+  drawArc(layer, cx, cy, 3, 3, 0.0f, 360.0f, c);
+  drawArc(layer, cx, cy, 11, 3, 222.0f, 318.0f, c);
+  drawArc(layer, cx, cy, 18, 3, 222.0f, 318.0f, c);
+}
+
 // --- Tick ring ---------------------------------------------------------------
 
 namespace {

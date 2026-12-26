@@ -198,6 +198,7 @@ void buildView(const ViewSources& src, int64_t now_us, DashView& out) {
   out.press_unit = metric ? "KPA" : "PSI";
   out.map_unit = metric ? "KPA" : "PSI";
   out.home_big = set.home_big;
+  out.wifi = src.wifi;
   out.gauge_max_rpm = set.gauge_max_rpm;
   out.shift_fraction = frac(set.shift_rpm, {0.0f, set.gauge_max_rpm});
 

@@ -93,6 +93,19 @@ class Shield {
   dash::SecurityIcon icon_ = dash::SecurityIcon::kHidden;
 };
 
+// Wi-Fi symbol: a dot and two arcs, 28x24 px. Hidden while the radio is off.
+class WifiSymbol {
+ public:
+  void create(lv_obj_t* parent);
+  void set(dash::WifiIcon icon);
+  lv_obj_t* obj() const { return obj_; }
+
+ private:
+  static void draw(lv_layer_t* layer, const lv_area_t& area, void* ctx);
+  lv_obj_t* obj_ = nullptr;
+  dash::WifiIcon icon_ = dash::WifiIcon::kHidden;
+};
+
 // The red tick ring round the edge of the gauge screens (decoration, as in
 // the designs). Drawn on the parent's full 480x480 area.
 lv_obj_t* tickRing(lv_obj_t* parent);

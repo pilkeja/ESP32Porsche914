@@ -66,6 +66,18 @@ void WifiLink::onFrame(const p914::CanFrame& frame, int64_t now_us) {
   }
 }
 
+WifiIcon WifiLink::icon(int64_t now_us) const {
+  if (!seen_ || now_us - seen_us_ >= kIconStaleUs) return WifiIcon::kHidden;
+  switch (state()) {
+    case p914::WifiState::kOff: return WifiIcon::kHidden;
+    case p914::WifiState::kWaiting: return WifiIcon::kWaiting;
+    case p914::WifiState::kOn: return WifiIcon::kOn;
+    case p914::WifiState::kConnected:
+    case p914::WifiState::kUpdating: return WifiIcon::kConnected;
+  }
+  return WifiIcon::kHidden;  // a state this version does not know
+}
+
 namespace {
 
 const char* waitingText(p914::WifiReason r) {

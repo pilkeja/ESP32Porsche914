@@ -19,6 +19,7 @@
 #include "knock_view.h"
 #include "peaks.h"
 #include "security.h"
+#include "wifi_link.h"
 
 namespace dash {
 
@@ -129,6 +130,7 @@ struct DashView {
   CanCounters can;
 
   // Overlays on every screen
+  WifiIcon wifi = WifiIcon::kHidden;
   AlertView alert;
   char ring_title[28] = "";  // critical alert name, e.g. "LOW OIL PRESSURE"
   char ring_value[16] = "";  // its live value with unit, e.g. "4 PSI"
@@ -145,6 +147,7 @@ struct ViewSources {
   const Peaks* peaks = nullptr;
   ViewSettings settings;
   CanCounters can;
+  WifiIcon wifi = WifiIcon::kHidden;  // WifiLink::icon()
 };
 
 // Fill `out` from the sources at time now_us. Every source must be set.

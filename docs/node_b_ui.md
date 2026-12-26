@@ -129,7 +129,7 @@ Settings > Wi-Fi (a WI-FI button on Settings, so only when the car is stopped) h
 - Flipping the switch sends command 3 "garage Wi-Fi" to Node A (`WifiLink` in `lib/p914_dash`, resent after 0.5 s, up to 4 times). While the screen is open the dash also asks once a second how things stand, so the screen follows the session by itself.
 - The words come from `dash::wifiView()` (native tests): WAITING with what to do (TURN THE IGNITION OFF), WI-FI ON with the network name to join and the address to open, DEVICE CONNECTED, UPDATING, WI-FI OFF with the reason it closed or cannot start (for example SET THE PASSWORDS OVER USB), or NO ANSWER when Node A is not heard for 5 s.
 - The passwords are never shown and never sent on CAN. The dash does not save the switch: every session is asked for by hand.
-- There is no Wi-Fi icon on the other screens yet; the state is already in Node A's 0x1F0 frame for it.
+- **Icon:** every screen shows a small Wi-Fi symbol right of the security shield while Node A's Wi-Fi is not off: amber = waiting for the ignition or engine, white = open with nobody connected, green = a device connected or an update running (`dash::WifiLink::icon()`). It follows the Wi-Fi byte in 0x1F0, sent every 4 s, so it can lag by that much; it hides after 12 s without one. Pictures `24_wifi_icon_home.png` and `25_wifi_icon_tab.png`.
 - Layout in `lib/p914_dash_ui/src/screen_wifi.cpp`; pictures `docs/screens/21_wifi_waiting.png` and `22_wifi_on.png`.
 
 ## Screen brightness
