@@ -64,9 +64,10 @@ The LEDs fill from both ends like a bar graph, one pair per 464 RPM from 1000 RP
 
 ## Alerts
 
-- **Critical** (low oil pressure, very hot heads or oil, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps; the ring turns thin, so you can read the whole screen, and stays until the problem is gone. If more than one critical problem is active, low oil pressure is always the one shown.
+- **Critical** (low oil pressure, very hot heads, engine oil or transmission fluid, overcharging): a thick red ring flashes around the edge of the screen, the alert and its value show in big type, the buzzer beeps and the shift light flashes red. A tap stops the flashing and the beeps; the ring turns thin, so you can read the whole screen, and stays until the problem is gone. If more than one critical problem is active, low oil pressure is always the one shown.
 - **Warning** (things like low fuel, not charging, a lean mixture, a sensor fault or a node going quiet): an amber banner at the top, placed so it doesn't cover any readings. Over-rev is a warning too, but only above 7600 RPM. The distributor stops the engine at 7500, so the red zone up to 7500 is normal driving; a warning means the limiter is not doing its job or the reading is wrong.
 - A broken or missing sensor shows grey dashes, never a believable but wrong number, and never sets off a false alarm.
+- **Transmission temperature** warns above 250 F, where the fluid starts to degrade, and turns critical above 275 F, where it breaks down and can damage the seals. It has to stay that hot for 5 seconds first.
 - **Knock** (from the knock node): an amber **KNOCK** banner naming the side, for example "KNOCK CYL 1-2", or a red-ring **HEAVY KNOCK** alert when it keeps knocking. The dash only shows it; nothing changes the ignition timing. See [[Knock Sensing|Knock-Sensing]].
 - If the engine node goes quiet, the banner says so and stays up. The car's analog gauges remain the backup for everything critical.
 

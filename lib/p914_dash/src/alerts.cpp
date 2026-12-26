@@ -16,10 +16,12 @@ constexpr AlertInfo kNamed[] = {
     {Level::kCritical, "LOW OIL PRESSURE"},
     {Level::kCritical, "CHT CRITICAL"},
     {Level::kCritical, "OIL TEMP CRITICAL"},
+    {Level::kCritical, "TRANS TEMP CRITICAL"},
     {Level::kCritical, "OVERCHARGING"},
     {Level::kCritical, "HEAVY KNOCK"},
     {Level::kWarning, "CHT HIGH"},
     {Level::kWarning, "OIL TEMP HIGH"},
+    {Level::kWarning, "TRANS TEMP HIGH"},
     {Level::kWarning, "LEAN UNDER LOAD"},
     {Level::kWarning, "EGT HIGH"},
     {Level::kWarning, "NOT CHARGING"},
@@ -162,6 +164,7 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
   const Reading batt = store.read(Sig::kBatt, now_us);
   const Reading fuel_l = store.read(Sig::kFuelLevel, now_us);
   const Reading oil_t = store.read(Sig::kOilTemp, now_us);
+  const Reading trans_t = store.read(Sig::kTransTemp, now_us);
 
   // Low oil pressure: engine running for a while; the limit rises with RPM.
   if (running_settled && ok(oil)) {
@@ -201,6 +204,21 @@ void AlertEngine::evaluate(const DashStore& store, int64_t now_us) {
   } else {
     apply(AlertId::kOilTempHigh, Cond::kInvalid, 0.0f, 0, now_us);
     apply(AlertId::kOilTempCritical, Cond::kInvalid, 0.0f, 0, now_us);
+  }
+
+  // Transmission temperature
+  if (ok(trans_t)) {
+    apply(AlertId::kTransTempHigh,
+          high(trans_t.value, cfg_.trans_temp_warn_c,
+               cfg_.trans_temp_warn_c - cfg_.trans_temp_clear_c),
+          trans_t.value, cfg_.trans_temp_hold_ms, now_us);
+    apply(AlertId::kTransTempCritical,
+          high(trans_t.value, cfg_.trans_temp_crit_c,
+               cfg_.trans_temp_crit_c - cfg_.trans_temp_clear_c),
+          trans_t.value, cfg_.trans_temp_hold_ms, now_us);
+  } else {
+    apply(AlertId::kTransTempHigh, Cond::kInvalid, 0.0f, 0, now_us);
+    apply(AlertId::kTransTempCritical, Cond::kInvalid, 0.0f, 0, now_us);
   }
 
   // Lean under load: AFR high with MAP high. Clears when AFR comes back
@@ -354,6 +372,7 @@ bool AlertEngine::superseded(AlertId id) const {
   switch (id) {
     case AlertId::kChtHigh: return slot_[idx(AlertId::kChtCritical)].active;
     case AlertId::kOilTempHigh: return slot_[idx(AlertId::kOilTempCritical)].active;
+    case AlertId::kTransTempHigh: return slot_[idx(AlertId::kTransTempCritical)].active;
     case AlertId::kKnock: return slot_[idx(AlertId::kHeavyKnock)].active;
     default: return false;
   }

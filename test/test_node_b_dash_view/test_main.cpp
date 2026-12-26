@@ -149,6 +149,18 @@ void test_warning_turns_value_amber_with_banner() {
   TEST_ASSERT_EQUAL(Tone::kNormal, v.oil.tone);
 }
 
+void test_trans_temp_warning_turns_its_tile_amber() {
+  Rig r;
+  cruise(r.b.car);
+  r.b.car.trans_temp_c = 124.0f;  // over 121.1 C for 5 s
+  r.b.run(6000);
+  const dash::DashView v = r.view();
+  TEST_ASSERT_EQUAL(Tone::kWarning, v.trans_temp.tone);
+  TEST_ASSERT_EQUAL_STRING("TRANS TEMP HIGH", v.banner);
+  TEST_ASSERT_EQUAL_STRING("255 \xC2\xB0" "F", v.banner_value);
+  TEST_ASSERT_EQUAL(Tone::kNormal, v.oil_temp.tone);
+}
+
 void test_critical_turns_value_red_with_ring_text() {
   Rig r;
   cruise(r.b.car);
@@ -390,6 +402,7 @@ int main() {
   RUN_TEST(test_stale_shows_grey_dashes);
   RUN_TEST(test_fault_keeps_value_in_amber);
   RUN_TEST(test_warning_turns_value_amber_with_banner);
+  RUN_TEST(test_trans_temp_warning_turns_its_tile_amber);
   RUN_TEST(test_critical_turns_value_red_with_ring_text);
   RUN_TEST(test_speed_needs_gps_fix);
   RUN_TEST(test_speed_without_gps_node);
