@@ -117,7 +117,7 @@ Wokwi can simulate the ESP32, the key switch and the relay. It **can't** simulat
 
 The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step).
 
-Built so far: the board self-test and heartbeat, the immobilizer (relay, key and relay-check inputs, hidden button, USB commands), the 2-minute key-off rule, and since 25 Dec the texting side: commands, alerts, the parked position, `LOCATE` and tracking, and sleeping on its own battery. **Texting has not been tried on a real network**, because there is no SIM card yet.
+Built so far: the board self-test and heartbeat, the immobilizer (relay, key and relay-check inputs, hidden button, USB commands), the 2-minute key-off rule, and since 25 Dec the texting side: commands, alerts, the parked position, `LOCATE` and tracking, and sleeping on its own battery. Sleeping, waking up and switching off have been tested on the real board (25 Dec). **Texting has not been tried on a real network**, because there is no SIM card yet.
 
 ### Setting it up over USB
 
