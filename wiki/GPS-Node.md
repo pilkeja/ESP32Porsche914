@@ -10,9 +10,9 @@ The BN-220 used to sit on the security board (Node C). The new security board, t
 
 - The engine node uses every free pin.
 - The dash board only has its console pins left.
-- The knock node has spare pins but sits near the engine, where the GPS can't see the sky well, and MPH would then depend on an optional board.
+- The knock node has spare pins, but MPH would then depend on an optional board.
 
-A second ESP32-S3 board, the same one as the engine node, costs about $15. It can go wherever the GPS gets the best view of the sky, and it reuses the GPS code that's already built and tested.
+A second ESP32-S3 board, the same one as the engine node, costs about $15. It goes inside the cabin, where the GPS gets a good view of the sky through the glass and the board is easy to reach and test, and it reuses the GPS code that's already built and tested.
 
 ## What it does
 

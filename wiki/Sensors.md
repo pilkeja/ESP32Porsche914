@@ -64,7 +64,7 @@ Five times a second, Node A reads each chip and checks the answer:
 - **Chip itself too hot** (over 125 C, its own correction stops being trustworthy): fault.
 - **A temperature that makes no sense** (over 350 C for a cylinder head, over 1100 C for exhaust): fault, but the number is still sent so you can see it.
 
-A broken probe is never shown as a temperature: the dash just sees "fault". The ignition is electrically noisy, so one odd reading is ignored; only three bad readings in a row (about half a second) count as a fault. Node A also counts every odd reading, so if that count keeps climbing while everything looks fine, the probe wires are picking up ignition noise and need better routing or shielding.
+A broken probe is never shown as a temperature: the dash just sees "fault". The ignition is electrically noisy, so one odd reading is ignored; only three bad readings in a row (about half a second) count as a fault. Node A also counts every odd reading, so if that count keeps climbing while everything looks fine, the probe wires are picking up ignition noise and need better routing or shielding. The boards now sit inside the cabin, so each probe's wire runs through the firewall; use the proper thermocouple extension wire the whole way, with no copper joints.
 
 Use **ungrounded** probes: a probe whose tip touches the metal body can't tell a short from a normal reading.
 

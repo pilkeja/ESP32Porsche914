@@ -43,6 +43,7 @@ The dash's side of this is now built and tested on the PC: the bars, both alerts
 - It tells you **which side** knocked, not which cylinder. That would need an extra sensor on the camshaft.
 - The settings are **starting points**. The right filter, gain and threshold for your engine get fine-tuned on the road from logged data.
 - If a sensor wire falls off, that side shows a **fault**, not "no knock". If the chip stops answering, both sides show a fault.
+- The knock board sits inside the cabin, so each sensor's shielded cable runs through the firewall (a few metres). Keep it away from the spark plug leads, and check the signal for noise once it's on the engine.
 
 ## Changing the settings
 

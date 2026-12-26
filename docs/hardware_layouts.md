@@ -25,7 +25,7 @@ The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts
 - **Pins:** no clash. Knock uses 11-16 and 21, GPS uses 17 and 18, CAN uses 4 and 5 on both.
 - **Gain:** one less ESP32, CAN module, perfboard and enclosure.
 - **Cost:** if the board fails or is unplugged, MPH, the clock, SD log timestamps and the garage Wi-Fi speed check go with it.
-- **GPS position being considered:** the compartment behind the driver, on the crossbar. The bar is steel, so the BN-220 must sit on top of it or under glass, plastic or fiberglass. Compare the satellite count with the engine off and running before drilling.
+- **GPS position:** inside the cabin (James, 2026-12-26), face up under glass, plastic or fibreglass, away from the coil and HT leads. The earlier idea, the compartment behind the driver on the steel crossbar, still works only if the BN-220 sits on top of the bar. Compare the satellite count with the engine off and running before drilling.
 
 ## Still open
 

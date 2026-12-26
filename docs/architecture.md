@@ -24,7 +24,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 
 | Node | Hardware | Role |
 |---|---|---|
-| A: Engine bay | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
+| A: Engine | ESP32-S3-N16R8 (16 MB flash, 8 MB Octal PSRAM) | Engine and chassis sensors, fault detection, full-bus SD black box |
 | B: Dash | Waveshare ESP32-S3-Touch-LCD-2.8C | LVGL 9 gauges (pinned version), shift light settings (the strip is on Node C), alarm thresholds, receiver timeouts. UI spec: [node_b_ui.md](node_b_ui.md) |
 | C: Security | LILYGO T-SIM7080G (ESP32-S3, SIM7080G modem with GNSS); steps 1-3 were built on the T-SIM7000G (classic ESP32) | Cellular SMS, remote immobilizer, `LOCATE`, low-rate cloud upload. Spec (approved 2026-12-14, reworked 2026-12-16): [node_c.md](node_c.md) |
 | D: Chassis (future) | ESP32-S3 | Suspension travel (LCR-18P-0175-C5-1A) |
@@ -32,6 +32,8 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 | F: GPS | ESP32-S3-N16R8 (same board as Node A) | BN-220 GPS: 0x050 time, 0x300 position, 0x301 speed. Spec: [node_f_gps.md](node_f_gps.md) |
 
 All nodes use the shared `lib/p914_can` library so each layout is defined once.
+
+**Where the nodes are fitted (James, 2026-12-26).** Nodes A, B, E and F go inside the cabin, on the firewall. From there the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach and the star ground already runs through the cabin to the dash. The GPS antenna is inside the cabin too, which is much easier than in the trunk, and every board is easy to reach and test. Consequences: the 12 V and CAN runs between the nodes are short; the long wires are the sensor wires, which go through the firewall to the boards (thermocouple extension wire, the senders and the knock cable); the boards are out of the engine bay's heat. See [supply_board.md](supply_board.md#where-the-nodes-sit).
 
 ## Safety and security
 
@@ -45,7 +47,7 @@ All nodes use the shared `lib/p914_can` library so each layout is defined once.
 - RPM: coil negative or PerTronix output, then optocoupler (6N137 needs a 5 V supply; its open-collector output pulls up to 3.3 V) and a Schmitt trigger, giving a clean 3.3 V edge.
 - Analog 0-5 V senders: divider about 10k/11k so 0-5.5 V maps to about 0-2.9 V, inside the S3 ADC range at 12 dB attenuation (confirm in the S3 datasheet). This leaves room to detect a sender stuck at its rail. Add a Schottky clamp to 3.3 V and an RC anti-alias filter.
 - Ratiometric senders (MAP, TPS, pressures) are corrected using the measured 5 V sensor supply.
-- Thermocouples: ungrounded Type-K probes on MAX31855K converters (3.3 V, one per probe), ferrites on the leads, a 10 nF capacitor across T+/T- at the chip as the data sheet suggests, Type-K extension wire all the way to the chip (any copper joint adds error), and a 10k pull-up on the shared MISO line (the firmware also turns on the pin's internal pull-up). Grounded or exposed-junction probes defeat the short-to-GND and short-to-VCC detection.
+- Thermocouples (the probe wire now runs through the firewall to the board in the cabin): ungrounded Type-K probes on MAX31855K converters (3.3 V, one per probe), ferrites on the leads, a 10 nF capacitor across T+/T- at the chip as the data sheet suggests, Type-K extension wire all the way to the chip (any copper joint adds error), and a 10k pull-up on the shared MISO line (the firmware also turns on the pin's internal pull-up). Grounded or exposed-junction probes defeat the short-to-GND and short-to-VCC detection.
 - CAN: SN65HVD230 or isolated CA-IS3050G; split termination (60 ohm + 4.7 nF + 60 ohm) at the two bus ends.
 
 ## Node A firmware
@@ -270,7 +272,7 @@ Node A's pin plan uses every free GPIO, and knock needs at least two more (chip 
 | Part | Choice | Notes |
 |---|---|---|
 | Board | ESP32-S3 DevKitC-1 N16R8 | Same as Node A, same `node_a_bringup` firmware first |
-| Knock sensors | 2 x Bosch broadband piezo, 0 261 231 006 type | One per bank: bank 1 = cylinders 1-2, bank 2 = cylinders 3-4. M8 bolt to a flat, solid, bare-metal spot on the case near each pair (about 20 Nm, no washer). Shielded twisted pair, shield grounded at Node E only |
+| Knock sensors | 2 x Bosch broadband piezo, 0 261 231 006 type | One per bank: bank 1 = cylinders 1-2, bank 2 = cylinders 3-4. M8 bolt to a flat, solid, bare-metal spot on the case near each pair (about 20 Nm, no washer). Shielded twisted pair, shield grounded at Node E only. With Node E in the cabin the cable runs through the firewall (a few metres); keep it clear of the HT leads and check the knock signal noise on the engine |
 | Knock interface | TPIC8101 (5 V) | Use the data sheet's application circuit for the sensor inputs. The ESP32 drives its XIN with 8 MHz from LEDC, so no crystal |
 | Level shifting | 74HCT245 (5 V) for SCK, SI, CS, INT/HOLD and XIN; 10k/20k divider on SO | The TPIC8101 is a 5 V part and the ESP32 is not 5 V tolerant |
 | Ignition input | Optocoupler and Schmitt trigger, the same circuit as Node A's RPM input | Its own opto on the coil signal, so the two nodes share no ground through it |
@@ -331,7 +333,7 @@ A bank that is fitted reads stale (not ready) while the engine is stopped, outsi
 Two things the log needs for tuning a carburettor: the air the engine breathes, and the fuel it runs on. Both are logged, neither is a control input. Design agreed with James 2026-12-20 (air is logged only and is not shown on the dash).
 
 - **Air sensor** (`src/node_a/sensors/air_sensor.*`, maths in `lib/p914_baro`): a Bosch BME280 module (3.3 V) on Node A's I2C bus (GPIO 17/18, `I2cBus` wrapper) at 0x76, or 0x77 if its SDO pin is high. It has no installed switch: at boot, and then every 10 s until it answers, the driver reads the chip ID (0x60 BME280, 0x56-0x58 BMP280; many cheap "BME280" boards are really BMP280, which has no humidity and is then sent as not fitted). A chip that was never found is "not fitted", never a fault. The chip runs in normal mode (temperature x2, pressure x4, humidity x1, IIR filter 4, 1 s between measurements); Node A polls it every 2 s. Three failed reads in a row are a comm fault (last values kept, flagged) and the driver sets the chip up again when it answers; readings outside 300-1100 hPa or -40..85 C are out of range. The pressure is the sensor's own (station) pressure, not corrected to sea level, which is what density calculations want.
-- **Where to mount it:** the chip is rated for -40 to 85 C, so not in the hot engine compartment: in shade, in moving air, away from the heads, exhaust and the regulator, never in a sealed box (it needs an air path) and not in the cabin (the heater fan changes the pressure). Keep the I2C cable under about 1 m (twisted pair). The spot is still to be chosen (James decides).
+- **Where to mount it:** the chip is rated for -40 to 85 C, so not in the hot engine compartment: in shade, in moving air, away from the heads, exhaust and the regulator, never in a sealed box (it needs an air path) and not in the cabin (the heater fan changes the pressure). Keep the I2C cable under about 1 m (twisted pair). With Node A now in the cabin (2026-12-26) the spot must be both within that 1 m of Node A and outside the cabin air (for example just through the firewall, in the shade away from the heads and exhaust). Still to be chosen (James decides).
 - **CAN:** 0x106 air every 10 s (the weather drifts slowly), 0x107 fuel blend on change and every 30 s, so every log file, including one started by a size rotation, carries both ([can_map.md](can_map.md)). Node A frame table: `packAir`, `packFuel`; `FrameScheduler::requestNow` sends 0x107 at once when `settings::fuelRevision()` changes.
 - **Fuel blend:** two fuels (octane numbers 80-120, defaults 110 and 93 on the dash) and fuel 1's share in percent (0-100, the dash slider moves in 5 % steps). Entered on the dash Settings > Fuel screen ([node_b_ui.md](node_b_ui.md#fuel-blend)), which sends command 2 "set fuel" to Node A (engine stopped only, like the other settings). The serial console does the same: `fuel`, `fuel <pct1> <oct1> <oct2>`. Node A keeps it in NVS under its own key `fuel` (`settings::fuelSet/fuelBlend/setFuel`; written only when it changes) and remembers it between starts without asking again. Until a blend was set, the log says "not set". The estimated octane is the straight-line mix and is labelled an estimate (`lib/p914_fuel`, native tests).
 - **In the log:** the `.TXT` note (see SD card logger) and the 0x106 / 0x107 frames in the `.LOG`. A blend changed while logging is marked by `fuel_changes_since_log_start` in the note and by the 0x107 frames, which carry the time.
