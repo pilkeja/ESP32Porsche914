@@ -33,7 +33,7 @@ The message map is in [can_map.md](can_map.md). Coding rules are in [../CLAUDE.m
 
 All nodes use the shared `lib/p914_can` library so each layout is defined once.
 
-**Where the nodes are fitted (James, 2026-12-26).** Nodes A, B, E and F go inside the cabin, on the firewall. From there the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach and the star ground already runs through the cabin to the dash. The GPS antenna is inside the cabin too, which is much easier than in the trunk, and every board is easy to reach and test. Consequences: the 12 V and CAN runs between the nodes are short; the long wires are the sensor wires, which go through the firewall to the boards (thermocouple extension wire, the senders and the knock cable); the boards are out of the engine bay's heat. See [supply_board.md](supply_board.md#where-the-nodes-sit).
+**Where the nodes are fitted (James, 2026-12-26).** Nodes A, E and F go inside the cabin, on the firewall; the dash (Node B) is under the dash, about 4 ft (1.2 m) of cable from the 5 V block on the firewall. From there the runs to the engine sensors are shorter than from the trunk, there is room, the fused 12 V is within reach and the star ground already runs through the cabin to the dash. The GPS antenna is inside the cabin too, which is much easier than in the trunk, and every board is easy to reach and test. Consequences: the runs between A, E and F are short, and the dash gets a 4 ft run of CAN and 5 V; the long wires are the sensor wires, which go through the firewall to the boards (thermocouple extension wire, the senders and the knock cable); the boards are out of the engine bay's heat. See [supply_board.md](supply_board.md#where-the-nodes-sit).
 
 ## Safety and security
 
@@ -343,7 +343,7 @@ Two things the log needs for tuning a carburettor: the air the engine breathes, 
 
 ## Supply monitor (INA226)
 
-Volts and amps of the 12 V feed that powers Nodes A, E and F. Agreed with James 2026-12-25; wiring in [supply_board.md](supply_board.md#supply-monitor-ina226). Information only: no alert, and nothing acts on it. The battery divider on GPIO 9 stays, and with it the battery value in 0x104 and its alerts.
+Volts and amps of the 12 V feed that powers Nodes A, E and F, the dash and the shift-light strip (all on the one 5 V converter behind the DROK, 2026-12-26). Agreed with James 2026-12-25; wiring in [supply_board.md](supply_board.md#supply-monitor-ina226). Information only: no alert, and nothing acts on it. The battery divider on GPIO 9 stays, and with it the battery value in 0x104 and its alerts.
 
 - **Driver** (`src/node_a/sensors/supply_sensor.*`, register maths and fault rules in `lib/p914_supply`): an INA226 with a 10 mOhm shunt at I2C address 0x40, through the `I2cBus` wrapper. Optional and found by itself like the BME280: at boot, and then every 10 s until it answers, the driver reads the manufacturer ID (0x5449) and the die ID (0x226x; the data sheet lists revisions 0 and 1). Never found is "not fitted", never a fault, and the boot check does not look at it.
 - **Settings** (TI data sheet SBOS547C): continuous measuring, 1.1 ms per conversion, average of 64, so a new result every 141 ms; Node A polls every 250 ms and sends 0x108 at 2 Hz. The averages smooth out the converters' switching, so short peaks do not show.

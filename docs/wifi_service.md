@@ -71,7 +71,7 @@ The telemetry nodes run from switched ignition today, so with the key off they a
 - Node C keeps its own supply (it must watch the car while parked).
 - Load during a session: Node A with Wi-Fi about 0.5-1 W, the dash at full brightness about 1-2 W: under 0.5 Ah from the battery for an hour.
 
-> **Update 2026-12-22 (James):** the design in this section was replaced. In the car the held rail (Nodes A, E and F; the dash is on the always-on buck it shares with Node C since 2026-12-25) follows James's **latched relay**: no timer relay, no MCP23008 latch and no CD4060B as described here; see [supply_board.md](supply_board.md). A garage session is: latch on, ignition and fuel off. Nothing cuts the rail automatically, so the firmware's own session limits are the only time limit. Ignition sense on GPIO 47 (the ignition switch) is still needed. The firmware's hold output was removed 2026-12-25.
+> **Update 2026-12-22 (James):** the design in this section was replaced. In the car the held rail (Nodes A, E and F and, since 2026-12-26, the dash and the shift-light strip, all on one 5 V converter behind the DROK) follows James's **latched relay**: no timer relay, no MCP23008 latch and no CD4060B as described here; see [supply_board.md](supply_board.md). A garage session is: latch on, ignition and fuel off. Nothing cuts the rail automatically, so the firmware's own session limits are the only time limit. Ignition sense on GPIO 47 (the ignition switch) is still needed. The firmware's hold output was removed 2026-12-25.
 
 ### As built (step 3)
 

@@ -145,10 +145,10 @@ A WS2812B strip run from 5 V wants a data "high" of at least 3.5 V, so GPIO 9 go
 | 74AHCT125 pin 14 (VCC) | +5 V, with a 100 nF ceramic capacitor from pin 14 to pin 7 right at the chip |
 | 74AHCT125 pin 7 (GND) | GND |
 | Unused gates: pins 4, 10, 13 (OE) and 5, 9, 12 (A inputs) | GND (inputs must never float) |
-| Strip **+5V** | +5 V straight from the shared buck converter, with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND |
+| Strip **+5V** | +5 V straight from the 5 V converter behind the DROK (the same one that powers Nodes A, E, F and the dash), with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND |
 | Strip **GND** | GND |
 
-- **Supply:** the driver board and strip take their 5 V straight from the shared buck converter, through their own 2 A fuse, never from a pin of the Node C board. With the battery terminal open the strip has no power, and Node C's cell cannot feed it. With the terminal closed the strip is always powered, also with the car parked: dark LEDs still draw a little (about 1 mA each is typical, so roughly 30 mA; not measured). Leave the terminal open when parked, or put a switch in the strip's +5 V.
+- **Supply:** the driver board and strip take their 5 V straight from the 5 V converter behind the DROK (since 2026-12-26 it follows the latched relay), through their own 2 A fuse, never from a pin of the Node C board. With the latch off or the battery terminal open the strip has no power, and Node C's cell cannot feed it, so it draws nothing while parked. Give the strip its own 5 V wire from the 5 V block, away from the knock board's supply.
 - Connect to the strip end marked **DIN**. The firmware caps the strip at 2 A, so fuse the +5 V feed at 2 A with 18 AWG wire.
 - Bring-up (`node_c_bringup`) pull-tests GPIO 9, which also checks that nothing on the board is tied to it.
 
