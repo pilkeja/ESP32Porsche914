@@ -59,7 +59,7 @@ Look for `Board check: PASS`. With no relay circuit connected you may see an imm
 Do this with everything **unpowered**, after the self-test has passed. You need your driver board (SN74AHCT125N, 330 Ω, capacitors, 2 A fuse).
 
 1. Run a wire from the board's **IO9** to the driver board's data input, and one from **GND** to the driver board's ground.
-2. Power the driver board and strip from the dash's 5 V converter. **Never from the security board's always-on supply**, or the strip drains the battery while parked.
+2. Power the driver board and strip straight from the 5 V converter that the dash and the security board share, through the 2 A fuse. **Not from a pin on the security board.** The strip draws a little even when dark, so take the battery terminal off when you park.
 3. Join all the grounds.
 4. Upload **env:node_c**. The monitor should say `Shift light: started (28 LEDs on GPIO9)`. Type `leds test` to see one sweep.
 
@@ -71,7 +71,9 @@ Like Node A, the code on `main` runs in **bench mode**: keep the GPIO47 to GPIO4
 
 ## Things to know
 
-- **No GPS on this board.** The GPS moved to its own node ([[GPS Node|GPS-Node]]), so for now the immobilizer has no speed to go by. Until the key-off timer rule is built, a `kill` command waits as "block pending". It's a bench firmware only, not for the car yet.
+- **No GPS on this board.** The GPS moved to its own node ([[GPS Node|GPS-Node]]), and the immobilizer doesn't need one: it goes by the key alone.
+- **One 5 V source at a time.** Never plug a computer into the board's USB while the car's 5 V is connected to it.
+- **It's bench firmware**, not for the car yet.
 - **The immobilizer relay is safety-critical.** Bench-test the relay on its own before it goes anywhere near the car's wiring. The rules for what it may and may not do are on [[Security and GPS|Security-and-GPS]].
 - **Secrets are typed in, never written down.** The hidden button's code is set over USB in the monitor (`button set`, then type the code on the next line). The texting passphrase will work the same way once the modem is built. Neither ever goes in the code or the wiki.
 - In Wokwi the CAN check can report a warning instead of a pass. That's the simulator, not the board ([[Testing in Wokwi|Testing-in-Wokwi]], section 11).

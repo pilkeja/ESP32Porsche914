@@ -74,7 +74,9 @@ The SIM7080G's own GNSS, with its antenna on the board's GPS connector. Used onl
 
 ### Power
 
-Node C must be powered while the car is parked, or it can't receive a text. It runs from a permanent, fused 12 V feed through an ordinary 12 V to 5 V step-down converter rated for 40 V input, behind the same reverse-polarity diode and TVS as the other nodes (7.5 A always-on fuse; see [supply_board.md](supply_board.md)). A lithium battery on the board is there to keep Node C running while the car's voltage dips during cranking, so no buck-boost is needed (James, 2026-12-24). The modem draws short current peaks, so the supply path must be checked on the schematic before the build (choice C14: where the 5 V feed enters, given the AXP2101 power chip).
+Node C and the dash share one 12 V to 5 V step-down converter (40 V-rated input) on the permanent, fused 12 V feed (James, 2026-12-25; [supply_board.md](supply_board.md)). Its 5 V enters Node C at the USB-C port or the VBUS pad, so the AXP2101 power chip sees it as VBUS, charges the cell from it and tells the firmware when it goes. A 3500 mAh 18650 cell on the board carries Node C through cranking and while the battery terminal is open.
+
+**Never plug a computer into Node C's USB-C port while the car's 5 V is connected to the same VBUS:** the two supplies would feed each other. Disconnect the car's 5 V first.
 
 **Lithium cell in a hot car:** summer temperatures in a parked car can be outside what lithium cells tolerate. Check the temperature rating of the cell before fitting it, keep it out of direct sun and away from heater outlets, and check it now and then for swelling. Not yet tested on the bench: that the board rides through a cranking dip on the battery without a reset.
 
@@ -123,7 +125,7 @@ The T-SIM7000G pin plan (classic ESP32) is retired with the board swap. This pla
 **Still to confirm (the pin check is the first thing to run on the real board):**
 
 1. **Pin check.** `node_c_bringup` version 3 or later does this: its pull, short and jumper tests catch a pin that is tied to something on the board. Passing means each pin behaves as a plain GPIO with nothing fitted.
-2. **Board supply from the car.** VSYS looks like the 5 V entry from the buck converter. Choice C14 stays open until the supply path is checked on the schematic.
+2. **Board supply from the car.** 5 V goes in at the USB-C port or the VBUS pad, not VSYS: only VBUS tells the power chip that car power is there.
 3. **Camera pins (read from the schematic 2026-12-24).** Only 1 and 2 have pull-ups. Node C's other header pins are camera signals too, so no camera can be fitted.
 
 The GPS UART pins from the old plan are not needed (the BN-220 is on Node F). `src/node_c/pins.h` holds this plan (built in step 6, see [Step 6 as built](#step-6-as-built)).
@@ -143,10 +145,10 @@ A WS2812B strip run from 5 V wants a data "high" of at least 3.5 V, so GPIO 9 go
 | 74AHCT125 pin 14 (VCC) | +5 V, with a 100 nF ceramic capacitor from pin 14 to pin 7 right at the chip |
 | 74AHCT125 pin 7 (GND) | GND |
 | Unused gates: pins 4, 10, 13 (OE) and 5, 9, 12 (A inputs) | GND (inputs must never float) |
-| Strip **+5V** | +5 V from the dash's buck converter, with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND |
+| Strip **+5V** | +5 V straight from the shared buck converter, with a 220 uF or larger electrolytic (16 V or more) across strip +5V and GND |
 | Strip **GND** | GND |
 
-- **Power the driver board and strip from the dash's switched 5 V, never from Node C's always-on supply.** Node C stays powered while parked; the strip would drain the battery.
+- **Supply:** the driver board and strip take their 5 V straight from the shared buck converter, through their own 2 A fuse, never from a pin of the Node C board. With the battery terminal open the strip has no power, and Node C's cell cannot feed it. With the terminal closed the strip is always powered, also with the car parked: dark LEDs still draw a little (about 1 mA each is typical, so roughly 30 mA; not measured). Leave the terminal open when parked, or put a switch in the strip's +5 V.
 - Connect to the strip end marked **DIN**. The firmware caps the strip at 2 A, so fuse the +5 V feed at 2 A with 18 AWG wire.
 - Bring-up (`node_c_bringup`) pull-tests GPIO 9, which also checks that nothing on the board is tied to it.
 
@@ -155,6 +157,32 @@ Firmware: `src/node_c/shift_light_task.*` renders `dash::ShiftRemote` (`lib/p914
 **Bench test passed 2026-12-24:** the sweep ran correctly on the real strip through the driver board, from a fused 5 V supply, with a temporary build capped at 300 mA (`max_current_ma`). Later that day the strip also followed RPM from Node A over CAN, matching the dash's dial through full sweeps from the bench RPM generator (same 300 mA cap). Not yet tried: the normal 2 A cap, and the alert flash from the dash.
 
 With no relay circuit fitted, GPIO 18 floats (it relies on its external pull-up), so the console can show the fault "circuit live with key off". The relay stays off.
+
+## Power while parked
+
+Node C keeps working without car power, on its own cell. "Car power" is the 5 V on VBUS, read from the power chip once a second.
+
+| Situation | What Node C does |
+|---|---|
+| Car power present | Always awake. All timers below are cleared |
+| Car power gone (for 10 s, so a cranking dip does not count) | Awake for 6 h on the cell |
+| After those 6 h | Asleep, awake every 3 h, for 24 h. Awake at least 5 min each time |
+| 30 h after losing car power | Sends a last position, then switches off |
+| Cell under 3.6 V for 1 min | Sends a last position, then switches off early |
+| Tracking (below), car stopped | Asleep, awake every 3 h to send a position, with no time limit. Off only when the cell is under 3.4 V for 1 min |
+| Any text received | Awake for at least 10 min more |
+| Key on, or off for less than 2 min | Never asleep and never switched off |
+| Power chip not readable | Counts as car power present: Node C stays awake |
+
+- **Waking:** the key (GPIO 11), car power returning (the power chip's interrupt, GPIO 6) or the timer. Texts sent while it sleeps wait at the network and are answered at the next wake.
+- **Switched off:** only car power returning starts it again. That start is not reported as a loss of power.
+- **The last position** is tried once (up to 90 s for a fix, then up to 3 tries to send it), so a place without signal cannot empty the cell.
+- **Kept through a sleep:** the timers, tracking, an unsent position, waiting alerts, the lockouts and the hourly limits. Tracking and the power timers are also in NVS, so a restart keeps them.
+- **CAN:** on the cell, Node C stops sending 10 s after it last heard another node.
+- **Files:** the rules are in `lib/p914_standby` (`power_plan`, `tracker`; native tests in `test/test_node_c_standby`), the sleep itself in `src/node_c/node_sleep.*`, run by the remote task. All times are in `config.h`.
+- **Console:** `power` shows car power, the cell, tracking and a log of the last 24 events. The log survives a sleep and a reset, not a switch-off. `power test on` uses minutes instead of hours until the next restart, for the bench.
+
+**Not yet tested on a board:** sleep and all three wakes, the switch-off and the start when car power returns, the cell limits, and how long the 3500 mAh cell really lasts.
 
 ## How the immobilizer works
 
@@ -168,7 +196,7 @@ With no relay circuit fitted, GPIO 18 floats (it relies on its external pull-up)
 | Immobilized | The restart is blocked: the relay opens the ignition circuit whenever the key is on | 2 | Red lock |
 | Fault | Relay feedback disagrees with the command, or the board check failed. The relay is held off, so the car runs | 3 | Amber "!" |
 
-The mode is saved in NVS whenever it changes, so a reset or power cut does not lose it. After a reboot, the saved mode is restored, and an Immobilized car stays immobilized.
+The mode is saved in NVS whenever it changes, so a reset or power cut does not lose it. After a reboot, the saved mode is restored, and a saved block (Immobilized or Block pending) applies from the first key-on.
 
 ### The one rule that matters: when the relay may energize
 
@@ -176,7 +204,7 @@ The relay energizes only when **all** of these are true:
 
 1. The mode is Immobilized (or Block pending, and the next two conditions have just become true).
 2. **The engine cannot be running, judged locally on Node C:** the key went from off to on (a fresh key-on). With the key off, a carburetted engine with a PerTronix ignition cannot run, so a fresh key-on means the engine is stopped. This needs no CAN data at all.
-3. **The car is stationary, judged locally on Node C:** the key has been off for at least 2 minutes before this key-on (choice C4, reworked 2026-12-16: key-off timer only). A car cannot be driven with the key off, and a restart while still rolling (key turned off and on again while coasting) happens well within 2 minutes. No GPS and no CAN data are used. Also stationary: **the relay has held the circuit open at every key-on since the last block**, so the engine has had no chance to run. Without this, turning the key off and straight on again would start an Immobilized car (added when step 5 was built).
+3. **The car is stationary, judged locally on Node C:** the key has been off for at least 2 minutes before this key-on (choice C4, reworked 2026-12-16: key-off timer only). A car cannot be driven with the key off, and a restart while still rolling (key turned off and on again while coasting) happens well within 2 minutes. No GPS and no CAN data are used. Also stationary: **the relay has held the circuit open at every key-on since the last block**, so the engine has had no chance to run. A block that was saved before a restart needs no new wait either: it applies from the first key-on after power-up, restart or sleep.
 
 The block then holds for as long as the key stays on. The relay drops out when the key goes off (its coil is fed from the key), and Node C energizes it again at the next fresh key-on. Node C has 100 ms from key-on to open the circuit, well before a person can turn the key on to the start position.
 
@@ -199,10 +227,11 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
 - **Inputs:** ignition sense GPIO 11 and relay feedback GPIO 18 are opto outputs, low = voltage present. The button on GPIO 21 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
-- **Boot:** the key state counts only after a steady 20 ms reading, and a key that is on then is never a fresh key-on. So a Node C reset while the engine runs never blocks it. The other side of this: a reset during cranking (for example a brownout) releases the block for that key cycle. Fixing that needs a local "engine turning" input (choice C3), not a guess.
-- **Stationary:** the key-off time is measured from the moment Node C sees the key go off, or from boot if it is off then. After a reset the 2 minutes start again, so an Immobilized car could be started in the first 2 minutes after Node C reboots with the key off.
+- **Boot:** the key state counts only after a steady 20 ms reading. A key that is already on after a restart is never a fresh key-on, so a restart while the engine runs never blocks it. If the key is off, a saved block applies from the next key-on.
+- **Wake from sleep:** Node C sleeps only with the key off, so a key that is on when it wakes was just turned on and counts as a fresh key-on. The relay then follows the same rule.
+- **Stationary:** the key-off time is measured from the moment Node C sees the key go off, or from boot if it is off then. A sleep counts as key-off time. A new KILL after a restart waits for the 2 minutes as usual.
 - **KILL:** with the key off for 2 minutes, KILL goes straight to Immobilized; otherwise Block pending. Block pending becomes Immobilized when the key has been off for 2 minutes. During a fault the command is saved the same way, but the reply and the console say FAULT and that the car is not blocked: the relay stays off until the fault is fixed and cleared.
-- **Immobilized:** blocks at every fresh key-on that meets rule 3. A key-on that does not (for example just after a Node C reboot) is not blocked and is reported on the console.
+- **Immobilized:** blocks at every fresh key-on that meets rule 3. A key-on that does not is reported on the console.
 - **Relay feedback:** expected "live" exactly when the key is on and the relay off. After 300 ms of settling, a disagreement lasting 500 ms is a fault: relay off, 0x310 mode 3, heartbeat degraded. Three kinds are reported: relay on but circuit live (welded contact, coil wire), key on but circuit dead (fuse, wiring), live with the key off (ignition sense or feedback wiring). The fault stays until `immob clear` or a reboot; after `clear` the relay waits for the next key-on that meets rule 3. The saved mode is kept through a fault.
 - **NVS:** the mode (`immob_mode`) is written on every change, after the relay has been driven. An empty NVS starts Disarmed. The NVS handle is opened once at boot and stays open.
 - **Hidden button tap code:** 4 digits, each 1 to 9 taps; a pause of 1 s ends a digit, a pause of 6 s throws away an unfinished entry, more than 9 taps makes the digit wrong. It works only with the key on. A right code releases the block (mode Armed). 3 wrong codes lock the button for 15 minutes. The code is set on USB with `button set` (asked on the next line, not echoed) and kept only as a salted SHA-256 hash (`btn_code`: 16 random salt bytes from `esp_fill_random` plus the hash); `button clear` removes it. No code set = the button does nothing.
@@ -217,20 +246,40 @@ Built 2026-12-25 **without a SIM card, so nothing that needs the network has bee
 
 - **Files:** `src/node_c/sim_modem.*` (AT commands on UART1), `src/node_c/remote_task.*` (one low-priority task: modem, texts, alerts, position, battery), `lib/p914_modem` (answer parsing, map link, low-battery rule, send limit).
 - **Modem:** powered as in the bring-up. Text mode, `IRA` character set, LTE-M only (`AT+CNMP=38`, `AT+CMNB=1`). Every time Node C connects to the modem it first switches the GNSS off and the radio on (`AT+CGNSPWR=0`, `AT+CFUN=1`), because the modem keeps its state through an ESP32 reset. Messages are polled every 5 s, deleted as soon as they are read, and the sender is taken only from the message header. No APN or data connection is set up; if the SIM needs one to register, that is found when it arrives.
-- **Limits:** at most 20 texts an hour. Routine replies (`STATUS`, help, "not accepted" and the like) may use 8 of them; the rest is kept for confirmations, command results and alerts. Alerts wait until there is a network and an allowed number; one of each kind is kept. They are held in RAM, so a reset drops them.
+- **Limits:** at most 20 texts an hour. Routine replies (`STATUS`, help, "not accepted" and the like) may use 8 of them; the rest is kept for confirmations, command results and alerts. Alerts wait until there is a network and an allowed number; one of each kind is kept. They are kept through a sleep, not through a reset. Tracking texts have their own allowance of 36 an hour and use none of these 20.
 - **Passphrase:** `secret set` on USB, 6 to 100 characters. Letters, digits and spaces are safest. It is stored only as a salted hash.
 - **Numbers:** `phone add` (with `+` and country code), up to 3, stored on the board. `phone list` shows only the last two digits.
 - **Settings changed:** when the passphrase or the numbers are set, added or cleared on USB, the numbers that were allowed **before** the change get a text saying so. It names neither the passphrase nor any number. A failed one is tried again every 5 minutes, up to 5 times per number.
 - **Lockout:** wrong passphrases and wrong YES numbers are counted apart, so sending a command again does not give more YES guesses. A YES number counts only while that phone has a confirmation waiting. What each lockout stops is in [Authentication](#authentication).
 - **Position:** 3 minutes after key-off, and for `LOCATE` and `gps fix`, the cellular radio is switched off (`AT+CFUN=0`), the antenna rail (BLDO2) on, and `AT+CGNSINF` polled. The last fix and its UTC time are kept in NVS.
 - **Car 12 V:** the low-battery rule is built but switched off (`cfg::kCar12vMonitorFitted`) until the divider is wired.
-- **Not built:** 0x3F0 and the signal byte in 0x703 (they need a protocol bump), and sleep to save power while parked.
+- **Not built:** 0x3F0 and the signal byte in 0x703 (they need a protocol bump).
+
+### Tracking
+
+Positions by text, started by a confirmed `KILL` or `TRACK`. **Not tried on a network or with a real drive.**
+
+| | After KILL | After TRACK |
+|---|---|---|
+| Car power gone, moving | About every 2 min | About every 2 min |
+| Car power gone, stopped | Every 3 h, asleep in between | Every 3 h, asleep in between |
+| Car power on, moving | About every 2 min | About every 2 min |
+| Car power on, stopped | No texts; a silent position check every 15 min | Every 3 h |
+| Blocks the car | Yes, by the rules above | No |
+
+- **To:** only the phone that asked. After `immob kill` on the USB console, or if that phone is no longer allowed: the first allowed number.
+- **Text:** a map link, the UTC time, and speed (km/h) and heading (degrees) until the car has stopped.
+- **Stopped:** under 5 km/h for 10 min. No fix for 30 min also counts as stopped; the last known position is then sent. Moving again: 5 km/h or more, or more than 200 m from where it stopped.
+- **No signal:** the newest unsent position is kept and tried again until it goes; an older one is replaced. While stopped, Node C then wakes every 30 min instead of 3 h.
+- **Ends with:** `STOP` (a block stays as it was), `RELEASE` by text, button or console, or the end of the block (`DISARM`). It survives restarts and sleep.
+- **One radio:** the cellular link is off during a fix. Between two fixes Node C goes back on the network and reads the waiting texts first (waiting up to 1 min for the network), so 2 min is a target, not a promise.
 
 ### What happens when things fail
 
 | Failure | Effect | Why that is safe |
 |---|---|---|
-| Node C loses power, or its fuse is pulled | Relay off, car runs | Decision 2. (It also means a thief who finds Node C's fuse can defeat it. See choice C15 for tamper alerts.) |
+| Car power gone | Node C runs on its own cell, see [Power while parked](#power-while-parked) | The immobilizer works the same on the cell |
+| Node C has no power at all | Relay off, car runs | Decision 2 |
 | Node C crashes or resets | GPIO 23 goes high-impedance, the 10k pull-down turns the relay off. After boot the saved mode is restored | Never a stuck-on relay during a reset |
 | Watchdog or brownout resets in a row | Board check blocks live operation after 3 in a row; relay held off, heartbeat state 3 | Same hardware gate as Node A |
 | GNSS lost or no fix | No effect on the immobilizer (rule 3 uses only the key-off timer). `LOCATE` replies with the last known position and its age | The block never depended on GNSS |
@@ -238,7 +287,7 @@ Built 2026-12-25 **without a SIM card, so nothing that needs the network has bee
 | Modem lost, no signal | Mode unchanged. Remote commands can't arrive; the hidden button still releases. Shield goes amber ("no link") | Nothing is triggered by losing the link |
 | Relay feedback disagrees | Mode goes to Fault, relay off, SMS alert, amber shield | Fail to "car runs" |
 | CAN bus down or Node A missing | No effect on the immobilizer | It uses only local inputs |
-| Car battery low (choice C13) | Modem switched off to save the battery; ESP32 sleeps but still wakes on ignition, so an Immobilized car stays blocked | Car still starts if not immobilized |
+| Car battery low (choice C13) | Modem switched off to save the battery; the immobilizer keeps working | Car still starts if not immobilized |
 
 ### Authentication
 
@@ -259,12 +308,14 @@ SMS sender numbers can be faked, so a command needs all of these:
 
 | Text | Needs passphrase | Reply |
 |---|---|---|
-| `STATUS` | No (allowed numbers only, choice C8) | Mode, age of the last position, battery volts, signal strength |
+| `STATUS` | No (allowed numbers only, choice C8) | Mode, time of the last position, battery volts, signal strength, whether it is tracking or without car power |
 | `LOCATE <passphrase>` | Yes | A map link with a fresh GNSS position (the cellular link pauses for up to about a minute to get it), or the last position and its age if there is no fix |
 | `ARM <passphrase>` | Yes, plus YES reply | "Armed" |
 | `DISARM <passphrase>` | Yes, plus YES reply | "Disarmed" (also releases a block) |
+| `TRACK <passphrase>` | Yes, plus YES reply | "Tracking: ...", then positions ([Tracking](#tracking)). Does not block the car |
+| `STOP <passphrase>` | Yes, plus YES reply | "Tracking ended". Does not release a block |
 | `KILL <passphrase>` | Yes, plus YES reply | "Block pending: will block the next restart once the key is off and the car is stopped" or "Immobilized"; during a fault, that the car is **not** blocked |
-| `RELEASE <passphrase>` | Yes, plus YES reply | "Released, car can start" |
+| `RELEASE <passphrase>` | Yes, plus YES reply | "Released, car can start". Also ends tracking |
 
 Commands are not case-sensitive. Node C also sends alerts (choice C11): key turned on while Armed or Immobilized, a restart blocked, a fault, a lockout, a boot after a power loss, and a change of the passphrase or numbers over USB.
 
@@ -273,6 +324,7 @@ Commands are not case-sensitive. Node C also sends alerts (choice C11): key turn
 The BN-220 driver (UBX NAV-PVT at 10 Hz) moved to Node F with the BN-220; see [node_f_gps.md](node_f_gps.md). Node C uses the SIM7080G's own GNSS only:
 
 - **`LOCATE`:** Node C pauses the cellular link, switches on the GNSS, waits for a fix (up to about 60 s), switches it off, reconnects, then replies. With no fix it replies with the last known position and its age.
+- **Tracking:** see [Tracking](#tracking).
 - **Parked position:** a few minutes after key-off Node C takes one fix the same way and keeps it as the "last known position" for `STATUS` and `LOCATE`.
 - Texts that arrive during a pause wait at the network and are handled after it.
 - The GNSS is never used for the immobilizer decision.
@@ -359,7 +411,8 @@ After the 2026-12-16 rework:
 5. **Key-off timer stationary rule (built 2026-12-25):** `lib/p914_immob` uses the 2-minute key-off timer (rule 3) instead of GPS speed; native tests updated.
 6. **Retarget to the T-SIM7080G (ESP32-S3):** built 2026-12-18 (this change): new pins, S3 envs, bring-up with the AXP2101 and modem checks, Wokwi diagrams; GPS removed from Node C. First real-board bring-up passed 2026-12-24 (version 3, after ignition sense and the 12 V monitor moved to 11 and 10); the only warning was `can_bus`, with no other node connected.
 7. **Modem and SMS (built 2026-12-25 except 0x3F0 and the 0x703 byte; untested on a network, see [Modem and texting](#modem-and-texting)):** SIM7080G power-up through the AXP2101, registration, SMS receive and send, the passphrase (`secret set`) and SMS parts of `lib/p914_auth`, alerts as SMS, GNSS for `LOCATE` and the parked position, the car 12 V monitor and low-battery rule, 0x3F0 and the 0x703 signal byte (protocol bump).
-8. **Later:** cloud upload, SD card use, any passive arming (choice C17).
+8. **Power while parked, tracking and the first key-on (built 2026-12-25; the modem side is untested without a SIM):** see [Power while parked](#power-while-parked) and [Tracking](#tracking).
+9. **Later:** cloud upload, SD card use, any passive arming (choice C17).
 
 ## Testing: what Wokwi can and can't do
 
@@ -403,8 +456,8 @@ Approved 2026-12-14: ticked items are decided (recommendation taken unless the l
 
 - [ ] **C12 SIM and carrier.** To be decided by James (2026-12-14: not chosen yet; needed before step 4). Which country and carrier? The SIM must support Cat-M1 (LTE-M) and SMS: the SIM7080G has no 2G fallback. Many IoT-only SIMs do not support SMS.
 - [x] **C13 Low-battery rule.** Recommended: below 11.8 V for 5 minutes with the key off, the modem switches off (no remote commands) but the block still works at key-on. Back on above 12.6 V.
-- [x] **C14 Board supply.** A lithium battery on the board and an ordinary 40 V-rated 5 V step-down from the permanent feed (James, 2026-12-24; this replaces the earlier no-battery recommendation). The exact entry point (the 5 V pad or the battery terminals, through the AXP2101) is chosen after the schematic check of the T-SIM7080G.
-- [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope. Note: with the battery now fitted (C14), a pulled fuse no longer restarts Node C, so this hint would not fire as described; to be revisited.
+- [x] **C14 Board supply.** A lithium battery on the board and an ordinary 40 V-rated 5 V step-down from the permanent feed (James, 2026-12-24; this replaces the earlier no-battery recommendation). Since 2026-12-25 the step-down is shared with the dash and its 5 V enters at the USB-C port or the VBUS pad.
+- [x] **C15 Tamper hint.** Recommended: an SMS after a boot that followed a power loss while Armed ("Node C lost power"), so a pulled fuse is noticed later. A backup battery for a real-time alert is out of scope. With the cell fitted (C14), Node C itself keeps running without car power.
 - [x] **C16 SD card on Node C.** Recommended: unused for now (Node A is the black box).
 
 **Scope**

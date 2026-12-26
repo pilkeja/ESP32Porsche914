@@ -15,6 +15,7 @@
 1. **Cellular:** the built-in modem lets you text the car and get answers back.
 2. **Remote immobilizer:** if the car is stolen, you can text it a command that stops it from being restarted.
 3. **Where is my car:** `LOCATE` briefly pauses the modem, takes a GPS fix and texts you a map link. A few minutes after you park, it also remembers where the car is.
+4. **Tracking:** after a `KILL`, or when you text `TRACK`, it sends you the car's position on its own.
 
 It works on its own: if Node C is missing, every other node carries on, and the car drives normally.
 
@@ -44,7 +45,7 @@ Wrong tries are limited, and you get an alert:
 
 You also get a text whenever someone changes the passphrase or the allowed numbers over USB. It goes to the numbers that were allowed before the change.
 
-The car sends at most 20 texts an hour, and part of that is always kept for confirmations and alerts.
+The car sends at most 20 texts an hour, and part of that is always kept for confirmations and alerts. Tracking texts have their own allowance (36 an hour), so they never use these up.
 
 To release the block you can text `RELEASE` with your passphrase, or (if chosen) use a hidden button with a tap code, so you're never stranded somewhere without signal.
 
@@ -52,11 +53,39 @@ To release the block you can text `RELEASE` with your passphrase, or (if chosen)
 |---|---|
 | `STATUS` | Tells you whether security is on, when the position was last saved, and signal (battery volts once its monitor is wired) |
 | `LOCATE` + passphrase | Sends you a map link to the car |
+| `TRACK` + passphrase | Sends you the car's position again and again, without blocking the car |
+| `STOP` + passphrase | Ends tracking. A block stays on |
 | `ARM` / `DISARM` + passphrase | Turns security on or off (off for the workshop or valet) |
-| `KILL` + passphrase | Blocks the next restart, once it is safe. If there's a fault, the reply says the car is **not** blocked |
-| `RELEASE` + passphrase | Lets the car start again |
+| `KILL` + passphrase | Blocks the next restart, once it is safe, and starts tracking. If there's a fault, the reply says the car is **not** blocked |
+| `RELEASE` + passphrase | Lets the car start again and ends tracking |
 
 On the dash, the shield icon at the top shows the state: green when armed and working, a red lock when the restart is blocked, a red lock with "!" while a block is waiting for a safe moment, amber when something needs a look.
+
+## Tracking
+
+- **While the car moves:** a text about every 2 minutes with a map link, speed and heading.
+- **Once it has stopped** (under 5 km/h for 10 minutes): a text every 3 hours.
+- **After a `KILL` with the car's power still on:** no texts while the car stands still. It quietly checks its position every 15 minutes and texts you when it moves.
+- **Who gets them:** only the phone that asked.
+- **No signal:** it keeps the newest position and sends it when the signal is back.
+- **It ends** with `STOP` or `RELEASE`. The modem can't use GPS and the phone network at the same time, so the 2 minutes are a target, not a promise.
+
+## When the car's power is off
+
+The board has its own rechargeable battery, so it goes on working without the car's power.
+
+| Time without car power | What it does |
+|---|---|
+| First 6 hours | Fully awake, answers texts |
+| Next 24 hours | Sleeps, and wakes every 3 hours for at least 5 minutes to read texts |
+| After that, or when its battery is low | Texts a last position and switches off |
+
+- While it is tracking a car without power it keeps going until its battery is low.
+- After any text it stays awake at least 10 minutes, so your YES gets through.
+- Turning the key or giving the car power wakes it at once. Once it has switched off, only the car's power starts it again.
+- A text sent while it sleeps is answered at the next wake-up, up to 3 hours later.
+
+None of this has been tried with a real battery or SIM card yet.
 
 ## The four modes
 
@@ -67,13 +96,14 @@ On the dash, the shield icon at the top shows the state: green when armed and wo
 | Block pending | A stop command arrived while the car was running or moving. Nothing happens to the engine; Node C waits until the key is off and the car is standing still |
 | Immobilized | Every time the key is turned on, the relay opens the ignition circuit, so the engine won't start |
 
-The mode is remembered through power cuts. On top of these, "Fault" means the relay check found something wrong (for example a stuck relay or a blown fuse): the relay is held off, so the car runs, and you get an alert.
+The mode is remembered through power cuts, and a block works from the first turn of the key afterwards. On top of these, "Fault" means the relay check found something wrong (for example a stuck relay or a blown fuse): the relay is held off, so the car runs, and you get an alert.
 
 ## How Node C knows the car is parked
 
 - **The engine can't be running** when the key has just gone from off to on. Node C watches the key itself; it never relies on another node or on CAN.
 - **The car is standing still** when the key has been off for at least 2 minutes, or when the block has held ever since (so turning the key off and straight on again doesn't get a thief anywhere). You can't drive with the key off, and turning the key off and on again while rolling takes seconds, not minutes. Node C works this out from the key alone: no GPS, and nothing from the CAN bus (chosen on 16 Dec 2026).
-- If Node C restarts while the key is on, it waits for the key to go off and on again before it does anything. A running engine is never cut.
+- A running engine is never cut, also not after a restart of Node C.
+- It sleeps only with the key off. If the key wakes it, that counts as the key just being turned on.
 
 ## The hidden button
 
@@ -87,7 +117,7 @@ Wokwi can simulate the ESP32, the key switch and the relay. It **can't** simulat
 
 The plan was approved on 14 Dec 2026: the relay cuts the ignition coil feed, commands use a passphrase plus a YES confirmation, and there's a hidden release button. The SIM card and carrier are still to be picked (needed before the modem step).
 
-Built so far: the board self-test and heartbeat, the immobilizer (relay, key and relay-check inputs, hidden button, USB commands), the 2-minute key-off rule, and since 25 Dec the texting side: commands, alerts, the parked position and `LOCATE`. **Texting has not been tried on a real network**, because there is no SIM card yet.
+Built so far: the board self-test and heartbeat, the immobilizer (relay, key and relay-check inputs, hidden button, USB commands), the 2-minute key-off rule, and since 25 Dec the texting side: commands, alerts, the parked position, `LOCATE` and tracking, and sleeping on its own battery. **Texting has not been tried on a real network**, because there is no SIM card yet.
 
 ### Setting it up over USB
 
@@ -97,4 +127,5 @@ Built so far: the board self-test and heartbeat, the immobilizer (relay, key and
 | `phone add` | Allow a number to text the car (up to 3) |
 | `sms +447700900001 STATUS` | Pretend that text arrived and see the reply (the number here is made up) |
 | `gps fix` / `gps last` | Take a position now / show the saved one |
+| `power` | Car power, battery, tracking, and what happened lately |
 | `modem status` | Modem, signal, and whether a passphrase and numbers are set |

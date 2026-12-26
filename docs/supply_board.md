@@ -4,7 +4,7 @@ Agreed with James 2026-12-22 (revised the same evening: the held side follows hi
 
 ## What it does
 
-Gives every node its own small buck converter, powers Nodes A, B, E and F whenever the car's **latched relay** is on (so the garage Wi-Fi session works with the ignition off, and Node A can close the SD log before power goes), and keeps Node C powered all the time while the negative battery disconnect is closed (it must watch the car while parked). Nothing on this list is read from CAN, and nothing received over CAN can switch it.
+Powers Nodes A, E and F, each through its own small buck converter, whenever the car's **latched relay** is on (so the garage Wi-Fi session works with the ignition off, and Node A can close the SD log before power goes), and keeps Node C and the dash (Node B) powered from one shared buck converter all the time while the negative battery disconnect is closed. With the disconnect open Node C runs on its own cell ([node_c.md](node_c.md#power-while-parked)). Nothing on this list is read from CAN, and nothing received over CAN can switch it.
 
 **How the car is started and parked (James):** close the mechanical negative battery disconnect (powers the always-on side), press the momentary switch that latches the latched relay (powers the ignition circuit and the other circuits), then the separate ignition switch, the separate fuel switch, the starter. For a garage Wi-Fi session: disconnect closed, latch on, ignition and fuel off. Parking: ignition off, wait a few seconds for the log file to close, unlatch, then open the disconnect. The disconnect is never opened during Wi-Fi work.
 
@@ -17,15 +17,17 @@ Always-on circuit, existing 7.5 A fuse, 18 AWG from here on
    |-- reverse-polarity diode across 12 V and ground (right after the fuse)
    |-- 18 V TVS across 12 V and ground (same place)
    |-- splice
-        |-- Node C: 5 V step-down (40 V input) -> Node C + battery  (always on)
+        |-- shared 5 V step-down (40 V input), always on
+              |-- Node C: USB-C or VBUS pad (its 18650 cell sits behind the power chip)
+              |-- Node B (dash)
+              |-- 2 A fuse -> shift light strip and its driver board
         (the latched relay is existing: ignition circuit and other circuits hang on it)
 Latched relay output, tapped before the ignition switch, through its own fuse (fuse block), 18 AWG
    |-- second 18 V TVS across VIN and ground (to the ground bar)
    |-- INA226 module: fuse -> VIN, VOUT -> DROK input (measures this whole feed; signals to Node A)
    |-- DROK buck-boost, set to 12.0 V
-         |-- 4-way block
+         |-- 4-way block (one position spare)
                |-- twisted pair -> small buck -> Node A
-               |-- twisted pair -> small buck -> Node B
                |-- twisted pair -> small buck -> Node E
                |-- twisted pair -> small buck -> Node F
 Ignition switch (separate) goes only to: Node A ignition sense (GPIO 47), Node C ignition input.
@@ -38,23 +40,33 @@ If Nodes E and F share one box ([hardware_layouts.md](hardware_layouts.md)), the
 
 | Part | What it does | Notes |
 |---|---|---|
-| Existing 7.5 A always-on fuse | Protects the 18 AWG wire of the always-on side (Node C). 10 A is the most 18 AWG should have; real load is about 1.5 A at 12 V (about 15 W peak, mostly the shift-light strip) | The master disconnect is fused upstream of this circuit; opening it also powers down Node C |
-| Fuse for the latched-relay feed (from the fuse block, 5 A or less for 18 AWG) | Protects the held 12 V wire to the DROK. Real load is about 1.5 A at 12 V (about 15 W peak, mostly the shift-light strip) | Tap the latched relay output **before** the ignition switch, so the ignition switch stays separate |
+| Existing 7.5 A always-on fuse | Protects the 18 AWG wire of the always-on side (Node C, the dash and the strip). 10 A is the most 18 AWG should have; real load is about 1.5 A at 12 V (about 15 W peak, mostly the shift-light strip) | The master disconnect is fused upstream of this circuit; opening it also switches off the dash and puts Node C on its cell |
+| Fuse for the latched-relay feed (from the fuse block, 5 A or less for 18 AWG) | Protects the held 12 V wire to the DROK. The load is Nodes A, E and F only (not measured; well under the 1.5 A the whole system was estimated at) | Tap the latched relay output **before** the ignition switch, so the ignition switch stays separate |
 | Reverse-polarity diode, e.g. 6A10 (6 A, 1000 V) | Wired backwards across 12 V and ground. A reversed supply makes it conduct and blow the fuse in milliseconds, before anything else sees it | No voltage drop in normal use |
 | 18 V TVS, through-hole unidirectional, e.g. 5KP18A | Clamps alternator load-dump spikes to about 29 V, under the DROK's 30 V input limit | A 24 V jump-start would make it conduct: jump-start from a 12 V source only. Surface-mount parts (SM8S) do not fit screw terminals |
-| DROK buck-boost, 5.5-30 V in, 0.5-30 V out, 4 A / 35 W (from the listing title) | Keeps the held 12 V steady through the dip while cranking, and trims spikes | Fed from the latched relay output, so it draws nothing while the latch is off. Set 12.0 V with a meter before connecting anything, then lock the adjustment knobs (vibration). 35 W is about 2.9 A at 12 V, about twice the load. Check its listing for short-circuit protection; the 7.5 A fuse protects the wire either way |
+| DROK buck-boost, 5.5-30 V in, 0.5-30 V out, 4 A / 35 W (from the listing title) | Keeps the held 12 V steady through the dip while cranking, and trims spikes | Fed from the latched relay output, so it draws nothing while the latch is off. Set 12.0 V with a meter before connecting anything, then lock the adjustment knobs (vibration). 35 W is about 2.9 A at 12 V, far above the load. Check its listing for short-circuit protection; the 7.5 A fuse protects the wire either way |
 | INA226 module, "R010" (10 mOhm) shunt | Measures the volts and amps of the latched feed for the dash and the log | In series with the feed. Reads up to about 8.2 A. See "Supply monitor" below |
 | 18 V TVS, a second one, same type | Clamps spikes on the latched feed, across the INA226's VIN and ground | Its ground goes to the ground bar, not to the module |
-| 4-way distribution block | Splits the held 12 V to Nodes A, B, E, F | |
-| Small 12 V to 5 V buck at each of A, B, E, F | The node's 5 V, next to the node | Ordinary part is fine: its input is the steady 12 V. 100 nF plus 47-100 uF on its input and 220 uF 16 V on its output (the 2200 uF 16 V parts are 5 V side only) |
-| 12 V to 5 V step-down (40 V-rated input) at Node C, with a lithium battery on the board | The step-down is Node C's 5 V; the battery carries it through cranking, so it does not reset (a reset during cranking can release the immobilizer block, [node_c.md](node_c.md)) | James 2026-12-24. Entry point into the LILYGO board is still open (C14). Not bench-tested |
+| 4-way distribution block | Splits the held 12 V to Nodes A, E, F | |
+| Small 12 V to 5 V buck at each of A, E, F | The node's 5 V, next to the node | Ordinary part is fine: its input is the steady 12 V. 100 nF plus 47-100 uF on its input and 220 uF 16 V on its output (the 2200 uF 16 V parts are 5 V side only) |
+| One 12 V to 5 V step-down (40 V-rated input), shared by Node C, the dash and the strip | It sits on the raw always-on 12 V, so it sees load dumps (clamped to about 29 V) and the dip while cranking | James 2026-12-25. See "Shared buck" below. Not bench-tested |
+| 18650 cell, 3500 mAh, on Node C | Runs Node C through cranking and while the disconnect is open | Check its temperature rating ([node_c.md](node_c.md#power)). Not bench-tested |
 | Ground bar | The star point | See Grounding |
 
 **Wire:** 18 AWG (1 mm2) twisted pairs for every run up to about 5 m. Run each node's CAN pair in the same bundle as its 12 V pair.
 
+## Shared buck (Node C, dash, strip)
+
+- **Input:** rated for 40 V, behind the always-on fuse, the reverse-polarity diode and the TVS.
+- **Size:** the strip is capped at 2 A by the firmware; add the dash, Node C, the modem's short peaks and charging the cell. Take one rated for at least 5 A at 5 V (an estimate, to be measured).
+- **Cranking:** Node C rides a dip on its cell. The dash has no cell: if the buck's output drops, the dash restarts. A buck that keeps 5 V down to about 6 V in avoids that.
+- **One short takes all three down:** Node C goes on with its cell. Fuse the strip (2 A) and the dash's 5 V separately.
+- **Into Node C:** USB-C or the VBUS pad, so the power chip can tell when car power is gone. **Never connect a computer to Node C's USB while this 5 V is connected.**
+- **Always on:** with the disconnect closed, the dash and the strip draw current even with the key off and the latch open. Open the disconnect when parking.
+
 ## Supply monitor (INA226)
 
-Agreed with James 2026-12-25. An INA226 module sits in the latched-relay feed, after its fuse and before the DROK. It shows what the telemetry itself draws (Nodes A, B, E and F and the converters) and the voltage that reaches it. Node A reads it and sends 0x108 ([can_map.md](can_map.md)); the dash shows it on Diagnostics. Firmware: [architecture.md](architecture.md#supply-monitor-ina226). **Not bench-tested.**
+Agreed with James 2026-12-25. An INA226 module sits in the latched-relay feed, after its fuse and before the DROK. It shows what Nodes A, E and F and their converters draw (not the dash, the strip or Node C, which are on the shared buck) and the voltage that reaches it. Node A reads it and sends 0x108 ([can_map.md](can_map.md)); the dash shows it on Diagnostics. Firmware: [architecture.md](architecture.md#supply-monitor-ina226). **Not bench-tested.**
 
 | Module terminal | Goes to |
 |---|---|
@@ -67,9 +79,9 @@ Agreed with James 2026-12-25. An INA226 module sits in the latched-relay feed, a
 - **Address:** 0x40, both address pins to ground (the usual delivery state).
 - **Wire length:** the fuse, the module and Node A are within 12 in (30 cm), so the I2C wires stay short.
 - **What it cannot do:** measure the alternator's charging current. The shunt's range ends at 81.92 mV / 10 mOhm, about 8.2 A, and an alternator delivers several times that. It is also not in the battery cable, and must never be: the starter current would destroy it. "Charging" on the dash is still judged from the battery voltage on GPIO 9, and the battery alerts are unchanged.
-- **Losses:** at the real load of about 1.5 A the shunt drops 15 mV; at 8 A it drops 80 mV and turns 0.64 W into heat.
+- **Losses:** at 1.5 A the shunt drops 15 mV; at 8 A it drops 80 mV and turns 0.64 W into heat.
 - **Limits:** the chip allows at most 36 V on its inputs (40 V absolute maximum); the TVS holds a load dump to about 29 V. It allows only 0.3 V the wrong way round, less than a diode or TVS drops, so a reversed battery blows the fuse but may still damage this module. Check polarity before closing the fuse.
-- **If it fails:** the shunt is in series, so a broken shunt or loose screw switches off Nodes A, B, E and F. Everything after it can be reconnected by moving the VOUT wire to VIN.
+- **If it fails:** the shunt is in series, so a broken shunt or loose screw switches off Nodes A, E and F. Everything after it can be reconnected by moving the VOUT wire to VIN.
 - **Volts read 0 but amps are right:** on some INA226 boards the voltage input is a separate pin or pad (VBUS or VBS) that has to be linked to VIN. Check the board.
 
 ## Ignition sense (Node A GPIO 47)
@@ -96,8 +108,8 @@ Both EGT and CHT use **ungrounded (insulated-junction) Type-K probes**. The engi
 
 - **No automatic cut-off.** With the latch on, the nodes stay powered until you unlatch or open the negative disconnect; there is no 75-minute backstop. Node A cannot release the rail early either. The firmware's own Wi-Fi session limits (60 minutes, 15 minutes with no device) still apply to the radio.
 - **No MCP23008 hold output and no CD4060B.** The rail simply follows the latch. Node A's firmware still tries the MCP23008 at boot, so check on the first bench run that it does not report a power fault.
-- **No per-node fuses.** A short in one node's wire blows the single fuse for the latched-relay feed and takes every node down. Acceptable for short 18 AWG runs and tiny loads.
-- **Parked drain:** with the disconnect open nothing draws; with it closed and the latch off only Node C and the always-on side do.
+- **No per-node fuses.** A short in one node's wire blows the single fuse for the latched-relay feed and takes Nodes A, E and F down. Acceptable for short 18 AWG runs and tiny loads.
+- **Parked drain:** with the disconnect open nothing draws; with it closed and the latch off, Node C, the dash and the strip do. With it open, Node C uses its own cell, not the car's battery.
 - **Disconnect on the negative leg:** the ground bar must sit on the car side of it, and a laptop on USB must not ground a node while the disconnect is open.
 
 ## Bring-up order (when parts arrive)
@@ -109,11 +121,12 @@ Both EGT and CHT use **ungrounded (insulated-junction) Type-K probes**. The engi
 5. INA226 (no nodes, Node A on USB): with the latch off, `ina` on Node A's console shows about 0 V and 0 A; with it on, compare the volts with the meter, then a known load (for example 1 A) with the meter in series. A minus sign on the amps means VIN and VOUT are swapped.
 6. DROK: set 12.0 V with the meter (no load), then check 12 V holds with 6 V, 9 V and 14 V in. Lock the knobs.
 7. Each node's buck on the bench alone: 5 V out with no node attached.
-8. Connect Node A first, then B, E, F, and Node C on its own always-on path, one at a time.
+8. Shared buck: 5 V out with no node attached, then with a 2 A load. Then connect Node A, E, F, the dash and Node C, one at a time.
+9. Open the disconnect: the dash goes dark and Node C keeps running on its cell ([node_c.md](node_c.md#power-while-parked)).
 
 ## Open
 
-- Node C's 5 V step-down model, its battery, and the entry point into the LILYGO board.
+- The shared step-down's model and its real load, and whether the strip gets its own switch.
 - Whether the reverse-polarity diode on the always-on branch also covers the latched-relay branch, or that branch needs its own (the TVS part is settled: a second one at the INA226's VIN).
 - Whether E and F share a box.
 - Starter-current shift of the engine ground during cranking: measure on the car.

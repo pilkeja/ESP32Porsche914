@@ -29,7 +29,7 @@ The sources of truth are `pins.h`, the node docs, and [parts_have_need.md](parts
 
 ## Still open
 
-- Supply: no perfboard any more (2026-12-22). A fused feed from the latched relay, an INA226 volt and amp monitor, a buck-boost stabilizer, a four-way block and a ground bar are wired together in a box; see [supply_board.md](supply_board.md). Open there: Node C's step-down model and battery, reverse-polarity cover for the latched feed.
+- Supply: no perfboard any more (2026-12-22). A fused feed from the latched relay, an INA226 volt and amp monitor, a buck-boost stabilizer, a four-way block and a ground bar are wired together in a box; see [supply_board.md](supply_board.md). Node C and the dash share one always-on step-down (2026-12-25). Open there: its model, reverse-polarity cover for the latched feed.
 - 6N137 input resistor for the coil signal. Leave the RPM and spark inputs unwired until it is chosen.
 - Sensor filter capacitor values and the exact Schmitt trigger part.
 - Where 5 V enters the Waveshare board in the car, and the LILYGO.
