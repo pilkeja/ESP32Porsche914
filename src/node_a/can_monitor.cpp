@@ -8,7 +8,7 @@
 
 #include <selftest.h>
 
-#include "boot_info.h"
+#include "../shared/boot_info.h"
 
 namespace {
 

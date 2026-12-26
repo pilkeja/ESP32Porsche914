@@ -47,8 +47,9 @@
 #include "../node_a/i2c_bus.h"
 #include "../node_update/node_update.h"
 #include "board_checks.h"
-#include "boot_info.h"
-#include "can_bus.h"
+#include "../shared/boot_info.h"
+#include "../shared/can_bus.h"
+#include "../shared/mem_report.h"
 #include "config.h"
 #include "dash_hw.h"
 #include "lvgl_port.h"
@@ -556,6 +557,7 @@ void healthTask(void*) {
                   static_cast<unsigned long>(d.frames),
                   static_cast<unsigned long>(cfg::kStatusPrintMs / 1000),
                   d.frames > 0 ? d.total_us / 1000.0 / d.frames : 0.0, d.max_us / 1000.0);
+    mem_report::print();
     Serial.printf("[DASH] screen=%s engine node=%s | CAN %s rx=%lu tx=%lu tx_fail=%lu "
                   "bus_err=%lu TEC=%lu REC=%lu\r\n",
                   screenName(g_ui.current()), engine_heard ? "heard" : "not heard",

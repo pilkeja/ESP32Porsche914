@@ -33,7 +33,6 @@ class SensorRegistry {
   uint8_t faultSummary() const;
 
   size_t count() const { return count_; }
-  size_t readyCount() const;
   const Stats& stats() const { return stats_; }
 
  private:

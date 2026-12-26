@@ -21,7 +21,7 @@
 
 #include "../../node_a/i2c_bus.h"
 #include "../board_checks.h"
-#include "../boot_info.h"
+#include "../../shared/boot_info.h"
 #include "../config.h"
 #include "../dash_hw.h"
 #include "../pins.h"

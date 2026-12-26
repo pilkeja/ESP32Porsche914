@@ -56,11 +56,3 @@ uint8_t SensorRegistry::faultSummary() const {
   }
   return f;
 }
-
-size_t SensorRegistry::readyCount() const {
-  size_t n = 0;
-  for (size_t i = 0; i < count_; ++i) {
-    if (entries_[i].ready) ++n;
-  }
-  return n;
-}

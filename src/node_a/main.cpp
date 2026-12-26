@@ -35,8 +35,9 @@
 #include <p914_build_stamp.h>
 
 #include "board_checks.h"
-#include "boot_info.h"
-#include "can_bus.h"
+#include "../shared/boot_info.h"
+#include "../shared/can_bus.h"
+#include "../shared/mem_report.h"
 #include "can_commands.h"
 #include "can_monitor.h"
 #include "config.h"
@@ -179,24 +180,6 @@ void canRxTask(void*) {
   }
 }
 
-// Heap health next to the [LOG] line, to show on a long run whether log
-// rotation (the SD library's allocations, see CLAUDE.md) fragments memory.
-// "lowest" is the allocator's low-water mark since boot. The largest free
-// block has no such mark, so the smallest one seen at these prints is kept.
-void printMemory() {
-  static size_t smallest_block = SIZE_MAX;
-  const size_t block = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL);
-  if (block < smallest_block) smallest_block = block;
-  Serial.printf("[MEM] internal free=%luKiB lowest=%luKiB largest_block=%luKiB "
-                "smallest_largest_block=%luKiB | psram free=%luKiB lowest=%luKiB\r\n",
-                static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024u),
-                static_cast<unsigned long>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024u),
-                static_cast<unsigned long>(block / 1024u),
-                static_cast<unsigned long>(smallest_block / 1024u),
-                static_cast<unsigned long>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024u),
-                static_cast<unsigned long>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM) / 1024u));
-}
-
 void canHealthTask(void*) {
   subscribeWatchdog("can_health");
   TickType_t last_wake = xTaskGetTickCount();
@@ -242,7 +225,7 @@ void canHealthTask(void*) {
                   static_cast<unsigned long>(l.free_kib),
                   static_cast<unsigned long>(l.write_errors),
                   static_cast<unsigned long>(l.files_deleted));
-    printMemory();
+    mem_report::print();
     if (g_blocked) {
       Serial.printf("[BOARD] check FAILED (%s): live operation blocked. Fix the board, then "
                     "re-run the bring-up firmware.\r\n",

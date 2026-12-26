@@ -27,7 +27,7 @@ constexpr uint32_t kCanCheckFrames = 4;
 constexpr uint32_t kCanCheckTimeoutMs = 50;
 constexpr uint32_t kCanBusListenMs = 1500;
 
-// Dash firmware CAN driver (src/node_b/can_bus.*, a copy of Node A's).
+// Dash firmware CAN driver (src/shared/can_bus.*).
 // Normal mode: the dash is a live node. On the bench, keep the GPIO19-GPIO20
 // jumper (or a transceiver) so the boot check's loopback passes.
 constexpr bool kCanSelfTestLoopback = false;
@@ -43,7 +43,8 @@ constexpr uint32_t kHeartbeatIntervalMs = 1000;  // 0x702, 1 Hz
 constexpr uint8_t kHeartbeatNodeSpecificNa = 0xFF;
 
 // ---------------------------------------------------------------------------
-// Board self-test (hardware gate): src/node_b/board_checks.*, logic in
+// Board self-test (hardware gate): src/shared/shared_checks.* and
+// src/node_b/board_checks.*, logic in
 // lib/p914_selftest. See docs/node_b_ui.md "Board bring-up".
 // ---------------------------------------------------------------------------
 constexpr const char* kNvsNamespace = "p914";

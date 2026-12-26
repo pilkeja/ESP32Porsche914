@@ -16,7 +16,7 @@
 #include <selftest.h>
 
 #include "../board_checks.h"
-#include "../boot_info.h"
+#include "../../shared/boot_info.h"
 #include "../config.h"
 #include "../settings.h"
 

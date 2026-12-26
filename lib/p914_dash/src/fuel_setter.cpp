@@ -63,15 +63,4 @@ bool FuelSetter::onFrame(const p914::CanFrame& frame) {
   return true;
 }
 
-const char* fuelSetterStateName(FuelSetter::State s) {
-  switch (s) {
-    case FuelSetter::State::kIdle: return "idle";
-    case FuelSetter::State::kSending: return "sending";
-    case FuelSetter::State::kDone: return "saved";
-    case FuelSetter::State::kRefused: return "refused";
-    case FuelSetter::State::kNoAnswer: return "no answer";
-  }
-  return "?";
-}
-
 }  // namespace dash
