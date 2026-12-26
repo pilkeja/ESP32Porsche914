@@ -39,8 +39,8 @@
 #include <p914_dash.h>
 
 #include "board_checks.h"
-#include "boot_info.h"
-#include "can_bus.h"
+#include "../shared/boot_info.h"
+#include "../shared/can_bus.h"
 #include "config.h"
 #include "console.h"
 #include "immobilizer_task.h"

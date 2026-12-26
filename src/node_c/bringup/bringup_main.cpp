@@ -18,7 +18,7 @@
 #include <selftest.h>
 
 #include "../board_checks.h"
-#include "../boot_info.h"
+#include "../../shared/boot_info.h"
 #include "../config.h"
 #include "../pins.h"
 
@@ -108,7 +108,7 @@ void setup() {
   board_checks::adc(r);  // jumper GPIO11 -> GPIO10, also modelled in Wokwi
 
   Serial.println("--- CAN ---");
-  board_checks::canLoopback(r);
+  board_checks::canLoopback(r, /*sim_tolerant=*/true);
   board_checks::canBus(r);
 
   Serial.println("--- Power chip and modem ---");
