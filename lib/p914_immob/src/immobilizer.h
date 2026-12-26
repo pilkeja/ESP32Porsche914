@@ -8,9 +8,10 @@
 //      cannot be running), judged from the local ignition input only,
 //   3. the car is stationary: the key has been off for at least 2 minutes, or
 //      the engine has had no chance to run since the last block (the relay
-//      held the circuit open every time the key was on since). Without the
-//      second part, turning the key off and straight on again would start an
-//      Immobilized car.
+//      held the circuit open every time the key was on since), or a block that
+//      was saved before a restart is waiting for its first key-on.
+// Node C sleeps only with the key off, so a key that is on when it wakes was
+// turned on during the sleep: that is a fresh key-on too.
 // It then holds while the key stays on and drops when the key goes off. It
 // never energizes while the key was already on (a running engine is never
 // cut), never in Disarmed or Fault. No GPS and nothing from CAN is an input.
@@ -35,8 +36,13 @@ const char* modeName(Mode m);
 // A byte from NVS: a known mode, otherwise Disarmed.
 Mode modeFromByte(uint8_t b);
 
+// How Node C came up. The driver says kFromSleep only for a wake from deep
+// sleep; anything else (power-up, crash, USB) is a restart.
+enum class Boot : uint8_t { kRestart, kFromSleep };
+
 struct Config {
   uint32_t key_debounce_ms = 20;         // ignition input must be steady this long
+  uint32_t boot_key_off_ms = 500;        // steady key-off reading after a restart
   uint32_t key_off_min_ms = 120000;      // rule 3: key off at least 2 min
   bool feedback_fitted = true;           // relay feedback input wired
   uint32_t feedback_settle_ms = 300;     // ignore feedback after key or relay changes
@@ -90,11 +96,13 @@ class Immobilizer {
  public:
   explicit Immobilizer(const Config& cfg = Config()) : cfg_(cfg) {}
 
-  // At boot: the saved mode and the ignition input now. The key state is
-  // taken as known only once the input has been steady for the debounce
-  // time; a key that is on then is never a fresh key-on (Node C may have
-  // reset while the engine runs).
-  void begin(Mode saved, bool key_on_now, uint32_t now_ms);
+  // At boot: the saved mode and the ignition input now.
+  // After a restart the key state is taken as known only once the input has
+  // been steady for the debounce time; a key that is on then is never a fresh
+  // key-on (Node C may have restarted while the engine runs). If it is off, a
+  // saved block applies from the next key-on.
+  // After a sleep the key is known to have been off until now.
+  void begin(Mode saved, bool key_on_now, uint32_t now_ms, Boot boot = Boot::kRestart);
 
   Output update(const Inputs& in);
   Result command(Command c, uint32_t now_ms);
@@ -104,6 +112,8 @@ class Immobilizer {
   bool keyOn() const { return key_on_; }
   bool relayOn() const { return relay_on_; }
   bool safeToBlock(uint32_t now_ms) const;      // rule 3 above, for a key-off car
+  // The key is off and has been for at least key_off_min_ms (or all through a sleep).
+  bool keyRested(uint32_t now_ms) const;
   // Milliseconds the key has been off (since boot if it was off then), 0 with it on.
   uint32_t keyOffMs(uint32_t now_ms) const;
   // 0x310 immobilizer_state mode bits: Fault (3) overrides the mode.
@@ -129,6 +139,7 @@ class Immobilizer {
   bool key_off_known_ = false;  // key_off_since_ms_ valid
   uint32_t key_off_since_ms_ = 0;
   bool rested_ = false;  // off long enough; latched, so the clock may wrap
+  bool saved_block_ = false;  // a block from before the restart, waiting for its first key-on
   bool held_ = false;    // the engine cannot have run since the last block
 
   // Relay
