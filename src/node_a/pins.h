@@ -102,7 +102,7 @@ constexpr uint8_t kSdCs = 42;
 // ---------------------------------------------------------------------------
 // Ignition sense: the switched ignition line (+12 V with the key on) through
 // an optocoupler, output to this pin with a 10k pull-up to 3.3 V on the board:
-// LOW = key on. Debounced in software (src/node_a/power_hold.*). The firmware also
+// LOW = key on. Debounced in software (src/node_a/key_sense.*). The firmware also
 // turns on the internal pull-up, so a bare bench board reads "key off".
 // ---------------------------------------------------------------------------
 constexpr uint8_t kIgnitionIn = 47;

@@ -26,7 +26,6 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 |---|---|---|---|
 | SN74AHCT125N | 1 | 5 | - (4 spare) |
 | PC817 optocoupler | 4 | modules on hand | Check they are the 3-5 V type |
-| MCP23008, DIP | 0 | 0 | not needed in the car (the held rail follows the latched relay); Wokwi bench only |
 | 6N137 optocoupler | 2 | 0 | 2 |
 | Schmitt trigger chip | 2 | 0 | 2, part to choose |
 | TPIC8101 + SOIC-20 adapter | 1 | 0 | 1 |

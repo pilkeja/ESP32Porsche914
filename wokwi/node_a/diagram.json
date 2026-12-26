@@ -240,27 +240,6 @@
       "attrs": { "text": "Key on (right = off)" }
     },
     {
-      "type": "chip-mcp23008",
-      "id": "pwr_hold",
-      "top": 620,
-      "left": -190,
-      "attrs": { "fault": "0" }
-    },
-    {
-      "type": "wokwi-led",
-      "id": "led_hold",
-      "top": 610,
-      "left": -60,
-      "attrs": { "color": "green", "label": "Supply held" }
-    },
-    {
-      "type": "wokwi-text",
-      "id": "label_pwr",
-      "top": 600,
-      "left": -190,
-      "attrs": { "text": "Supply hold (MCP23008)" }
-    },
-    {
       "type": "chip-bme280",
       "id": "air_bme",
       "top": 740,
@@ -356,12 +335,6 @@
     ["sd1:GND", "esp:GND.1", "black", []],
     ["sw_key:1", "esp:GND.1", "black", []],
     ["sw_key:2", "esp:47", "white", []],
-    ["pwr_hold:SDA", "esp:17", "blue", []],
-    ["pwr_hold:SCL", "esp:18", "yellow", []],
-    ["pwr_hold:VCC", "esp:3V3.1", "red", []],
-    ["pwr_hold:GND", "esp:GND.1", "black", []],
-    ["pwr_hold:GP0", "led_hold:A", "green", []],
-    ["led_hold:C", "esp:GND.1", "black", []],
     ["air_bme:SDA", "esp:17", "blue", []],
     ["air_bme:SCL", "esp:18", "yellow", []],
     ["air_bme:VCC", "esp:3V3.1", "red", []],

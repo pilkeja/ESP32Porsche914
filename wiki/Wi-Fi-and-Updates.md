@@ -75,8 +75,6 @@ In the car, the engine node, dash, knock and GPS boxes are powered from your **l
 
 Nothing cuts that power on its own. The session's own time limits end Wi-Fi, but you release the latch yourself when you're done, so the battery doesn't run down.
 
-An earlier plan had a timer chip and an "expander" chip (MCP23008) hold the power for a while after key-off. That hardware is no longer planned. The code for it is still in the firmware, so you will see it in the Wokwi test and in the `power` command until a later change removes it.
-
 ## The other nodes
 
 - **Dash (Node B) and knock node (Node E):** updated through Node A, as described above.

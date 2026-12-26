@@ -67,7 +67,7 @@ std::atomic<uint32_t> g_write_errors{0};
 std::atomic<uint32_t> g_files_deleted{0};
 std::atomic<uint32_t> g_free_kib{0};
 std::atomic<uint32_t> g_mounts{0};
-// Key-off (power_hold): false = close the file and stop recording; the card
+// Key-off (key_sense): false = close the file and stop recording; the card
 // stays mounted so the garage page can still read it.
 std::atomic<bool> g_want_recording{false};  // the power task decides (key on)
 std::atomic<bool> g_file_open{false};

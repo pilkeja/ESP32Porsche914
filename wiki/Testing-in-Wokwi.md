@@ -232,11 +232,11 @@ There's a small **slide switch** above the clock generator: left = engine runnin
 1. Start the simulator and type `wifi status`. You should see `Garage Wi-Fi: off` and `passwords Wi-Fi NOT SET, web page NOT SET`.
 2. Type `wifi webpass set`, press Enter, then type a password of 8 or more characters (it isn't shown) and press Enter. You should see `Web password saved (only a salted hash is kept).` It's remembered after a restart.
 3. Type `wifi on wokwi`. Because the key is on, you should see `[WIFI] session waiting: key on`. Wi-Fi stays off.
-4. Slide the engine switch to the **right** (engine stopped). Nothing changes yet: the key is still on. Now slide the key switch to the **right** (key off): `[PWR] key off`, `[LOG] key off: LOG000nn.LOG closed` and `[PWR] key off, garage Wi-Fi: supply held` (the green **Supply held** LED stays on). About 5 seconds later: `[WIFI] session on`, `[WIFI] joining Wokwi-GUEST (Wokwi)...`, then `[WIFI] joined Wokwi-GUEST as 10.13.37.2. In Wokwi open http://localhost:8180/ on your PC` (the number may differ).
+4. Slide the engine switch to the **right** (engine stopped). Nothing changes yet: the key is still on. Now slide the key switch to the **right** (key off): `[KEY] key off`, `[LOG] key off: LOG000nn.LOG closed` and `[KEY] log closed, safe to switch the power off`. About 5 seconds later: `[WIFI] session on`, `[WIFI] joining Wokwi-GUEST (Wokwi)...`, then `[WIFI] joined Wokwi-GUEST as 10.13.37.2. In Wokwi open http://localhost:8180/ on your PC` (the number may differ).
 5. Open `http://localhost:8180/` in your browser. You get a login page. Try a wrong password first: `Wrong password.` Then the right one: a list of logs, newest first, with sizes. The newest says `recording`.
 6. Click a `.LOG` name: it downloads (the newest log is no longer marked `recording`, because it was closed at key-off). Open it in VS Code: candump lines like `(0000000012.345678) can0 100#... T`. Click `.TXT` for the note. The console shows `[WIFI] download LOG000nn.LOG (... bytes)`.
 7. Click **Delete** next to an older log and confirm: `Deleted LOG000nn.LOG.` The `recording` one has no Delete button.
-8. Slide the **engine** switch back to the **left** (engine running). Straight away: `[WIFI] session off: engine turning` and `[WIFI] radio off`. Reloading the page fails. That's the safety rule: Wi-Fi never stays on with the engine turning. A second later `[PWR] supply released (garage session ended)` and the green LED goes out. Slide the key switch back to the left (key on) and a new log starts.
+8. Slide the **engine** switch back to the **left** (engine running). Straight away: `[WIFI] session off: engine turning` and `[WIFI] radio off`. Reloading the page fails. That's the safety rule: Wi-Fi never stays on with the engine turning. Slide the key switch back to the left (key on) and a new log starts.
 9. Type `wifi status` again: it shows how many sessions, downloads and wrong passwords there were since boot.
 
 Also worth a try: `wifi on wokwi` and then `wifi off` (`[WIFI] session off: switched off`); or leave the page alone for 15 minutes with the engine stopped and the session closes by itself (`no device for 15 min`).
@@ -257,27 +257,26 @@ Don't rebuild while the simulator runs in the steps below: Wokwi restarts with t
 2. Type `wifi on wokwi`, slide both switches to the **right** (engine stopped, key off), wait for `[WIFI] joined Wokwi-GUEST`, open `http://localhost:8180/` and log in.
 3. Under **Firmware**, choose `firmware_signed.bin` from your project's `.pio\build\node_a\` folder and press **Upload**. It's the same build that's already running, so after the upload you should see `Not installed: not newer than the running firmware (ota allow-downgrade to allow).` That's the "no accidental downgrades" rule working. The console shows `[OTA] refused: ...`.
 4. In the console type `ota allow-downgrade`, then upload `firmware_signed.bin` again. The console counts up (`[OTA] 262144 of ... bytes` and so on; it can take a minute in the simulator) and ends with `[OTA] installed build ..., signature OK. It starts at the next restart.` The page shows a **Restart now** button.
-5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot. Also `Power: ... hold already on (kept through the restart)` and `[PWR] key off, new firmware confirming: supply held`: the green LED never goes out.
-6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`, then `[PWR] supply released (new firmware confirmed)` and the LED goes out. Type `ota status` to see it confirmed.
+5. Press **Restart now**. The console shows `[OTA] restarting into the new firmware`, Node A restarts, and then `[OTA] running p914-node-a build ... from app1 (new: confirming after 60 s)`. Note it now says **app1**, the other slot.
+6. Wait a minute: `[OTA] new firmware confirmed: it ran 60 s ...`. Type `ota status` to see it confirmed.
 7. Now try a file without your signature: type `ota allow-downgrade`, start Wi-Fi again (`wifi on wokwi`, both switches still right, log in) and upload plain `firmware.bin` from the same folder. You should get `Not installed: bad signature: not signed with your key, or the file was changed.` Nothing is installed.
 
 **What Wokwi can't show:** a real crash after an update rolling back to the old firmware (that's tested on a real board after its self-test), and real upload speed.
 
-## 16. Try key-off power handling
+## 16. Try key-off
 
-This uses the normal Node A setup again. There's a **key switch** (left = key on, the default) and a green **Supply held** LED on the MCP23008 expander chip below the SD card. Wokwi can't really switch the power off, so the LED shows what would happen in the car.
+This uses the normal Node A setup again. There's a **key switch**: left = key on (the default), right = key off. In the car, Node A gets its power from your latched relay, not from the key, so it keeps running after key-off and has time to close the log.
 
-1. Start the simulator with the key switch on the **left**. You should see `Power: ignition sense GPIO47 (low = key on), supply hold expander MCP23008 at 0x20 found`, then `[PWR] key on` and `[PWR] key on: supply held`. The LED is on and the logger writes `[LOG] writing /P914/LOG000nn.LOG`.
-2. Type `power`: `Power: key on, key on for .. s, supply hold on` and `expander MCP23008 at 0x20 answering, 0 errors`.
-3. Slide the key switch to the **right** (key off). Within a fraction of a second: `[PWR] key off`, `[LOG] key off: LOG000nn.LOG closed`, then `[PWR] supply released (log closed). In the car the telemetry nodes switch off now; on the bench Node A keeps running.` The LED goes out.
-4. Slide it back to the **left**: `[PWR] key on`, the LED comes on and a new log file starts (`[LOG] writing ...` with the next number).
-5. Click the expander chip and set **Fault** to 1 (no answer). Within a second or two: `[PWR] supply hold expander (MCP23008 at 0x20) NOT answering: the supply follows the key`. Set it back to 0: `... answering`. Nothing else stops: missing power board = no hold, nothing worse.
+1. Start the simulator with the key switch on the **left**. You should see `Key: ignition sense GPIO47 (low = key on)`, then `[KEY] key on`, and the logger writes `[LOG] writing /P914/LOG000nn.LOG`.
+2. Type `power`: `Power: key on, logger recording for .. s`.
+3. Slide the key switch to the **right** (key off). Within a fraction of a second: `[KEY] key off`, `[LOG] key off: LOG000nn.LOG closed`, then `[KEY] log closed, safe to switch the power off`.
+4. Slide it back to the **left**: `[KEY] key on`, and a new log file starts (`[LOG] writing ...` with the next number).
 
 **What Wokwi can't show:** the real latched relay, the car supply and real ignition noise. Those get checked on the bench once the board has passed its self-test.
 
 ## 17. Try the air sensor and the fuel blend
 
-The diagram has a pretend BME280 air sensor at the bottom left (below the supply hold chip). It has sliders for **Air temperature**, **Air pressure** and **Humidity**, and a **Fault** slider.
+The diagram has a pretend BME280 air sensor at the bottom left (below the SD card). It has sliders for **Air temperature**, **Air pressure** and **Humidity**, and a **Fault** slider.
 
 1. Start the simulator. The first air line comes right at the start and shows dashes (`baro_hpa=--(n/f)`, the chip hasn't measured yet). About 10 seconds in you should see `[RX] 0x106 x1 AIR baro_hpa=1013.2(ok) air_c=22.5(ok) humidity%=45.0(ok) seq=1`; it repeats every 10 s. Type `air` for `air: BME280 at 0x76 (chip ID 0x60)` and the latest reading.
 2. Click the chip while the simulation runs and move **Air pressure** to 950 and **Air temperature** to 35. Within about 10 seconds the next `AIR` line follows, and `air` shows it at once (give it 2 seconds).

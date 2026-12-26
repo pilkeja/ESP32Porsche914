@@ -44,9 +44,9 @@
 #include "frame_table.h"
 #include "garage_wifi.h"
 #include "ota_update.h"
-#include "power_hold.h"
 #include "i2c_bus.h"
 #include "sensors/air_sensor.h"
+#include "key_sense.h"
 #include "logger.h"
 #include "node_updates.h"
 #include "pins.h"
@@ -321,9 +321,6 @@ void setup() {
   static NodeHealthSensor health(g_registry, g_boot.reset_reason, g_boot.boot_count,
                                  board_checks::toCan(board, g_boot));
   g_registry.add(&health);
-  // I2C starts even on a failed board: the supply hold expander shares it,
-  // so the log still closes cleanly at key-off.
-  const bool i2c_ok = g_i2c.begin(pins::kI2cSda, pins::kI2cScl, cfg::kI2cHz, cfg::kI2cTimeoutMs);
   if (g_blocked) {
     Serial.printf("LIVE OPERATION BLOCKED by the board check (%s). Sensors not started; only "
                   "the heartbeat (state 3 = fault) and 0x1F0 diagnostics are sent.\r\n",
@@ -341,6 +338,8 @@ void setup() {
                   static_cast<unsigned long>(cfg::kThermoSpiHz), pins::kCsCht1, pins::kCsCht2,
                   pins::kCsEgt1, pins::kCsEgt2);
     for (ThermocoupleSensor* t : g_thermo) g_registry.add(t);
+    const bool i2c_ok =
+        g_i2c.begin(pins::kI2cSda, pins::kI2cScl, cfg::kI2cHz, cfg::kI2cTimeoutMs);
     Serial.printf("Oil temp / fuel level / trans temp: I2C0 %s (SDA=GPIO%u SCL=GPIO%u, %lu Hz), ADS1115 at "
                   "0x%02X\r\n",
                   i2c_ok ? "started" : "FAILED", pins::kI2cSda, pins::kI2cScl,
@@ -392,10 +391,9 @@ void setup() {
   garage_wifi::begin(!g_blocked, &engineTurning);
   startTask(garage_wifi::task, "garage", cfg::kGarageTaskStack, cfg::kGarageTaskPrio);
 
-  // Ignition sense and the latched supply: tells the logger when to record
-  // and holds the supply after key-off (log close, update, garage session).
-  power_hold::begin(g_i2c);
-  startTask(power_hold::task, "power", cfg::kPowerTaskStack, cfg::kPowerTaskPrio);
+  // Ignition sense: tells the logger when to record (key on only).
+  key_sense::begin();
+  startTask(key_sense::task, "power", cfg::kPowerTaskStack, cfg::kPowerTaskPrio);
 
   can_commands::begin(&emitFrame, &engineTurning);
   startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
