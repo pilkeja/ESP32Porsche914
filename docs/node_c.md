@@ -182,7 +182,7 @@ Node C keeps working without car power, on its own cell. "Car power" is the 5 V 
 - **Files:** the rules are in `lib/p914_standby` (`power_plan`, `tracker`; native tests in `test/test_node_c_standby`), the sleep itself in `src/node_c/node_sleep.*`, run by the remote task. All times are in `config.h`.
 - **Console:** `power` shows car power, the cell, tracking and a log of the last 24 events. The log survives a sleep and a reset, not a switch-off. `power test on` uses minutes instead of hours until the next restart, for the bench.
 
-**Not yet tested on a board:** sleep and all three wakes, the switch-off and the start when car power returns, the cell limits, and how long the 3500 mAh cell really lasts.
+**Tested on the board (James, 2026-12-25):** sleep and all three wakes, the switch-off and the start when car power returns. **Not yet tested:** the cell limits, and how long the 3500 mAh cell really lasts.
 
 ## How the immobilizer works
 
@@ -223,6 +223,8 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 - **USB console** on the bench (`immob release`), for development.
 
 ### As built (steps 3 and 5)
+
+James tested the immobilizer on the board on 2026-12-25 and it worked.
 
 The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
