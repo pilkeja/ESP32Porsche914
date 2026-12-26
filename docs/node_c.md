@@ -224,6 +224,8 @@ Release always makes the car drivable, so it is always allowed at once, whatever
 
 ### As built (steps 3 and 5)
 
+James tested the immobilizer on the board on 2026-12-25 and it worked.
+
 The rule above lives in `lib/p914_immob` (native tests in `test/test_node_c_immob`); `src/node_c/immobilizer_task.*` runs it every 10 ms and drives the relay. Details the build settled:
 
 - **Inputs:** ignition sense GPIO 11 and relay feedback GPIO 18 are opto outputs, low = voltage present. The button on GPIO 21 is low when pressed. The ignition input is debounced for 20 ms, so the relay is on about 30 ms after key-on.
