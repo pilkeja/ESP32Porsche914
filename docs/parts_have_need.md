@@ -14,8 +14,8 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | ADS1115 module | 1 | 4 | - (3 spare) |
 | microSD socket, bare 3.3 V type | 1 | 0 (5 modules bought, but the 5 V type) | 1 |
 | BN-220 GPS | 1 | 1 | - |
-| 12 V to 5 V buck converter, one each for the held nodes A, E, F | 3 | 1 (10 A buck) | 2, ordinary parts (input is the stabilised 12 V). One less if E and F share a box |
-| 12 V to 5 V step-down, 40 V-rated input, 5 A or more, shared by Node C, the dash and the strip | 1 | 0 | 1, model to choose. See supply_board.md |
+| 12 V to 5 V converter, fixed 5 V, 10 A, behind the DROK (powers Nodes A, E, F, the dash and the strip) | 1 | 1 (the potted 10 A buck) | - . Read its label first. See supply_board.md |
+| 12 V to 5 V step-down for Node C, 40 V-rated input, 2-3 A | 1 | 0 | 1, model to choose. See supply_board.md |
 | 18650 cell for Node C, 3500 mAh | 1 | 0 | 1, check its temperature rating. See node_c.md |
 | DROK buck-boost 5.5-30 V in, 12 V out, 4 A / 35 W | 1 | 0 | 1, James's pick (2026-12-22); set 12.0 V and lock the knobs. See supply_board.md |
 | INA226 module, "R010" shunt (volts and amps of the 12 V feed) | 1 | 1 | -. See supply_board.md "Supply monitor (INA226)" |
@@ -49,7 +49,7 @@ The shopping list from the board layout plan (knock and GPS combined, see [hardw
 | Schottky clamp diode | 8 | 0 | 8 |
 | Fuse for the 18 AWG feed | 1 | existing 7.5 A always-on fuse | 0 (add a fuse tap only if the circuit is not 7.5 A or less) |
 | Fuse for the latched-relay feed (5 A or less, 18 AWG), from the existing fuse block | 1 | 0 | 1, see supply_board.md. No timer relay any more (dropped 2026-12-22) |
-| 4-way distribution block, splice connector, ground bar | 1 each | 0 | 1 each (the ground bar is the star point) |
+| 5 V distribution block or bar, splice connector, ground bar | 1 each | 0 | 1 each (the ground bar is the star point) |
 | 4.7 k resistor | 1 | 0 | 1 (Node A ignition sense: in series with the ignition wire to the PC817 module). Also a 1N4148 across the module's input |
 | 1 mm2 (18 AWG) wire, red and black | about 5 m per node | 0 | enough for one twisted 12 V pair per node, run back to the star ground |
 | 22-pin female header strip | 4 | 0 | 4 |
