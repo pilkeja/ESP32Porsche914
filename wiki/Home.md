@@ -7,8 +7,8 @@ A handful of small ESP32 computers ("nodes") sit around the car. Each one reads 
 ## Where things stand
 
 - **Built and tested in the simulator or on the PC:** the CAN network, the board self-test, all the engine sensors, the SD card black box, garage Wi-Fi log download and signed updates, the knock node and the GPS node.
-- **Tried on real boards on the bench:** the engine node, the dash and the security board talking to each other, with the RPM dial and shift light following test pulses.
-- **Next:** texting and the key-off timer on the security board, the dash's Garage Wi-Fi switch, the boards not built yet, and the in-car power supply and wiring.
+- **Tried on real boards on the bench:** the engine node, the dash and the security board talking to each other, with the RPM dial and shift light following test pulses. The immobilizer and the security board's sleep and wake have been tried too.
+- **Next:** trying texting with a SIM card and garage Wi-Fi on the real boards, building the knock and GPS boards, and the in-car power supply and wiring.
 
 The full plan is on the [[Roadmap]].
 
