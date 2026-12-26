@@ -106,6 +106,20 @@ class WifiSymbol {
   dash::WifiIcon icon_ = dash::WifiIcon::kHidden;
 };
 
+// Cellular signal: four rising bars, 22x16 px. Hidden while unknown; all dark
+// without a network.
+class CellBars {
+ public:
+  void create(lv_obj_t* parent, int32_t x, int32_t y);
+  void set(uint8_t bars);  // 0-4, or dash::kCellUnknown
+  lv_obj_t* obj() const { return obj_; }
+
+ private:
+  static void draw(lv_layer_t* layer, const lv_area_t& area, void* ctx);
+  lv_obj_t* obj_ = nullptr;
+  uint8_t bars_ = dash::kCellUnknown;
+};
+
 // The red tick ring round the edge of the gauge screens (decoration, as in
 // the designs). Drawn on the parent's full 480x480 area.
 lv_obj_t* tickRing(lv_obj_t* parent);

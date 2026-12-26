@@ -292,7 +292,7 @@ CM_ SG_ 264 CurrentMa "Feed current, positive towards the nodes. State 2 (fault)
 CM_ BO_ 80 "Time sync from Node F, 1 Hz. TimeSource 0 none (UnixS 0xFFFFFFFF, Ms 0xFFFF), 1 GPS, 2 RTC.";
 CM_ BO_ 768 "GPS position from Node F, 10 Hz. 0x7FFFFFFF = no fix. No status or sequence byte; fix and age are in 0x301.";
 CM_ BO_ 1795 "Node C heartbeat, 1 Hz. No sequence byte.";
-CM_ SG_ 1795 NodeSpecific "Cellular signal strength once the modem driver exists; 255 = not available.";
+CM_ SG_ 1795 NodeSpecific "Cellular signal strength 0-31 (AT+CSQ: 0 = -113 dBm or less, 31 = -51 dBm or more); 255 = not available.";
 CM_ BO_ 769 "GPS status from Node F, 5 Hz. Byte 6 is reserved (0xFF). No status byte: 0xFFFF / 0xFF = not available.";
 CM_ SG_ 769 FixType "0 no fix, 2 2D, 3 3D, 255 not available.";
 CM_ BO_ 784 "Security status from Node C, 5 Hz. Bytes 1-6 are reserved (0xFF).";

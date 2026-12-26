@@ -104,7 +104,8 @@ void heartbeatTask(void*) {
     hb.uptime_s = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
     hb.node_state = nodeState();
     hb.reset_reason = g_boot.reset_reason;
-    hb.node_specific = cfg::kHeartbeatNodeSpecificNa;
+    const int signal = remote_task::signalQuality();
+    hb.node_specific = signal >= 0 ? static_cast<uint8_t>(signal) : cfg::kHeartbeatNodeSpecificNa;
     p914::CanFrame f;
     p914::packHeartbeat(cfg::kNodeId, hb, f);
     can_bus::transmit(f);  // failures are counted by the driver

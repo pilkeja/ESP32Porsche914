@@ -339,7 +339,7 @@ Since protocol 11 (2026-12-25, the "GPS moves to Node F" change):
 |---|---|---|
 | 0x310 (new) | 5 Hz | Security status: [u8 immobilizer_state][u8 rsv 0xFF x6][u8 seq]. `immobilizer_state` keeps today's meaning (mode bits 0-2, bit 7 cellular link) |
 | 0x3F0 (new, proposed) | 1 Hz, rotating | Node C diagnostics, same shape as Node A's 0x1F0: modem state and signal, SMS counters (accepted, ignored, bad passphrases), GNSS last fix age, relay feedback, 12 V supply, board check |
-| 0x703 | 1 Hz | Heartbeat. `node specific` = cellular signal strength (0-31, 0xFF unknown), proposed |
+| 0x703 | 1 Hz | Heartbeat. `node specific` = cellular signal strength (0-31, 0xFF unknown), built 2026-12-25 |
 
 0x050, 0x300 and 0x301 moved to Node F with the same layouts; byte 6 of 0x301 (once `immobilizer_state`) is reserved (0xFF). Node C sends 0x310-0x3FF; Node F sends 0x050 and 0x300-0x30F.
 
@@ -347,7 +347,7 @@ In this phase Node C receives only heartbeats, to know which nodes are online. I
 
 ### CAN changes
 
-Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 0x300 / 0x301 to Node F and the new 0x310 came together in one change (protocol 11, 2026-12-25), with the dash's security icon reading 0x310. The 0x3F0 diagnostics frame and the meaning of 0x703's `node specific` byte come with the modem step and bump the protocol again. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
+Mode value 4 (Block pending) came with step 3 (protocol 6). The move of 0x050 / 0x300 / 0x301 to Node F and the new 0x310 came together in one change (protocol 11, 2026-12-25), with the dash's security icon reading 0x310. 0x703's `node specific` byte now carries the signal strength without a protocol bump: the layout is the same and older firmware sent 0xFF, "unknown". The proposed 0x3F0 diagnostics frame would bump the protocol. Each protocol change updates `docs/can_map.md`, `docs/p914.dbc` and `lib/p914_can` in one commit.
 
 ## Firmware layout
 

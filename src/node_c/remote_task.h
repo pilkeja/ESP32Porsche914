@@ -32,6 +32,8 @@ enum class Alert : uint8_t {
 };
 // Registered on the cellular network (bit 7 of 0x310's state byte).
 bool linkUp();
+// Cellular signal strength 0-31 (AT+CSQ), -1 unknown. Any task.
+int signalQuality();
 // Car power is gone: Node C runs on its own cell.
 bool onCell();
 

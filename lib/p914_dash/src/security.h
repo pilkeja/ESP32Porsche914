@@ -45,4 +45,9 @@ SecurityStatus securityStatus(const DashStore& store, int64_t now_us);
 // Short label for the diagnostics screen, e.g. "ARMED", "NO LINK".
 const char* securityLabel(const SecurityStatus& s);
 
+// Cellular signal of Node C for the Diagnostics screen, from its heartbeat:
+// 0 no network, 1-4 bars, kCellUnknown when there is nothing to show.
+constexpr uint8_t kCellUnknown = 0xFF;
+uint8_t cellBars(const DashStore& store, int64_t now_us);
+
 }  // namespace dash

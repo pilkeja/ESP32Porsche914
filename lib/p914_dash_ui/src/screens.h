@@ -183,6 +183,7 @@ class DiagPage : public Page {
   lv_obj_t* node_pill_text_[kNodeRows] = {};
   lv_obj_t* sec_value_ = nullptr;
   Shield sec_icon_;
+  CellBars cell_;  // Node C's cellular signal
   lv_obj_t* fault_value_ = nullptr;
   lv_obj_t* gps_value_ = nullptr;
   SegBar gps_bar_;

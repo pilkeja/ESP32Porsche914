@@ -141,6 +141,7 @@ void cruise(bench::Car& c) {
   c.feed_a_state = bench::kOk;
   c.gps_node_on = true;
   c.sec_node_on = true;
+  c.cell_signal = 17;
   c.speed_kph_x10 = 998;  // 62 MPH
   c.sats = 11;
   c.fix_type = 3;

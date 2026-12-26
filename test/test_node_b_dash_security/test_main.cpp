@@ -152,6 +152,36 @@ void test_gps_node_lost_leaves_security_alone() {
   TEST_ASSERT_EQUAL(SecurityIcon::kArmed, status(b).icon);
 }
 
+void test_cell_signal_bars() {
+  Bench b = withSecurity();
+  const auto bars = [&b](uint8_t csq) {
+    b.car.cell_signal = csq;
+    b.run(1000);
+    return dash::cellBars(b.store, b.now_us);
+  };
+  TEST_ASSERT_EQUAL_UINT8(1, bars(0));
+  TEST_ASSERT_EQUAL_UINT8(1, bars(9));
+  TEST_ASSERT_EQUAL_UINT8(2, bars(10));
+  TEST_ASSERT_EQUAL_UINT8(3, bars(15));
+  TEST_ASSERT_EQUAL_UINT8(4, bars(20));
+  TEST_ASSERT_EQUAL_UINT8(4, bars(31));
+  TEST_ASSERT_EQUAL_UINT8(dash::kCellUnknown, bars(0xFF));  // older firmware, or not read yet
+}
+
+void test_cell_signal_without_network_or_node() {
+  Bench b = withSecurity();
+  b.car.cell_signal = 18;
+  b.car.immobilizer = p914::immobilizerState(ImmobilizerMode::kArmed, false);
+  b.run(1000);
+  TEST_ASSERT_EQUAL_UINT8(0, dash::cellBars(b.store, b.now_us));  // heard, not registered
+  b.car.immobilizer = p914::immobilizerState(ImmobilizerMode::kArmed, true);
+  b.run(1000);
+  TEST_ASSERT_EQUAL_UINT8(3, dash::cellBars(b.store, b.now_us));
+  b.car.sec_node_on = false;
+  b.run(3500);
+  TEST_ASSERT_EQUAL_UINT8(dash::kCellUnknown, dash::cellBars(b.store, b.now_us));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_hidden_when_node_c_not_fitted);
@@ -167,5 +197,7 @@ int main() {
   RUN_TEST(test_node_fault_and_protocol_mismatch);
   RUN_TEST(test_status_frame_silent_or_node_lost);
   RUN_TEST(test_gps_node_lost_leaves_security_alone);
+  RUN_TEST(test_cell_signal_bars);
+  RUN_TEST(test_cell_signal_without_network_or_node);
   return UNITY_END();
 }

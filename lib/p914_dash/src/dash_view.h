@@ -119,6 +119,7 @@ struct DashView {
   NodeView node[p914::kNodeMax + 1];
   SecurityStatus security;
   const char* security_label = "NOT FITTED";
+  uint8_t cell_bars = kCellUnknown;  // cellBars()
   bool gps_fitted = false;
   uint8_t sats = 0xFF;          // 0xFF: unknown
   const char* fix_text = "--";  // "NO FIX", "2D", "3D", "--"
