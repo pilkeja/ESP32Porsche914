@@ -1,5 +1,5 @@
 // overlay.cpp - Parts drawn over every screen: title tab with the security
-// shield, amber warning banner (inside the tab, in place of the title, so it
+// shield and the Wi-Fi symbol, amber warning banner (inside the tab, in place of the title, so it
 // covers no values; above the shield on Home), page dots, and the
 // critical-alert ring with its takeover. docs/node_b_ui.md "Alerts and takeovers" and "Security
 // indicator".
@@ -107,6 +107,7 @@ void Overlay::create(lv_obj_t* parent) {
   lv_obj_set_flex_align(tab_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(tab_, 10, 0);
   shield_.create(tab_);
+  wifi_.create(tab_);
   tab_title_ = lv_label_create(tab_);
   lv_obj_set_style_text_font(tab_title_, &dash_text_18, 0);
   lv_obj_set_style_text_color(tab_title_, hex(colour::kText), 0);
@@ -183,6 +184,7 @@ void Overlay::update(const dash::DashView& v, Screen screen, const char* title) 
     }
   }
   shield_.set(v.security.icon);
+  wifi_.set(v.wifi);
 
   // Banner: newest warning, else "waiting for engine node".
   const bool show_banner = !flashing && (v.alert.has_warning || v.waiting_engine);

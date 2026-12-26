@@ -325,6 +325,7 @@ class Overlay {
   lv_obj_t* tab_ = nullptr;
   lv_obj_t* tab_title_ = nullptr;
   Shield shield_;
+  WifiSymbol wifi_;  // right of the shield
   lv_obj_t* banner_ = nullptr;
   lv_obj_t* banner_text_ = nullptr;
   lv_obj_t* dots_ = nullptr;

@@ -405,6 +405,9 @@ void refreshView() {
     src.can.tx_frames = c.tx_queued;
     src.can.errors = c.bus_errors;
   }
+  portENTER_CRITICAL(&g_setter_mux);
+  src.wifi = g_wifi_link.icon(now_us);
+  portEXIT_CRITICAL(&g_setter_mux);
   dash::buildView(src, now_us, g_view);
   sendShiftLight();
   if (g_view.rpm.has_value) g_view.rpm.fraction = g_needle.position();

@@ -17,6 +17,7 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 
 1. Ask for Wi-Fi: on the dash (Settings > Wi-Fi), or with the `wifi on` command over USB.
 2. Turn the key off if it isn't already (the dash tells you if that's what it's waiting for). Node A starts its own little Wi-Fi network called `P914-` plus four letters/digits.
+   While Wi-Fi is on or waiting, every dash screen shows a small Wi-Fi symbol next to the security shield: **amber** = waiting for the key or engine, **white** = on, nobody connected, **green** = a phone or PC is connected. It can take about 4 seconds to follow. No symbol means Wi-Fi is off.
 3. Join it from your phone or PC with the Wi-Fi password you set on the board, then open `http://192.168.4.1/` and log in with the web password.
 4. Download or delete logs, or upload a new firmware file.
 5. The session ends by itself after 15 minutes with nothing connected, or 60 minutes in total, or as soon as the key is turned on.

@@ -14,12 +14,22 @@
 
 namespace dash {
 
+// Small Wi-Fi symbol beside the security shield, on every screen.
+enum class WifiIcon : uint8_t {
+  kHidden,     // radio off, or Node A not heard
+  kWaiting,    // asked for, waiting for the ignition or engine: amber
+  kOn,         // open, nobody connected: white
+  kConnected,  // a phone or PC is connected, or an update is running: green
+};
+
 class WifiLink {
  public:
   static constexpr int64_t kRetryUs = 500000;   // resend a switch after 0.5 s without an answer
   static constexpr uint8_t kMaxSends = 4;       // then give up
   static constexpr int64_t kQueryUs = 1000000;  // how often the open screen asks
   static constexpr int64_t kStaleUs = 5000000;  // no news this long: state unknown
+  // The icon lives on Node A's own report (0x1F0, every 4 s) alone: 3 missed.
+  static constexpr int64_t kIconStaleUs = 12000000;
 
   // The driver flipped the switch. A newer flip replaces one still in flight.
   void set(bool on, int64_t now_us);
@@ -33,6 +43,7 @@ class WifiLink {
 
   // Node A has been heard from within kStaleUs. The rest is only meaningful then.
   bool known(int64_t now_us) const { return seen_ && now_us - seen_us_ < kStaleUs; }
+  WifiIcon icon(int64_t now_us) const;
   p914::WifiState state() const { return p914::wifiStateOf(wifi_); }
   p914::WifiReason reason() const { return p914::wifiReasonOf(wifi_); }
   // Four hex digits of the hotspot name, valid once a reply arrived.

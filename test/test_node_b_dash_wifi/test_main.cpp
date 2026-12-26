@@ -122,6 +122,31 @@ void test_screen_text() {
   TEST_ASSERT_EQUAL_STRING("SET THE PASSWORDS OVER USB", v.detail);
 }
 
+void test_icon_follows_node_a() {
+  const auto health = [](WifiState state) {
+    p914::NodeHealth h;
+    h.wifi = p914::wifiByte(state, WifiReason::kNone);
+    p914::CanFrame f;
+    p914::packNodeHealth(h, f);
+    return f;
+  };
+  dash::WifiLink link;
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kHidden, link.icon(0));
+  link.onFrame(health(WifiState::kWaiting), 0);
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kWaiting, link.icon(0));
+  link.onFrame(health(WifiState::kOn), 0);
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kOn, link.icon(0));
+  link.onFrame(health(WifiState::kUpdating), 0);
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kConnected, link.icon(0));
+  link.onFrame(health(WifiState::kConnected), 0);
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kConnected, link.icon(0));
+  // One report lost (they come every 4 s): the icon must not blink.
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kConnected, link.icon(8500000));
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kHidden, link.icon(dash::WifiLink::kIconStaleUs));
+  link.onFrame(health(WifiState::kOff), 0);
+  TEST_ASSERT_EQUAL(dash::WifiIcon::kHidden, link.icon(0));
+}
+
 }  // namespace
 
 void setUp() {}
@@ -135,5 +160,6 @@ int main(int, char**) {
   RUN_TEST(test_answer_ends_the_switch);
   RUN_TEST(test_refusal_is_shown_and_a_query_answer_does_not_clear_it);
   RUN_TEST(test_screen_text);
+  RUN_TEST(test_icon_follows_node_a);
   return UNITY_END();
 }

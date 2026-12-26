@@ -357,11 +357,30 @@ void renderAll() {
       g_ui.setWifi(dash::wifiView(link, 0));
     };
     answer(p914::WifiState::kWaiting, p914::WifiReason::kKeyOn);
-    show(Screen::kWifi, r.view());
+    dash::DashView v = r.view();
+    v.wifi = dash::WifiIcon::kWaiting;
+    show(Screen::kWifi, v);
     capture("21_wifi_waiting", "Settings > Wi-Fi: asked for, waiting for the ignition to go off");
     answer(p914::WifiState::kOn, p914::WifiReason::kNone);
-    show(Screen::kWifi, r.view());
+    v.wifi = dash::WifiIcon::kOn;
+    show(Screen::kWifi, v);
     capture("22_wifi_on", "Settings > Wi-Fi: on, with the network to join");
+  }
+
+  {  // Garage Wi-Fi symbol beside the shield: a phone connected, and waiting.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 0;
+    r.b.car.stopped_bit = true;
+    r.b.car.speed_kph_x10 = 0;
+    r.run(2000);
+    dash::DashView v = r.view();
+    v.wifi = dash::WifiIcon::kConnected;
+    show(Screen::kHome, v);
+    capture("24_wifi_icon_home", "Home with garage Wi-Fi: a phone is connected (green symbol)");
+    v.wifi = dash::WifiIcon::kWaiting;
+    show(Screen::kDiagnostics, v);
+    capture("25_wifi_icon_tab", "Any other screen: Wi-Fi asked for, waiting (amber symbol)");
   }
 
   {  // Low oil pressure: critical takeover, then acknowledged.
