@@ -94,6 +94,24 @@ void test_kill_needs_passphrase_then_yes() {
   TEST_ASSERT_EQUAL(Action::kNotWaiting, r.yes(kOwner, c.code).action);  // used once only
 }
 
+void test_track_and_stop_need_passphrase_then_yes() {
+  Rig r;
+  const struct {
+    const char* text;
+    Verb verb;
+  } kCases[] = {{"track green apple", Verb::kTrack}, {"STOP Green Apple", Verb::kStop}};
+  for (const auto& k : kCases) {
+    TEST_ASSERT_EQUAL(Action::kIgnore, r.send(kStranger, k.text).action);
+    const sms::Decision c = r.send(kOwner, k.text, 7);
+    TEST_ASSERT_EQUAL(Action::kConfirm, c.action);
+    const sms::Decision d = r.yes(kOwner, c.code);
+    TEST_ASSERT_EQUAL(Action::kExecute, d.action);
+    TEST_ASSERT_EQUAL(k.verb, d.verb);
+  }
+  TEST_ASSERT_EQUAL(Action::kWrong, r.send(kOwner, "track").action);
+  TEST_ASSERT_EQUAL(Action::kWrong, r.send(kOwner, "stop red apple").action);
+}
+
 void test_yes_must_come_from_the_same_number() {
   Rig r;
   const sms::Decision c = r.send(kOwner, "release green apple", 1);
@@ -294,5 +312,6 @@ int main() {
   RUN_TEST(test_repeating_the_command_does_not_reset_yes_guesses);
   RUN_TEST(test_right_passphrase_resets_wrong_passphrases);
   RUN_TEST(test_no_passphrase_set_and_unknown_words);
+  RUN_TEST(test_track_and_stop_need_passphrase_then_yes);
   return UNITY_END();
 }

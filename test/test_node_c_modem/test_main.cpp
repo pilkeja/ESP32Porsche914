@@ -1,5 +1,7 @@
 // Native tests for lib/p914_modem: the SIM7080G's answers, the map link, the
 // low-battery rule and the cap on outgoing texts. Positions are made up.
+#include <string.h>
+
 #include <modem.h>
 #include <unity.h>
 
@@ -89,6 +91,40 @@ void test_routine_texts_leave_room_for_the_others() {
   TEST_ASSERT_TRUE(c.take(1000, true));  // a new hour
 }
 
+void test_speed_and_heading() {
+  modem::Position p;
+  TEST_ASSERT_TRUE(modem::parseCgnsinf(
+      "+CGNSINF: 1,1,20260102030405.000,12.500000,-0.000700,10.0,54.37,271.90,1,,1.0", p));
+  TEST_ASSERT_EQUAL_UINT16(543, p.speed_kmh_x10);
+  TEST_ASSERT_EQUAL_UINT16(271, p.heading_deg);
+  TEST_ASSERT_TRUE(modem::parseCgnsinf(
+      "+CGNSINF: 1,1,20260102030405.000,12.500000,-0.000700,10.0,3.05,360.00,1", p));
+  TEST_ASSERT_EQUAL_UINT16(30, p.speed_kmh_x10);
+  TEST_ASSERT_EQUAL_UINT16(0, p.heading_deg);
+  TEST_ASSERT_TRUE(modem::parseCgnsinf(  // empty fields, and a short line
+      "+CGNSINF: 1,1,20260102030405.000,12.500000,-0.000700,10.0,,,1", p));
+  TEST_ASSERT_EQUAL_UINT16(0, p.speed_kmh_x10);
+  TEST_ASSERT_TRUE(modem::parseCgnsinf("+CGNSINF: 1,1,20260102030405.000,12.5,-0.0007", p));
+  TEST_ASSERT_EQUAL_UINT16(0, p.speed_kmh_x10);
+}
+
+void test_reports_fit_one_text() {
+  modem::Position p;
+  char out[161];
+  modem::formatReport(p, modem::ReportKind::kLast, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("P914 last position before switching off: none yet.", out);
+  TEST_ASSERT_TRUE(modem::parseCgnsinf(
+      "+CGNSINF: 1,1,20260102030405.000,-12.500000,-170.000700,10.0,154.37,271.90,1", p));
+  modem::formatReport(p, modem::ReportKind::kMoving, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("P914 position: https://maps.google.com/?q=-12.500000,-170.000700 "
+                           "154 km/h, heading 271 (2026-01-02 03:04 UTC)", out);
+  modem::formatReport(p, modem::ReportKind::kLast, out, sizeof(out));
+  TEST_ASSERT_EQUAL_STRING("P914 last position before switching off: "
+                           "https://maps.google.com/?q=-12.500000,-170.000700 stopped "
+                           "(2026-01-02 03:04 UTC)", out);
+  TEST_ASSERT_LESS_THAN(160, strlen(out));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_signal_and_registration);
@@ -98,6 +134,8 @@ int main() {
   RUN_TEST(test_low_battery_needs_five_minutes_with_key_off);
   RUN_TEST(test_low_battery_ignores_cranking_and_a_missing_monitor);
   RUN_TEST(test_send_cap);
+  RUN_TEST(test_speed_and_heading);
+  RUN_TEST(test_reports_fit_one_text);
   RUN_TEST(test_routine_texts_leave_room_for_the_others);
   return UNITY_END();
 }

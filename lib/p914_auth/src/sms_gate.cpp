@@ -75,6 +75,8 @@ const char* verbName(Verb v) {
     case Verb::kDisarm: return "DISARM";
     case Verb::kKill: return "KILL";
     case Verb::kRelease: return "RELEASE";
+    case Verb::kTrack: return "TRACK";
+    case Verb::kStop: return "STOP";
   }
   return "?";
 }
@@ -149,7 +151,7 @@ Decision Gate::handle(const NumberList& list, const auth::SecretRecord& secret, 
   }
 
   static constexpr Verb kVerbs[] = {Verb::kLocate, Verb::kArm, Verb::kDisarm, Verb::kKill,
-                                    Verb::kRelease};
+                                    Verb::kRelease, Verb::kTrack, Verb::kStop};
   bool found = false;
   for (Verb v : kVerbs) {
     if (takeWord(p, verbName(v))) {
