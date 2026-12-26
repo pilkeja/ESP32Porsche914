@@ -44,12 +44,4 @@ bool sendBenchSetFuel(uint8_t fuel1_pct, uint8_t fuel1_octane, uint8_t fuel2_oct
 // Same for the dash's "garage Wi-Fi" command (0x602, command 3).
 bool sendBenchGarageWifi(p914::WifiAction action);
 
-struct Stats {
-  uint32_t received;  // commands addressed to Node A
-  uint32_t dropped;   // lost because the queue was full
-  uint32_t accepted;  // carried out (result ok)
-  uint32_t refused;   // answered with any other result
-};
-Stats stats();
-
 }  // namespace can_commands

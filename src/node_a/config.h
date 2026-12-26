@@ -156,7 +156,8 @@ static_assert(60.0e6f / (kRpmMaxValid * kRpmPulsesPerRev) > kRpmMinEdgeGapUs,
               "kRpmMinEdgeGapUs would reject real edges below kRpmMaxValid");
 
 // ---------------------------------------------------------------------------
-// Board self-test (hardware gate): src/node_a/board_checks.*, logic in
+// Board self-test (hardware gate): src/shared/shared_checks.* and
+// src/node_a/board_checks.*, logic in
 // lib/p914_selftest. See docs/architecture.md "Board self-test".
 // ---------------------------------------------------------------------------
 // Live mode is the car: CAN in normal mode. Bench mode (loopback) is Wokwi and
@@ -623,8 +624,6 @@ constexpr uint32_t kSdSpiHz = 20000000;
 // Wait at most this long for the SD bus mutex (the logger task; the garage
 // Wi-Fi download uses kGarageCardLockMs).
 constexpr uint32_t kSdLockTimeoutMs = 1000;
-// Console summary of the logger, at most once per this period.
-constexpr uint32_t kLogStatsPeriodMs = 5000;
 
 static_assert(kLogWriteChunkBytes * 2 <= kLogBufferBytes, "Logger buffer must hold two chunks");
 static_assert(kLogCardWriteBytes > 0 && kLogCardWriteBytes <= 512, "One card sector per write at most");
@@ -724,7 +723,6 @@ constexpr uint32_t kMaxSensors = 16;
 // ---------------------------------------------------------------------------
 // Engine: 103 mm bore Type 4, four cylinders, so 180 crank degrees and one
 // ignition pulse between sparks, two sparks per revolution.
-constexpr float kKnockBoreMm = 103.0f;
 constexpr float kKnockDegBetweenSparks = 180.0f;
 constexpr float kKnockSparksPerRev = kRpmPulsesPerRev;
 

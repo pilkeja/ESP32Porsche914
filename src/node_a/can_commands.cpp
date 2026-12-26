@@ -4,8 +4,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
-#include <atomic>
-
 #include "config.h"
 #include "garage_wifi.h"
 #include "settings.h"
@@ -18,11 +16,6 @@ namespace {
 QueueHandle_t g_queue = nullptr;  // p914::Command, created once in begin()
 FrameSink g_sink = nullptr;
 EngineTurning g_engine_turning = nullptr;
-
-std::atomic<uint32_t> g_received{0};
-std::atomic<uint32_t> g_dropped{0};
-std::atomic<uint32_t> g_accepted{0};
-std::atomic<uint32_t> g_refused{0};
 
 // Console task only.
 int64_t g_last_change_us = 0;
@@ -108,11 +101,6 @@ void handleSetFuel(const p914::Command& c, const p914::SetFuel& req, int64_t now
     b.fuel2_octane = req.fuel2_octane;
     if (!settings::setFuel(b)) result = p914::CmdResult::kSaveFailed;
   }
-  if (result == p914::CmdResult::kOk) {
-    ++g_accepted;
-  } else {
-    ++g_refused;
-  }
   replyFuel(c, result, req.token);
   if (now_us < g_next_print_us) {
     ++g_unprinted;
@@ -153,7 +141,6 @@ void handleGarageWifi(const p914::Command& c, const p914::GarageWifi& req, int64
         sr.result = p914::CmdResult::kNotAllowed;
       }
     }
-    ++(sr.result == p914::CmdResult::kOk ? g_accepted : g_refused);
     if (now_us >= g_next_print_us) {
       g_next_print_us = now_us + static_cast<int64_t>(cfg::kCanCmdPrintIntervalMs) * 1000;
       Serial.printf("[CMD] from node %u: garage Wi-Fi %s -> %s\r\n", c.sender, on ? "on" : "off",
@@ -178,7 +165,6 @@ void handle(const p914::Command& c, int64_t now_us) {
   }
   p914::SetInstalled req;
   if (!p914::decodeSetInstalled(c, req)) {
-    ++g_refused;
     reply(c, p914::CmdResult::kUnknownCommand, 0, 0);
     report(now_us, c, nullptr, p914::CmdResult::kUnknownCommand, 0);
     return;
@@ -197,11 +183,6 @@ void handle(const p914::Command& c, int64_t now_us) {
       result = p914::CmdResult::kSaveFailed;
     }
   }
-  if (result == p914::CmdResult::kOk) {
-    ++g_accepted;
-  } else {
-    ++g_refused;
-  }
   const uint16_t mask = settings::installedMask();
   reply(c, result, mask, req.token);
   report(now_us, c, &req, result, mask);
@@ -219,8 +200,8 @@ void begin(FrameSink sink, EngineTurning engine_turning) {
 void onFrame(const p914::CanFrame& frame) {
   p914::Command c;
   if (!p914::decodeCommand(frame, c) || c.target != p914::kNodeEngine) return;
-  ++g_received;
-  if (g_queue == nullptr || xQueueSend(g_queue, &c, 0) != pdTRUE) ++g_dropped;
+  // A full queue drops the command; the dash sends it again.
+  if (g_queue != nullptr) xQueueSend(g_queue, &c, 0);
 }
 
 void service(int64_t now_us) {
@@ -250,15 +231,6 @@ bool sendBenchSetFuel(uint8_t fuel1_pct, uint8_t fuel1_octane, uint8_t fuel2_oct
   p914::CanFrame f;
   p914::packCommand(p914::makeSetFuel(p914::kNodeDash, req), f);
   return g_sink(f);
-}
-
-Stats stats() {
-  Stats s;
-  s.received = g_received;
-  s.dropped = g_dropped;
-  s.accepted = g_accepted;
-  s.refused = g_refused;
-  return s;
 }
 
 bool sendBenchGarageWifi(p914::WifiAction action) {

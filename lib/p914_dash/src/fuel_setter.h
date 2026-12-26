@@ -69,6 +69,4 @@ class FuelSetter {
   int64_t next_send_us_ = 0;
 };
 
-const char* fuelSetterStateName(FuelSetter::State s);
-
 }  // namespace dash

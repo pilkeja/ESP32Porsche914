@@ -25,8 +25,8 @@
 #include <p914_can.h>
 
 #include "../node_a/board_checks.h"
-#include "../node_a/boot_info.h"
-#include "../node_a/can_bus.h"
+#include "../shared/boot_info.h"
+#include "../shared/can_bus.h"
 #include "../node_a/config.h"
 #include "../node_a/pins.h"
 #include "../node_update/node_update.h"
