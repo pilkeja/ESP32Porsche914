@@ -107,7 +107,7 @@ Both EGT and CHT use **ungrounded (insulated-junction) Type-K probes**. The engi
 ## What this gives up compared with the custom board
 
 - **No automatic cut-off.** With the latch on, the nodes stay powered until you unlatch or open the negative disconnect; there is no 75-minute backstop. Node A cannot release the rail early either. The firmware's own Wi-Fi session limits (60 minutes, 15 minutes with no device) still apply to the radio.
-- **No MCP23008 hold output and no CD4060B.** The rail simply follows the latch. Node A's firmware still tries the MCP23008 at boot, so check on the first bench run that it does not report a power fault.
+- **No MCP23008 hold output and no CD4060B.** The rail simply follows the latch. Node A's firmware no longer looks for the MCP23008 (removed 2026-12-25).
 - **No per-node fuses.** A short in one node's wire blows the single fuse for the latched-relay feed and takes Nodes A, E and F down. Acceptable for short 18 AWG runs and tiny loads.
 - **Parked drain:** with the disconnect open nothing draws; with it closed and the latch off, Node C, the dash and the strip do. With it open, Node C uses its own cell, not the car's battery.
 - **Disconnect on the negative leg:** the ground bar must sit on the car side of it, and a laptop on USB must not ground a node while the disconnect is open.

@@ -6,8 +6,8 @@
 // share it safely with the ADS1115.
 //
 // Node A uses one bus on GPIO 17 (SDA) / 18 (SCL): the ADS1115 for the slow
-// resistive senders (oil temperature, fuel level), and the GPIO expander that
-// holds the latched telemetry supply (power_hold).
+// resistive senders (oil temperature, fuel level, transmission temperature),
+// the BME280 air sensor and the INA226 supply monitor.
 //
 // Node B (dash) uses one bus on GPIO 15 (SDA) / 7 (SCL), fixed by the board:
 // GT911 touch, TCA9554 I/O expander, PCF85063 RTC and QMI8658 IMU.
@@ -32,7 +32,7 @@ class I2cBus {
   // Read a 16-bit register (MSB first). Same failure cases as writeReg16.
   bool readReg16(uint8_t addr, uint8_t reg, uint16_t& value, uint32_t lock_timeout_ms);
 
-  // 8-bit register write and read (GPIO expanders). Same failure cases.
+  // 8-bit register write and read (BME280, Node B's I/O expander). Same failure cases.
   bool writeReg8(uint8_t addr, uint8_t reg, uint8_t value, uint32_t lock_timeout_ms);
   bool readReg8(uint8_t addr, uint8_t reg, uint8_t& value, uint32_t lock_timeout_ms);
 

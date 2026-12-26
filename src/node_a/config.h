@@ -695,8 +695,8 @@ static_assert(kGarageSocketTimeoutS * 1000u + kGarageCardRetryMs + kGarageCardLo
 static_assert(kGarageTaskPrio <= kLogTaskPrio, "Garage Wi-Fi must not outrank the logger");
 
 // ---------------------------------------------------------------------------
-// Ignition sense and the latched telemetry supply (src/node_a/power_hold.*, rules in
-// lib/p914_power, docs/wifi_service.md "As built (step 3)").
+// Ignition sense and key-off (src/node_a/key_sense.*, rules in lib/p914_power,
+// docs/wifi_service.md "As built (step 3)").
 // ---------------------------------------------------------------------------
 constexpr uint32_t kPowerTaskPeriodMs = 50;
 constexpr uint32_t kPowerTaskStack = 4096;
@@ -705,25 +705,10 @@ constexpr uint32_t kPowerTaskPrio = 2;  // above the logger, below the sensors
 constexpr uint8_t kIgnitionDebounceSamples = 4;
 // At key-off, wait at most this long for the logger to close its file.
 constexpr uint32_t kPowerLogCloseMs = 5000;
-// A new firmware (after an update) must confirm within this, key off.
-constexpr uint32_t kPowerOtaHoldMs = 150000;
-// Longest hold for a garage session, a little above the session's own cap.
-constexpr uint32_t kPowerGarageMaxMs = kGarageMaxMs + 2u * 60u * 1000u;
-// MCP23008 I2C GPIO expander on the supply board (A2..A0 to GND). Its RESET
-// pin is tied high on the board, never to the ESP32 reset, so the hold
-// output stays as it is through a restart (needed after an update).
-constexpr uint8_t kPowerExpanderAddress = 0x20;
-constexpr uint8_t kPowerHoldBit = 0;  // GP0: hold the supply on (high)
-// Retry a missing expander this often (it may be on a board not fitted yet).
-constexpr uint32_t kPowerExpanderRetryMs = 2000;
 
-static_assert(kOtaGiveUpMs < kPowerOtaHoldMs, "The hold must outlast the update's own give-up time");
-static_assert(kOtaConfirmMs < kPowerOtaHoldMs, "The hold must outlast the update confirmation");
-static_assert(kPowerGarageMaxMs > kGarageMaxMs, "The garage hold must outlast the session cap");
-static_assert(kPowerExpanderAddress != kAds1115Address && kPowerExpanderAddress != kIna226Address,
-              "I2C address clash");
-static_assert(kBme280Address != kAds1115Address && kBme280Address != kPowerExpanderAddress &&
-                  kBme280AltAddress != kAds1115Address && kBme280AltAddress != kPowerExpanderAddress,
+static_assert(kBme280Address != kAds1115Address && kBme280AltAddress != kAds1115Address &&
+                  kIna226Address != kAds1115Address && kIna226Address != kBme280Address &&
+                  kIna226Address != kBme280AltAddress,
               "I2C address clash");
 static_assert(kPowerTaskPrio > kLogTaskPrio, "The power task must not wait behind the logger");
 

@@ -18,10 +18,10 @@
 #include <auth.h>
 
 #include "config.h"
+#include "key_sense.h"
 #include "logger.h"
 #include "node_updates.h"
 #include "ota_update.h"
-#include "power_hold.h"
 #include "settings.h"
 
 namespace garage_wifi {
@@ -843,7 +843,7 @@ void task(void*) {
     in.board_ok = g_board_ok;
     in.credentials_set = credentialsFor(g_network);
     in.ignition_fitted = true;
-    in.key_on = power_hold::keyOn();
+    in.key_on = key_sense::keyOn();
     in.rpm_installed = settings::installed(p914::sensor_channel::kRpm);
     in.engine_turning = g_engine_turning != nullptr && g_engine_turning();
     in.moving = gpsMoving(now);

@@ -71,31 +71,25 @@ The telemetry nodes run from switched ignition today, so with the key off they a
 - Node C keeps its own supply (it must watch the car while parked).
 - Load during a session: Node A with Wi-Fi about 0.5-1 W, the dash at full brightness about 1-2 W: under 0.5 Ah from the battery for an hour.
 
-> **Update 2026-12-22 (James):** in the car the held rail (Nodes A, E and F; the dash is on the always-on buck it shares with Node C since 2026-12-25) follows James's **latched relay**: no timer relay, no MCP23008 latch and no CD4060B as described here; see [supply_board.md](supply_board.md). A garage session is: latch on, ignition and fuel off. Nothing cuts the rail automatically, so the firmware's own session limits are the only time limit. Ignition sense on GPIO 47 (the ignition switch) is still needed. The firmware's hold output stays until a later change.
+> **Update 2026-12-22 (James):** the design in this section was replaced. In the car the held rail (Nodes A, E and F; the dash is on the always-on buck it shares with Node C since 2026-12-25) follows James's **latched relay**: no timer relay, no MCP23008 latch and no CD4060B as described here; see [supply_board.md](supply_board.md). A garage session is: latch on, ignition and fuel off. Nothing cuts the rail automatically, so the firmware's own session limits are the only time limit. Ignition sense on GPIO 47 (the ignition switch) is still needed. The firmware's hold output was removed 2026-12-25.
 
 ### As built (step 3)
 
-**Circuit (proposed, to build and check on the bench after the board self-test):**
+**Circuit:**
 
-*Only the ignition sense bullet below is still built for the car. The telemetry rail, hold relay drive and hardware time limit bullets are the earlier custom design, replaced by the latched-relay feed (update above).*
+- **Ignition sense (GPIO 47):** switched ignition (+12 V with the key on) through 2.2 kΩ, a reverse diode (1N4148 across the LED) and the LED of a PC817-class optocoupler. The transistor side pulls GPIO 47 low against a 10 kΩ pull-up to 3.3 V: **low = key on**. Same circuit as Node C's ignition input, so a load-dump spike or reversed wire never reaches the ESP32. The firmware also enables the internal pull-up, so a board with nothing connected reads "key off".
+- **Power:** from the latched relay ([supply_board.md](supply_board.md)). Node A switches nothing.
 
-- **Ignition sense (GPIO 47):** switched ignition (+12 V with the key on, the same line that feeds the telemetry supply today) through 2.2 kΩ, a reverse diode (1N4148 across the LED) and the LED of a PC817-class optocoupler. The transistor side pulls GPIO 47 low against a 10 kΩ pull-up to 3.3 V: **low = key on**. Same circuit as Node C's ignition input, so a load-dump spike or reversed wire never reaches the ESP32. The firmware also enables the internal pull-up, so a board with nothing connected reads "key off".
-- **Telemetry rail:** a diode-OR feeds the held 12 V rail (12V-T), which goes on a fused wire pair to a small automotive buck converter at each of Nodes A, B, E and F (see [supply_board.md](supply_board.md); no 5 V is carried between boxes): path 1 from switched ignition, path 2 from permanent battery +12 V (fused) through the contact of a small 12 V automotive relay, the **hold relay**. Key on powers the rail through path 1 whatever the firmware does. The path 1 diode also makes sure the held rail can **never feed back into the ignition line**, so the coil and the Ignitor stay unpowered with the key off (the reason sessions are key-off at all).
-- **Hold relay drive:** the relay coil (flyback diode across it) is switched on its low side by a logic-level N-MOSFET (for example 2N7002 for a small relay), gate from **GP0 of an MCP23008** I2C GPIO expander through 1 kΩ, with a 100 kΩ pull-down. At power-up the MCP23008's pins are inputs, so the pull-down keeps the hold off until Node A turns it on. The MCP23008 sits on Node A's I2C bus (GPIO 17/18) at address **0x20** (A2..A0 to GND; the ADS1115 is 0x48). Its **RESET pin is tied high through 10 kΩ, not to the ESP32**, so a Node A restart (after an update) leaves the hold on. Spare GP1-GP7 are for later.
-- **Hardware time limit:** a CD4060B counter, powered from the telemetry rail, with its RESET driven high from switched ignition (through a divider) so it is cleared while the key is on. At key-off it counts; its Q14 output goes high about 75 minutes later (RC oscillator near 1.8 Hz, to be trimmed on the bench so it is never under 65 minutes) and pulls the MOSFET gate low through a small-signal transistor, dropping the hold whatever Node A does. Q14 also stops the oscillator (diode to its input). When the rail drops, the counter loses power, so the next key-on starts fresh.
-
-**Firmware:** `src/node_a/power_hold.*` (the `power` task, priority 2, 50 ms, on the task watchdog); rules in `lib/p914_power` (`power_rules.h`, native tests in `test/test_node_a_power`).
+**Firmware:** `src/node_a/key_sense.*` (the `power` task, priority 2, 50 ms, on the task watchdog); rules in `lib/p914_power` (`power_rules.h`, native tests in `test/test_node_a_power`).
 
 - Ignition sense is read every 50 ms and must read the same 4 times in a row (200 ms) to change.
-- Rules: **key on** = hold on (so key-off never drops the rail before Node A decides) and the SD logger records. **Key off** = the logger writes what is queued, commits and closes its file (`logger::setRecording(false)`); the hold stays on until it has, at most 5 s. Then: a new firmware still confirming itself keeps the hold until it has (at most 150 s, above the update's own 60 s confirm and 120 s give-up); a garage session requested or open keeps it while it lasts (at most 62 minutes, once per key-off); otherwise the hold is released. Key on again starts a new log file.
-- The expander is written latch first, then direction, and read back; it is re-checked every second and rewritten if it lost its setting. A missing expander is retried every 2 s and is never fatal: the supply then just follows the key (`[PWR] ... NOT answering`).
+- Rules: **key on** = the SD logger records. **Key off** = the logger writes what is queued, commits and closes its file (`logger::setRecording(false)`); if it has not after 5 s, the console says so. Key on again starts a new log file. A garage session or an update needs nothing from these rules: power stays on until the latch is released.
 - The garage session now uses the key in every mode (`key_rule`), so it needs the key off for 5 s.
 - The logger keeps the card mounted after key-off (state off, "stopped at key-off"), so the garage page can list and download every log, including the one just closed. With the key off at boot (bench, or a restart after an update) no log file is opened.
-- I2C now starts even on a board that failed its boot check, so the log still closes cleanly at key-off.
-- Console: `power` (key, rule state, hold, expander, last release); `wifi status` shows the key.
+- Console: `power` (key, logger state, key-offs); `wifi status` shows the key.
 - No CAN change: with the key off the logger reports state 0 (off) in the 0x1F0 node health record, which already existed.
 
-**Wokwi:** a key slide switch on GPIO 47 (left = key on, the default; right = key off) and an MCP23008 model (`wokwi/chips/mcp23008.chip.*`) whose GP0 lights a green "Supply held" LED. Wokwi cannot cut power, so after a release Node A keeps running and only the LED shows it.
+**Wokwi:** a key slide switch on GPIO 47 (left = key on, the default; right = key off).
 
 Alternatives: power Node A from a USB charger in the garage (no hardware change in the car, but a cable to plug in each time and only Node A can be reached); or run sessions with the key on (not allowed: coil damage, see above).
 
@@ -228,7 +222,7 @@ Step 5 (protocol 13): **command 4 "update available"** from Node A (0x601) to No
 | `wifi channel <1-13>` | Hotspot channel |
 | `ota status` | Running version and build number, spare slot state, last update result |
 | `ota allow-downgrade` | Allow one older build at the next update |
-| `power` | Key on/off, the supply hold rule state, the expander, the last release (step 3) |
+| `power` | Key on/off, whether the logger is recording or stopped, key-offs since boot (step 3) |
 
 The Wi-Fi password is stored in NVS (the access point needs it in clear, so it cannot be a hash). Neither password is ever printed.
 
@@ -238,8 +232,8 @@ The Wi-Fi password is stored in NVS (the access point needs it in clear, so it c
 |---|---|
 | Session rules (start, refuse, end), login lockout, image header checks, version rule, upload state machine | `pio test -e native` (pure code in new `lib/p914_garage`) |
 | Web page, log list and download, firmware upload, signature failure, rollback after a failed boot check | Wokwi: Wokwi cannot simulate a hotspot, so in bench mode in Wokwi Node A joins the simulated `Wokwi-GUEST` network as a client instead, and `wokwi/node_a/wokwi.toml` forwards `http://localhost:8180` to the page (`[[net.forward]]`). James opens that address in his PC browser while the simulation runs. The Wokwi RPM clock gets a switch so the engine can be "stopped" |
-| Key-off rules (log close, update, garage, caps) | `pio test -e native` (`lib/p914_power`) and Wokwi (key switch, "Supply held" LED) |
-| Hotspot, phone connection, WPA3, real download speed, the latched supply circuit and its 75-minute timer | Real board after its bring-up pass, then the car |
+| Key-off rules (debounce, log close) | `pio test -e native` (`lib/p914_power`) and Wokwi (key switch) |
+| Hotspot, phone connection, WPA3, real download speed, the latched-relay supply | Real board after its bring-up pass, then the car |
 
 ## Build order (one change each, after approval)
 
