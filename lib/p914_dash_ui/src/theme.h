@@ -1,6 +1,6 @@
 // theme.h - Node B dash look: colours, fonts and small drawing helpers.
 //
-// The style follows James's design images in docs/graphics/: dark round face,
+// The style follows James's design images (now in git history): dark round face,
 // red tick ring, a title tab at the top, big white digits, and segmented bars
 // that run green to amber to red. See docs/node_b_ui.md "Design references".
 #pragma once

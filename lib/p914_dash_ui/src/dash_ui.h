@@ -1,5 +1,5 @@
 // dash_ui.h - Node B dash screens (LVGL 9). Implements the screens in
-// docs/node_b_ui.md, in the style of James's designs in docs/graphics/.
+// docs/node_b_ui.md, in the style of James's designs.
 //
 // The UI only draws: every value, colour and alert comes ready-made in a
 // dash::DashView (lib/p914_dash, native-tested). Touches are passed back as

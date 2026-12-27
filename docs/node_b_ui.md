@@ -57,17 +57,9 @@ The BN-220 is on its own GPS node, Node F ([node_f_gps.md](node_f_gps.md)): Node
 
 ## Design references
 
-James's look-and-feel images (2026-12-15), in [`graphics/`](graphics/). They set the visual style: dark round face with a red tick ring, a title tab at the top, big white digits, and segmented bars that fade green to amber to red with a marker line. They are style references; where they differ from this spec, the spec stands until James approves a change.
+James drew look-and-feel images on 2026-12-15: dark round face with a red tick ring, a title tab at the top, big white digits, and segmented bars that fade green to amber to red with a marker line. They were removed on 2026-12-27 at his request because the built screens replaced them (they are still in git history). The pictures in [`screens/`](screens/), drawn from the current code, are the reference now.
 
-| Image | Screen |
-| --- | --- |
-| [home-gauges.jpeg](graphics/home-gauges.jpeg) | Home (RPM face only; the MPH-outside state was dropped) |
-| [critical-screen.jpeg](graphics/critical-screen.jpeg) | Critical |
-| [engine-tuning.jpeg](graphics/engine-tuning.jpeg) | Engine tuning (AFR arc, MAP and TPS bars); the knock bars follow its bar style |
-| [diagnostics.jpeg](graphics/diagnostics.jpeg) | Diagnostics |
-| [sensor-settings.jpeg](graphics/sensor-settings.jpeg) | Settings, Sensors screen (installed switches and fitted nodes) |
-
-The look was redesigned to match these images (James, 2026-12-20; every screen shown on the contact sheet in [`screens/`](screens/) was approved in chat). Decisions that differ from the first spec:
+The look was redesigned to match those images (James, 2026-12-20; every screen shown on the contact sheet in [`screens/`](screens/) was approved in chat). Decisions that differ from the first spec:
 
 - **Names:** real node names (ENGINE, DASH, SECURITY, GPS, KNOCK, CHASSIS), not "Node 01/02/03". CHT and EGT are named by cylinder pair: CHT CYL 1-2 / 3-4, EGT CYL 1-2 / 3-4 (a 4-cylinder engine with one EGT per bank of two). Every head or EGT reading names its pair: Home's CHT line reads CHT 1-2 or CHT 3-4 for the hotter head it shows, and the CHT and EGT alerts end with the pair (e.g. CHT HIGH 3-4).
 - **Home:** RPM only on the face, 270-degree dial with 6500 RPM at 12 o'clock and a green to amber to red gradient fan; numbers turn black once the gradient has passed them. MPH sits in the red centre ring; the right column is Fuel, Oil temp, CHT and Battery. No tap-to-swap (a tap only acknowledges alerts). The speed scale is 140 MPH.
