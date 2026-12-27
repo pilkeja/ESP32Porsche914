@@ -26,9 +26,9 @@ These are the real dash screens, drawn by the actual dash code with made-up car 
 
 | Home | Start-up check | Critical |
 |---|---|---|
-| ![Home](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/02_home_rpm.png) | ![Start-up check](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/00_startup_check_2.png) | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/04_critical.png) |
+| ![Home](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/26_pull_home.png) | ![Start-up check](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/00_startup_check_2.png) | ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/27_pull_critical.png) |
 | **Engine tuning** | **Peaks** | **Diagnostics** |
-| ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/07_tuning.png) | ![Peaks](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/08_peaks.png) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/09_diagnostics.png) |
+| ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/28_pull_tuning.png) | ![Peaks](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/08_peaks.png) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/09_diagnostics.png) |
 | **Settings > Sensors** | **Critical alert** | **After a tap** |
 | ![Sensors](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/10_settings_sensors.png) | ![Critical alert](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/11_alert_critical.png) | ![Acknowledged](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/screens/12_alert_acknowledged.png) |
 | **Warning banner** | **Sensor fault** | **Key-on, engine node not heard yet** |
