@@ -1,6 +1,6 @@
 // screen_home.cpp - Screen 1, Home: a gradient RPM dial with the needle, a red
 // ring in the middle with MPH inside it, and fuel, oil temp, CHT and charging
-// on the right. Design: docs/graphics/home-gauges.jpeg (state 1 only, James
+// on the right. Design: James's Home image (state 1 only, James
 // 2026-12-20). The dial is turned so the shift point (6500 RPM) is at 12
 // o'clock.
 #include <cmath>

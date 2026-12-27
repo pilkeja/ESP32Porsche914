@@ -15,25 +15,29 @@
 </p>
 <p align="center"><sub>The real dash screens, drawn by the dash's own code with made-up car data.</sub></p>
 
-A handful of small computers ("nodes") sit around the car. Each one reads the sensors near it and shares what it measures over one two-wire CAN bus, the same kind of network modern cars use. If one node dies the others carry on, and **nothing received over CAN can ever cut ignition or fuel**. The car keeps its original gauges and wiring and drives as normal if every node is switched off.
+A handful of small computers ("nodes") each read the sensors wired to them and share what they measure over one two-wire CAN bus, the same kind of network modern cars use. If one node dies the others carry on, and **nothing received over CAN can ever cut ignition or fuel**. The car keeps its analog gauges as the backup and drives as normal if every node is switched off.
 
 > **Hobby project, not affiliated with Porsche.** "Porsche" and the crest belong to Dr. Ing. h.c. F. Porsche AG. This is experimental firmware for one person's car, shared in case it helps or inspires you. It comes with no warranty (see [LICENSE](LICENSE)). Don't rely on it for anything safety-critical.
 
 ## Where it stands
 
-*Last updated 26 December 2026.*
+*Last updated 27 December 2026.*
 
-- **Running on real boards, on the bench:** the engine node, the dash and the security board share one CAN bus. The dash's RPM dial and the shift lights follow test pulses from a spare board, and the immobilizer and the security board's sleep and wake have been tried.
-- **Built, tested only in the simulator or with PC tests:** the engine sensors other than RPM, SD card logging, garage Wi-Fi and signed updates, knock detection and the GPS node.
-- **Waiting for parts:** texting needs a SIM card, and the GPS node has no board yet.
-- **Not in the car yet.** The [power supply](docs/supply_board.md) for the car is designed but not built.
+- **Working on real boards, on the bench:** the engine node, the dash and the security board share one CAN bus.
+  - The RPM dial and shift lights follow test pulses from a spare board.
+  - The immobilizer, and the security board's sleep and wake, have been tried.
+  - Garage Wi-Fi works from a computer: its web page opens, and the dash has been updated without a cable.
+  - The supply monitor reads voltage. Its current reading still has to be checked.
+- **Built, tested only in the simulator or with PC tests:** the other engine sensors, SD card logging, knock detection and the GPS node.
+- **Next:** texting (needs a SIM card), building the knock and GPS boards, and the car's [power supply](docs/supply_board.md), which is designed but not built.
+- **Not in the car yet.** Everything so far runs on the bench.
 
 ## The nodes
 
 | Node | Job | Hardware | Status |
 |---|---|---|---|
-| **A: Engine** | Reads the engine sensors, records the whole bus to an SD card, runs the garage Wi-Fi | ESP32-S3 DevKitC-1 N16R8 | Runs on the bench with test RPM pulses; the other sensors are simulator-tested |
-| **B: Dash** | Round touch display with gauges, alerts and settings | Waveshare ESP32-S3-Touch-LCD-2.8C | Runs on the real screen; choosing the shift RPM, units and alert limits on the dash is still to come |
+| **A: Engine** | Reads the engine sensors, records the whole bus to an SD card, runs the garage Wi-Fi | ESP32-S3 DevKitC-1 N16R8 | Runs on the bench: RPM, garage Wi-Fi and supply voltage tried; the other sensors are simulator-tested |
+| **B: Dash** | Round touch display with gauges, alerts and settings | Waveshare ESP32-S3-Touch-LCD-2.8C | Runs on the real screen, and updates over Wi-Fi; choosing the shift RPM, units and alert limits on the dash is still to come |
 | **C: Security** | Immobilizer (stops a *restart*, never a moving car), texting, parked position; also drives the shift lights | LILYGO T-SIM7080G | Immobilizer, sleep and shift lights tried on the bench; texting built, waiting for a SIM card |
 | **D: Chassis** | Suspension travel | ESP32-S3 | Future |
 | **E: Knock monitor** | Listens for engine knock with two sensors | ESP32-S3 DevKitC-1 N16R8 + TPIC8101 | Built; real board and in-car tuning next |
@@ -74,7 +78,7 @@ flowchart TB
 
 Every CAN message has exactly one sender. Readings carry a status, so the dash can tell a broken sensor from one that isn't fitted, and it notices when a whole node goes quiet. Node A records everything on the bus to the SD card, like a black box.
 
-Garage Wi-Fi only works while the car is parked with the key off. You can download logs, and update Nodes A, B and E with signed firmware. The security board can only be updated over USB.
+Garage Wi-Fi only works while the car is parked with the ignition off. You can download logs, and update Nodes A, B and E with signed firmware. The security board can only be updated over USB.
 
 The design is in [docs/architecture.md](docs/architecture.md) and the message list in [docs/can_map.md](docs/can_map.md), with a matching [DBC file](docs/p914.dbc) for tools like SavvyCAN.
 
@@ -109,11 +113,7 @@ CI redraws these pictures whenever the dash code changes and fails if they no lo
 
 A strip of 28 LEDs fills from both ends as the RPM climbs: green, then yellow from 5000, then red from 6500, meeting in the middle at 7500. It flashes red for a critical alert. Node C drives it, because the dash board has no spare pin that can.
 
-The small driver board below lifts Node C's 3.3 V signal to the 5 V the strip needs. It is built, and it has run the real strip on the bench at a reduced current limit.
-
-![Shift light driver board: parts on the top side, and the wiring on the underside, mirrored](docs/graphics/shift-light-driver-board.png)
-
-<sub>Left: parts, seen from the top. Right: wiring, seen from underneath, so it is mirrored. Red is 5 V, black is ground, orange is the signal. J1 is the 5 V supply through a 2 A fuse, J2 goes to Node C and J3 goes to the strip. The connections are listed in <a href="docs/node_c.md#shift-light">docs/node_c.md</a>; that table ties the unused gates' enable pins (4, 10, 13) to ground, while this board ties them to 5 V to switch those gates off. Both work.</sub>
+A small driver board lifts Node C's 3.3 V signal to the 5 V the strip needs. It is built, and it has run the real strip on the bench at a reduced current limit. The connections are in [docs/node_c.md](docs/node_c.md#shift-light), and there is a [drawing of the board](docs/graphics/shift-light-driver-board.png).
 
 ## Try it without a car
 

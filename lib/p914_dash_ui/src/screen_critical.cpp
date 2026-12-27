@@ -1,7 +1,7 @@
 // screen_critical.cpp - Screen 2, Critical: oil pressure and oil temp on top
 // with side arcs; fuel pressure and CHT (hotter head) with bars; trans temp;
 // and the two EGTs (bank 1 = cylinders 1-2, bank 2 = cylinders 3-4). Values
-// take the amber or red of their own alert. Design: critical-screen.jpeg
+// take the amber or red of their own alert. Design: James's Critical image
 // (James 2026-12-20). A sensor that is not fitted hides its tile.
 #include <cstdint>
 #include <cstdio>

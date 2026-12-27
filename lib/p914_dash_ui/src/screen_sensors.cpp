@@ -3,7 +3,7 @@
 // Settings only when the car is stopped. Changes are kept here until Save;
 // the application then sends them to Node A (0x602) and stores the fitted
 // nodes in Node B's NVS. docs/node_b_ui.md "Installed sensors";
-// design sensor-settings.jpeg.
+// design image.
 #include "screens.h"
 
 namespace dash_ui {

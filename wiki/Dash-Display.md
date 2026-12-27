@@ -20,19 +20,7 @@ Settings (screen brightness, shift light, start-up check time, which sensors are
 
 ## How it looks
 
-James drew the look he wants: a dark round face with a red ring of tick marks, a title tab at the top, big white numbers, and bars made of small segments that fade from green to amber to red. These pictures guide the screen design; the written design in `docs/node_b_ui.md` still decides what each screen shows.
-
-| Home | Engine tuning |
-|---|---|
-| ![Home gauges](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/home-gauges.jpeg) | ![Engine tuning](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/engine-tuning.jpeg) |
-| **Critical** | **Diagnostics** |
-| ![Critical](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/critical-screen.jpeg) | ![Diagnostics](https://raw.githubusercontent.com/pilkeja/ESP32Porsche914/main/docs/graphics/diagnostics.jpeg) |
-
-The Sensors settings screen is in [`docs/graphics`](https://github.com/pilkeja/ESP32Porsche914/tree/main/docs/graphics) too. The screens now follow these pictures; the few places where James chose something different are listed in `docs/node_b_ui.md` under "Design references".
-
-## The screens as built
-
-These screens were redesigned to match James's pictures and approved by him in chat (20 Dec 2026).
+A dark round face with a red ring of tick marks, a title tab at the top, big white numbers, and bars made of small segments that fade from green to amber to red. James designed the look and approved the screens on 20 Dec 2026.
 
 These are the real dash screens, drawn by the actual dash code with made-up car data. The simulator can't run this display, so GitHub draws them on every change instead (see [[How Checks Work|How-Checks-Work]]). Colours and brightness will be fine-tuned on the real screen.
 

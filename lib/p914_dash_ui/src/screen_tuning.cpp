@@ -1,6 +1,6 @@
 // screen_tuning.cpp - Screen 3, Engine tuning: AFR on a rich-to-lean arc with
 // the big number under it, and MAP and throttle with bars. Knock moved to the
-// Peaks screen (James 2026-12-20). Design: engine-tuning.jpeg.
+// Peaks screen (James 2026-12-20). Design: James's image.
 #include <cstdio>
 #include <cstring>
 

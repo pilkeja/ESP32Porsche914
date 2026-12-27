@@ -1,7 +1,7 @@
 // screen_diag.cpp - Screen 5, Diagnostics: online nodes with a status pill,
 // security state and cellular signal, faults, GPS satellites and fix, volts and amps of the
 // telemetry 12 V feed, and Node B's CAN counters.
-// Long-press 2 s opens settings when stopped. Design: diagnostics.jpeg, with
+// Long-press 2 s opens settings when stopped. Design: James's image, with
 // the nodes named by their job (James 2026-12-20).
 #include <cstdio>
 #include <cstring>
