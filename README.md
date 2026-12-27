@@ -9,11 +9,11 @@
 ![Platform: ESP32-S3](https://img.shields.io/badge/platform-ESP32--S3-informational.svg)
 
 <p align="center">
-  <img src="docs/screens/02_home_rpm.png" width="260" alt="Dash Home screen: RPM dial with speed in the middle, and fuel, oil temperature, cylinder head temperature and battery on the right">
-  <img src="docs/screens/04_critical.png" width="260" alt="Dash Critical screen: oil pressure and temperature, fuel pressure, transmission, cylinder head and exhaust temperatures">
-  <img src="docs/screens/07_tuning.png" width="260" alt="Dash Engine tuning screen: air/fuel ratio, manifold pressure and throttle">
+  <img src="docs/screens/26_pull_home.png" width="260" alt="Dash Home screen: RPM dial with speed in the middle, and fuel, oil temperature, cylinder head temperature and battery on the right">
+  <img src="docs/screens/27_pull_critical.png" width="260" alt="Dash Critical screen: oil pressure and temperature, fuel pressure, transmission, cylinder head and exhaust temperatures">
+  <img src="docs/screens/28_pull_tuning.png" width="260" alt="Dash Engine tuning screen: air/fuel ratio, manifold pressure and throttle">
 </p>
-<p align="center"><sub>The real dash screens, drawn by the dash's own code with made-up car data.</sub></p>
+<p align="center"><sub>The real dash screens, drawn by the dash's own code with made-up car data: a hard pull at 6,700 RPM.</sub></p>
 
 A handful of small computers ("nodes") each read the sensors wired to them and share what they measure over one two-wire CAN bus, the same kind of network modern cars use. If one node dies the others carry on, and **nothing received over CAN can ever cut ignition or fuel**. The car keeps its analog gauges as the backup and drives as normal if every node is switched off.
 

@@ -384,6 +384,27 @@ void renderAll() {
     capture("25_wifi_icon_tab", "Any other screen: Wi-Fi asked for, waiting (amber symbol)");
   }
 
+  {  // Pulling hard, just past the shift point: the dial's whole gradient is
+     // lit. The README and wiki open with these three.
+    Rig r;
+    cruise(r.b.car);
+    r.b.car.rpm = 6700;
+    r.b.car.speed_kph_x10 = 1609;  // 100 MPH
+    r.b.car.tps = 100.0f;
+    r.b.car.map_kpa = 97.0f;
+    r.b.car.afr = 12.8f;
+    r.b.car.oil_psi = 64.0f;
+    r.b.car.egt = 760;
+    r.b.car.egt2 = 742;
+    r.run(4000);
+    show(Screen::kHome, r.view());
+    capture("26_pull_home", "Home at 6700 RPM: the whole green to red gradient");
+    show(Screen::kCritical, r.view());
+    capture("27_pull_critical", "Critical in the same pull");
+    show(Screen::kTuning, r.view());
+    capture("28_pull_tuning", "Engine tuning in the same pull: full throttle, rich mixture");
+  }
+
   {  // Low oil pressure: critical takeover, then acknowledged.
     Rig r;
     cruise(r.b.car);
