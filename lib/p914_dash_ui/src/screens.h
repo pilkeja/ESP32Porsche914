@@ -279,7 +279,7 @@ class FuelPage : public Page {
   SaveStatus status_state_ = SaveStatus::kEditing;
 };
 
-// Settings > Wi-Fi: the garage Wi-Fi switch, what Node A says about it and
+// Settings > Wi-Fi: the garage Wi-Fi checkbox, what Node A says about it and
 // the network to join. docs/node_b_ui.md "Garage Wi-Fi".
 class WifiPage : public Page {
  public:
@@ -289,15 +289,19 @@ class WifiPage : public Page {
   void setView(const dash::WifiView& v);
 
  private:
-  static void onSwitch(lv_event_t* e);
+  static void onCheckbox(lv_event_t* e);
   static void onBack(lv_event_t* e);
   DashUi* ui_ = nullptr;
-  lv_obj_t* switch_ = nullptr;
+  lv_obj_t* checkbox_ = nullptr;
   lv_obj_t* headline_ = nullptr;
   lv_obj_t* detail_ = nullptr;
   lv_obj_t* network_ = nullptr;
   lv_obj_t* back_ = nullptr;
 };
+
+// The Settings checkbox with its label (tapping the words works too), sized for
+// a finger. The caller places it.
+lv_obj_t* settingCheckbox(lv_obj_t* parent, const char* text);
 
 // A rounded 116x40 button centred at (x, y) from the parent's centre.
 lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary);

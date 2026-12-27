@@ -186,14 +186,14 @@ Result finishUpload(ota::Verdict& verdict, ota::ImageInfo& candidate) {
 const char* resultName(Result r) {
   switch (r) {
     case Result::kOk: return "installed";
-    case Result::kNoKey: return "this firmware has no signing key built in, so it accepts no updates";
+    case Result::kNoKey: return "the engine node doesn't know your signing key yet. Upload node_a to it once with the USB cable";
     case Result::kBusy: return "another update is running";
-    case Result::kBadSize: return "wrong file size (empty, or bigger than the firmware slot)";
+    case Result::kBadSize: return "the file is empty or too big";
     case Result::kStartFailed: return "could not prepare the spare firmware slot";
     case Result::kWriteFailed: return "flash write failed";
     case Result::kIncomplete: return "the upload stopped before the end";
     case Result::kRejected: return "the file was refused";
-    case Result::kBadSignature: return "bad signature: not signed with your key, or the file was changed";
+    case Result::kBadSignature: return "the file is not signed with your key, or it was changed";
     case Result::kFinishFailed: return "the new firmware did not check out";
   }
   return "?";

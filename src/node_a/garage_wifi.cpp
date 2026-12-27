@@ -18,6 +18,7 @@
 #include <auth.h>
 
 #include "config.h"
+#include "garage_page.h"
 #include "key_sense.h"
 #include "logger.h"
 #include "node_updates.h"
@@ -68,7 +69,7 @@ httpd_handle_t g_server = nullptr;
 // --- Web server task only (cleared by the garage task while it is stopped) ----
 char g_token[garage::kTokenHexLen + 1] = {};
 auth::Lockout g_lockout(cfg::kGarageLoginStrikes, cfg::kGarageLockoutMs);
-char g_notice[96] = {};            // one-shot message on the next page
+char g_notice[208] = {};            // one-shot message on the next page
 uint8_t g_chunk[cfg::kGarageChunkBytes];
 char g_line[512];
 logger::LogFileInfo g_files[cfg::kGarageListMax];
@@ -88,12 +89,6 @@ uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 // ---------------------------------------------------------------------------
 // Web page
 // ---------------------------------------------------------------------------
-constexpr const char* kStyle =
-    "<style>body{font-family:sans-serif;margin:1em;max-width:46em}"
-    "table{border-collapse:collapse;width:100%}td,th{padding:.35em;border-bottom:1px solid #ccc;"
-    "text-align:left}button{padding:.4em .8em}.note{background:#ffe9a8;padding:.5em}"
-    ".muted{color:#666}</style>";
-
 esp_err_t sendf(httpd_req_t* req, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 esp_err_t sendf(httpd_req_t* req, const char* fmt, ...) {
   if (!g_open) return ESP_FAIL;  // session ending: stop sending at once
@@ -150,121 +145,99 @@ bool readBody(httpd_req_t* req, char* buf, size_t cap) {
   return true;
 }
 
-esp_err_t sendLoginPage(httpd_req_t* req) {
+// Everything up to the page heading, then the one-shot message if there is one.
+void sendPageTop(httpd_req_t* req) {
   commonHeaders(req);
-  httpd_resp_set_type(req, "text/html");
-  const uint32_t now = nowMs();
-  sendf(req, "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width\">"
-             "<title>P914 Node A</title>%s</head><body><h2>P914 Node A: garage Wi-Fi</h2>",
-        kStyle);
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  sendRaw(req, "<!DOCTYPE html><html lang=en><head><meta name=viewport "
+               "content=\"width=device-width\"><title>Porsche 914 garage</title>");
+  sendRaw(req, garage_page::kStyle);
+  sendRaw(req, "</head><body><h1>Porsche 914 garage</h1>");
   if (g_notice[0] != '\0') {
     sendf(req, "<p class=note>%s</p>", g_notice);
     g_notice[0] = '\0';
   }
+}
+
+esp_err_t sendLoginPage(httpd_req_t* req) {
+  const uint32_t now = nowMs();
+  sendPageTop(req);
+  sendRaw(req, "<section><h2>Log in</h2>");
   if (g_lockout.locked(now)) {
     sendf(req, "<p class=note>Too many wrong passwords. Try again in %lu min.</p>",
           static_cast<unsigned long>(g_lockout.remainingMs(now) / 60000u + 1u));
   } else {
-    sendf(req, "<form method=post action=/login><p>Web password: <input type=password name=pw "
-               "autofocus autocomplete=current-password> <button>Log in</button></p></form>");
+    sendRaw(req, "<form method=post action=/login><p><label>Web page password<br>"
+                 "<input type=password name=pw autofocus autocomplete=current-password></label> "
+                 "<button class=go>Log in</button></p></form><p class=muted>This is the web page "
+                 "password, not the Wi-Fi password.</p>");
   }
-  sendf(req, "</body></html>");
+  sendRaw(req, "</section></body></html>");
   return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
-void formatSize(uint32_t bytes, char* out, size_t cap) {
-  if (bytes >= 1024u * 1024u) {
+void formatSize(uint64_t bytes, char* out, size_t cap) {
+  if (bytes >= 1024u * 1024u * 1024u) {
+    snprintf(out, cap, "%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024.0 * 1024.0));
+  } else if (bytes >= 1024u * 1024u) {
     snprintf(out, cap, "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
   } else {
     snprintf(out, cap, "%.1f KB", static_cast<double>(bytes) / 1024.0);
   }
 }
 
-// Upload with a progress line; the page reloads to show the result.
-constexpr const char* kUploadScript =
-    "<script>function up(n){var f=document.getElementById('fw'+n).files[0];if(!f)return;"
-    "var s=document.getElementById('st'+n);var x=new XMLHttpRequest();"
-    "x.upload.onprogress=function(e){s.textContent='Uploading '+Math.round(100*e.loaded/e.total)+"
-    "'%. Keep this page open.';};"
-    "x.onload=function(){s.textContent=x.responseText;setTimeout(function(){location.reload();},1500);};"
-    "x.onerror=function(){s.textContent='Upload failed: connection lost.';};"
-    "x.open('POST','/ota?node='+n);x.send(f);s.textContent='Uploading...';}</script>";
-
-void sendFirmwareSection(httpd_req_t* req, const ota_update::Status& ota_st) {
-  sendf(req, "<h3>Firmware update: Node A (this board)</h3>");
-  if (ota_st.pending_verify) {
-    sendf(req, "<p class=note>This firmware is new: it is kept once it has run for 60 s. A reset "
-               "before then goes back to the previous firmware.</p>");
-  }
-  if (ota_st.rolled_back) {
-    sendf(req, "<p class=muted>An earlier update was rolled back.</p>");
-  }
-  if (!ota_st.key_built_in) {
-    sendf(req, "<p class=note>This firmware has no signing key built in, so it accepts no "
-               "updates. Make the key once (PlatformIO &gt; Custom &gt; OTA: make signing key), "
-               "build, and flash it over USB.</p>");
-    return;
-  }
-  if (ota_st.installed) {
-    char build[24];
-    ota::formatBuild(ota_st.installed_build, build, sizeof(build));
-    sendf(req, "<p class=note>Build %s is installed and checked. It starts when Node A restarts."
-               "</p><form method=post action=/restart><button>Restart now</button></form>",
-          build);
-    return;
-  }
-  sendf(req, "<p>Choose <b>firmware_signed.bin</b> from the build folder. Only files signed with "
-             "your key, built for Node A and newer than this one are accepted.%s</p>",
-        ota_st.downgrade_allowed ? " Older builds are allowed once (ota allow-downgrade)." : "");
-  sendf(req, "<p><input type=file id=fwa accept=.bin> <button onclick=\"up('a')\">Install</button>"
-             "</p><p id=sta></p>");
-}
-
-// Node B and Node E: the file goes to Node A, which hands it on.
-void sendNodeUpdateSection(httpd_req_t* req) {
-  sendf(req, "<h3>Firmware update: the other boards</h3>");
-  char text[128];
+// One file box for every board: the script reads from the file which board it
+// is for (garage_page.h).
+void sendUpdateSection(httpd_req_t* req, const ota_update::Status& ota_st) {
+  sendRaw(req, "<section><h2>Update a board</h2>");
+  char text[192];
   node_updates::describe(text, sizeof(text));
   if (text[0] != '\0') sendf(req, "<p class=note>%s</p>", text);
   if (node_updates::inProgress()) {
-    sendRaw(req, "<p class=muted>This page refreshes by itself. Keep the key off and the power on."
-                 "</p><script>setTimeout(function(){location.reload();},3000);</script>");
+    sendRaw(req, "<p>Leave the power on and the ignition off. This page refreshes by itself.</p>"
+                 "<script>setTimeout(function(){location.href='/';},3000);</script></section>");
     return;
   }
-  sendf(req, "<p>Choose the board's own <b>firmware_signed.bin</b>. The board fetches it from here "
-             "and checks your signature itself.</p>");
-  static constexpr struct {
-    char id;
-    const char* name;
-  } kBoards[] = {{'b', "Dash (node_b)"}, {'e', "Knock node (node_e)"}};
-  for (const auto& b : kBoards) {
-    sendf(req, "<p>%s: <input type=file id=fw%c accept=.bin> <button onclick=\"up('%c')\">Install"
-               "</button></p><p id=st%c></p>",
-          b.name, b.id, b.id, b.id);
+  if (ota_st.pending_verify) {
+    sendRaw(req, "<p class=note>The engine node is trying out its new firmware. Leave the power on "
+                 "for a minute: if it restarts before then, it goes back to the old one.</p>");
   }
+  if (ota_st.rolled_back) {
+    sendRaw(req, "<p class=note>An earlier engine node update did not run cleanly, so it went back "
+                 "to the firmware it had before.</p>");
+  }
+  if (ota_st.installed) {
+    sendf(req, "<p class=note>The engine node's new firmware is ready (built <span data-t=%lu>"
+               "</span>). Restart it to finish. Wi-Fi turns off when it restarts.</p>"
+               "<form method=post action=/restart><button class=go>Restart the engine node"
+               "</button></form></section>",
+          static_cast<unsigned long>(ota_st.installed_build));
+    return;
+  }
+  if (!ota_st.key_built_in) {
+    sendRaw(req, "<p class=note>The engine node can't take updates yet, because its firmware "
+                 "doesn't know your signing key. Upload node_a once with the USB cable from the PC "
+                 "that has the key.</p>");
+  }
+  if (ota_st.downgrade_allowed) {
+    sendRaw(req, "<p class=note>The engine node will accept an older build once.</p>");
+  }
+  sendRaw(req, "<p>Choose the file from the <b>updates</b> folder in your project. The page works "
+               "out which board it is for.</p>"
+               "<p><input type=file id=fw accept=.bin aria-label=\"Update file\"></p>"
+               "<p id=msg role=status></p><p><button id=go class=go disabled>Install</button></p>"
+               "<details><summary>How do I make the file?</summary><ol>"
+               "<li>In VS Code, click the PlatformIO icon (the ant head).</li>"
+               "<li>Open the board: <b>node_a</b> is the engine node, <b>node_b</b> the dash, "
+               "<b>node_e</b> the knock node.</li>"
+               "<li>Click <b>General</b>, then <b>Build</b>. The check mark at the bottom of VS "
+               "Code may build a different board.</li>"
+               "<li>The file is in the <b>updates</b> folder, named after the board and the time "
+               "you built it.</li></ol></details></section>");
 }
 
-esp_err_t sendMainPage(httpd_req_t* req) {
-  commonHeaders(req);
-  httpd_resp_set_type(req, "text/html");
-  const Status st = status();
-  const logger::Stats log = logger::stats();
-  const ota_update::Status ota_st = ota_update::status();
-  char build[24];
-  ota::formatBuild(ota_st.running.build, build, sizeof(build));
-  sendf(req, "<!DOCTYPE html><html><head><meta name=viewport content=\"width=device-width\">"
-             "<title>P914 Node A</title>%s</head><body><h2>P914 Node A: SD card logs</h2>",
-        kStyle);
-  if (g_notice[0] != '\0') {
-    sendf(req, "<p class=note>%s</p>", g_notice);
-    g_notice[0] = '\0';
-  }
-  sendf(req, "<p class=muted>Firmware build %s (%s), CAN protocol %u. Logger: %s (%s), %lu KiB "
-             "free. Wi-Fi closes in %lu min, or at once if the key goes on or the engine turns.</p>",
-        build, ota_st.partition, p914::kProtocolVersion, logger::stateName(log.state),
-        logger::detailName(log.detail), static_cast<unsigned long>(log.free_kib),
-        static_cast<unsigned long>(st.remaining_s / 60u + 1u));
-
+void sendLogSection(httpd_req_t* req) {
+  sendRaw(req, "<section><h2>Drive logs</h2>");
   size_t count = 0;
   size_t total = 0;
   logger::CardAccess a = logger::listLogs(g_files, cfg::kGarageListMax, count, total);
@@ -273,45 +246,70 @@ esp_err_t sendMainPage(httpd_req_t* req) {
     vTaskDelay(pdMS_TO_TICKS(20));
     a = logger::listLogs(g_files, cfg::kGarageListMax, count, total);
   }
-  if (a != logger::CardAccess::kOk) {
-    sendf(req, "<p class=note>Cannot read the card: %s.</p>", logger::accessName(a));
-  } else if (count == 0) {
-    sendf(req, "<p>No logs on the card yet.</p>");
-  } else {
-    sendf(req, "<p>%u logs on the card%s. Newest first. Open a log with candump, SavvyCAN or "
-               "python-can and decode it with docs/p914.dbc.</p>"
-               "<table><tr><th>Log</th><th>Size</th><th>Note</th><th></th></tr>",
-          static_cast<unsigned>(total), total > count ? " (only the newest are listed)" : "");
-    for (size_t i = 0; i < count; ++i) {
-      const logger::LogFileInfo& f = g_files[i];
-      char size[16];
-      formatSize(f.bytes, size, sizeof(size));
-      char txt[64] = "-";
-      if (f.has_info) {
-        snprintf(txt, sizeof(txt), "<a href=\"/dl?f=LOG%05lu.TXT\">.TXT</a>",
-                 static_cast<unsigned long>(f.number));
-      }
-      if (f.current) {
-        sendf(req, "<tr><td><a href=\"/dl?f=LOG%05lu.LOG\">LOG%05lu.LOG</a></td><td>%s</td>"
-                   "<td>%s</td><td>recording</td></tr>",
-              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number), size, txt);
-      } else {
-        sendf(req, "<tr><td><a href=\"/dl?f=LOG%05lu.LOG\">LOG%05lu.LOG</a></td><td>%s</td>"
-                   "<td>%s</td><td><form method=post action=/delete "
-                   "onsubmit=\"return confirm('Delete LOG%05lu.LOG and its note?')\">"
-                   "<input type=hidden name=f value=LOG%05lu.LOG><button>Delete</button></form>"
-                   "</td></tr>",
-              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number), size, txt,
-              static_cast<unsigned long>(f.number), static_cast<unsigned long>(f.number));
-      }
-    }
-    sendf(req, "</table>");
+  if (a == logger::CardAccess::kNoCard) {
+    sendRaw(req, "<p>No SD card found in the engine node. If there is one, check that it is pushed "
+                 "in.</p></section>");
+    return;
   }
-  sendRaw(req, kUploadScript);
-  sendFirmwareSection(req, ota_st);
-  sendNodeUpdateSection(req);
-  sendf(req, "<form method=post action=/logout><p><button>Log out</button></p></form>"
-             "</body></html>");
+  if (a != logger::CardAccess::kOk) {
+    sendf(req, "<p class=note>The SD card could not be read (%s). Reload the page to try again.</p>"
+               "</section>",
+          logger::accessName(a));
+    return;
+  }
+  if (count == 0) {
+    sendRaw(req, "<p>No logs on the card yet.</p></section>");
+    return;
+  }
+  sendf(req, "<p>%u on the card, newest first%s. Click a log to download it.</p>"
+             "<table><tr><th>Log</th><th>Size</th><th>Notes</th><th></th></tr>",
+        static_cast<unsigned>(total), total > count ? " (only the newest are listed)" : "");
+  for (size_t i = 0; i < count; ++i) {
+    const logger::LogFileInfo& f = g_files[i];
+    const unsigned long n = static_cast<unsigned long>(f.number);
+    char size[16];
+    formatSize(f.bytes, size, sizeof(size));
+    char txt[64] = "";
+    if (f.has_info) snprintf(txt, sizeof(txt), "<a href=\"/dl?f=LOG%05lu.TXT\">Notes</a>", n);
+    sendf(req, "<tr><td><a href=\"/dl?f=LOG%05lu.LOG\">LOG%05lu</a></td><td>%s</td><td>%s</td>", n,
+          n, size, txt);
+    if (f.current) {
+      sendRaw(req, "<td>Recording now</td></tr>");
+    } else {
+      sendf(req, "<td><form method=post action=/delete onsubmit=\"return confirm('Delete LOG%05lu "
+                 "and its notes? This cannot be undone.')\"><input type=hidden name=f "
+                 "value=LOG%05lu.LOG><button>Delete</button></form></td></tr>",
+            n, n);
+    }
+  }
+  sendRaw(req, "</table><details><summary>How do I open a log?</summary><p>Use SavvyCAN, and load "
+               "<b>docs/p914.dbc</b> from your project so it shows names instead of numbers."
+               "</p></details></section>");
+}
+
+esp_err_t sendMainPage(httpd_req_t* req) {
+  const Status st = status();
+  const logger::Stats log = logger::stats();
+  const ota_update::Status ota_st = ota_update::status();
+  sendPageTop(req);
+  sendf(req, "<p class=muted>Wi-Fi turns off in about %lu min, or right away if the ignition goes "
+             "on or the engine turns.</p>",
+        static_cast<unsigned long>(st.remaining_s / 60u + 1u));
+  sendUpdateSection(req, ota_st);
+  sendLogSection(req);
+  char free_space[16];
+  formatSize(static_cast<uint64_t>(log.free_kib) * 1024u, free_space, sizeof(free_space));
+  sendf(req, "<details class=muted><summary>Technical details</summary><p>Engine node (Node A) "
+             "firmware built <span data-t=%lu></span>, slot %s. CAN protocol %u. "
+             "Logger: %s (%s). Card space free: %s.</p></details>",
+        static_cast<unsigned long>(ota_st.running.build), ota_st.partition, p914::kProtocolVersion,
+        logger::stateName(log.state), logger::detailName(log.detail), free_space);
+  sendRaw(req, "<form method=post action=/logout><p><button>Log out</button></p></form>");
+  sendf(req, "<script>var run=%lu,older=%s,haskey=%s;</script>",
+        static_cast<unsigned long>(ota_st.running.build), ota_st.downgrade_allowed ? "true" : "false",
+        ota_st.key_built_in ? "true" : "false");
+  sendRaw(req, garage_page::kScript);
+  sendRaw(req, "</body></html>");
   return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
@@ -341,7 +339,7 @@ esp_err_t handleLogin(httpd_req_t* req) {
     if (g_lockout.fail(now)) {
       Serial.println("[WIFI] web page locked for 15 min after 5 wrong passwords");
     }
-    snprintf(g_notice, sizeof(g_notice), "Wrong password.");
+    snprintf(g_notice, sizeof(g_notice), "Wrong password. Use the web page password, not the Wi-Fi one.");
     return redirectHome(req);
   }
   g_lockout.succeed();
@@ -450,7 +448,7 @@ esp_err_t handleDelete(httpd_req_t* req) {
   bool info_file = false;
   if (!readBody(req, body, sizeof(body)) || !garage::formValue(body, "f", name, sizeof(name)) ||
       !garage::parseFileRequest(name, number, info_file) || info_file) {
-    snprintf(g_notice, sizeof(g_notice), "Nothing deleted: bad request.");
+    snprintf(g_notice, sizeof(g_notice), "Nothing was deleted. Reload the page and try again.");
     return redirectHome(req);
   }
   logger::CardAccess a = logger::deleteLog(number);
@@ -460,10 +458,10 @@ esp_err_t handleDelete(httpd_req_t* req) {
     a = logger::deleteLog(number);
   }
   if (a == logger::CardAccess::kOk) {
-    snprintf(g_notice, sizeof(g_notice), "Deleted LOG%05lu.LOG.", static_cast<unsigned long>(number));
+    snprintf(g_notice, sizeof(g_notice), "Deleted LOG%05lu.", static_cast<unsigned long>(number));
     Serial.printf("[WIFI] deleted LOG%05lu.LOG\r\n", static_cast<unsigned long>(number));
   } else {
-    snprintf(g_notice, sizeof(g_notice), "LOG%05lu.LOG not deleted: %s.",
+    snprintf(g_notice, sizeof(g_notice), "LOG%05lu was not deleted: %s.",
              static_cast<unsigned long>(number), logger::accessName(a));
   }
   return redirectHome(req);
@@ -522,19 +520,19 @@ bool receiveFile(httpd_req_t* req, bool (*write)(const uint8_t*, size_t)) {
 esp_err_t handleNodeOta(httpd_req_t* req, uint8_t node) {
   const char* why = "";
   if (!node_updates::startUpload(node, req->content_len, &why)) {
-    snprintf(g_notice, sizeof(g_notice), "Not sent: %s.", why);
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.", why);
     return replyText(req, "400 Bad Request", g_notice);
   }
   if (!receiveFile(req, &node_updates::writeUpload)) {
     node_updates::abortUpload();
-    snprintf(g_notice, sizeof(g_notice), "Not sent: the upload stopped before the end.");
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: the upload stopped before the end.");
     return ESP_FAIL;  // closes the connection; the browser reports the failure
   }
   if (!node_updates::finishUpload(ssidSuffix(), nowMs(), &why)) {
-    snprintf(g_notice, sizeof(g_notice), "Not sent: %s.", why);
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.", why);
     return replyText(req, "400 Bad Request", g_notice);
   }
-  return replyText(req, "200 OK", "Uploaded. Telling the board to fetch it...");
+  return replyText(req, "200 OK", "File received. Telling the board to fetch it...");
 }
 
 // The file for the node being updated. No login: the node has no web
@@ -561,23 +559,23 @@ esp_err_t handleNodeImage(httpd_req_t* req) {
 
 esp_err_t handleOta(httpd_req_t* req) {
   noteRequest();
-  if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "Log in first.");
+  if (!loggedIn(req) || !g_open) return replyText(req, "403 Forbidden", "You were logged out. Reload the page and log in.");
   struct Busy {
     Busy() { g_updating = true; }
     ~Busy() { g_updating = false; }
   } busy;
   const uint8_t node = nodeOf(req);
-  if (node == 0) return replyText(req, "400 Bad Request", "Which board?");
+  if (node == 0) return replyText(req, "400 Bad Request", "Nothing was installed: the page did not say which board. Reload it and try again.");
   if (node != p914::kNodeEngine) return handleNodeOta(req, node);
   ota_update::Result why = ota_update::Result::kOk;
   if (!ota_update::startUpload(req->content_len, why)) {
-    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(why));
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.", ota_update::resultName(why));
     return replyText(req, "400 Bad Request", g_notice);
   }
   const bool ok = receiveFile(req, &ota_update::writeUpload);
   if (!ok) {
     ota_update::abortUpload();
-    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.",
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.",
              ota_update::resultName(ota_update::Result::kIncomplete));
     return ESP_FAIL;  // closes the connection; the browser reports the failure
   }
@@ -585,28 +583,32 @@ esp_err_t handleOta(httpd_req_t* req) {
   ota::ImageInfo cand;
   const ota_update::Result r = ota_update::finishUpload(verdict, cand);
   if (r == ota_update::Result::kRejected) {
-    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota::verdictName(verdict));
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.", ota::verdictName(verdict));
   } else if (r != ota_update::Result::kOk) {
-    snprintf(g_notice, sizeof(g_notice), "Not installed: %s.", ota_update::resultName(r));
+    snprintf(g_notice, sizeof(g_notice), "Nothing was installed: %s.", ota_update::resultName(r));
   } else {
-    char build[24];
-    ota::formatBuild(cand.build, build, sizeof(build));
-    snprintf(g_notice, sizeof(g_notice), "Installed build %s. Click Restart now to start it.", build);
+    // The page shows its own note until the restart.
+    return replyText(req, "200 OK", "Installed. One step left: restart the engine node.");
   }
-  return replyText(req, r == ota_update::Result::kOk ? "200 OK" : "400 Bad Request", g_notice);
+  return replyText(req, "400 Bad Request", g_notice);
 }
 
 esp_err_t handleRestart(httpd_req_t* req) {
   noteRequest();
   if (!loggedIn(req) || !g_open || !ota_update::status().installed) return redirectHome(req);
-  g_restart = true;
   commonHeaders(req);
   httpd_resp_set_type(req, "text/html");
-  return httpd_resp_send(req,
-                         "<!DOCTYPE html><html><body><p>Node A is restarting into the new "
-                         "firmware. Wi-Fi goes off now; start a new session (wifi on) to check "
-                         "it. The new firmware is kept after 60 s of running.</p></body></html>",
-                         HTTPD_RESP_USE_STRLEN);
+  sendRaw(req, "<!DOCTYPE html><html lang=en><head><meta name=viewport "
+               "content=\"width=device-width\"><title>Restarting</title>");
+  sendRaw(req, garage_page::kStyle);
+  sendRaw(req, "</head><body><h1>Restarting the engine node</h1><section><p>Wi-Fi turns off now. Leave "
+               "the power on for a minute while the engine node tries out its new firmware. If "
+               "something is wrong with it, it goes back to the old one by itself.</p><p>To use this "
+               "page again, tick Wi-Fi on the dash (Settings, then Wi-Fi) and rejoin the car's "
+               "Wi-Fi.</p></section></body></html>");
+  const esp_err_t sent = httpd_resp_send_chunk(req, nullptr, 0);
+  g_restart = true;  // only now: the garage task closes the page at once
+  return sent;
 }
 
 bool startServer() {
