@@ -40,7 +40,7 @@ void begin(FrameSink sink) { g_sink = sink; }
 
 bool startUpload(uint8_t node, size_t total_bytes, const char** why) {
   if (!p914::takesUpdates(node)) {
-    *why = "that node takes no updates over Wi-Fi";
+    *why = "that board is not updated over Wi-Fi";
     return false;
   }
   if (active()) {
@@ -49,7 +49,7 @@ bool startUpload(uint8_t node, size_t total_bytes, const char** why) {
   }
   if (total_bytes <= cfg::kOtaSignatureBytes + ota::kRecordLen ||
       total_bytes > cfg::kNodeUpdateMaxBytes) {
-    *why = "wrong file size";
+    *why = "the file is empty or too big";
     return false;
   }
   freeFile();
@@ -120,7 +120,7 @@ void service(uint32_t now_ms) {
   if (send && g_sink != nullptr) g_sink(frame);
   if (copy.state() == g_printed) return;
   g_printed = copy.state();
-  char text[128];
+  char text[192];
   copy.describe(text, sizeof(text));
   if (text[0] != '\0') Serial.printf("[OTA] %s\r\n", text);
 }

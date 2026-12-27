@@ -42,6 +42,27 @@ void Value::set(const dash::ValueView& v, const char* unit_text) {
   setVisible(bang, v.tone == dash::Tone::kFault);
 }
 
+lv_obj_t* settingCheckbox(lv_obj_t* parent, const char* text) {
+  lv_obj_t* cb = lv_checkbox_create(parent);
+  lv_checkbox_set_text_static(cb, text);
+  lv_obj_set_style_text_font(cb, &dash_text_18, LV_PART_MAIN);
+  lv_obj_set_style_text_color(cb, hex(colour::kAccent), LV_PART_MAIN);
+  lv_obj_set_style_pad_column(cb, 12, LV_PART_MAIN);
+  // The dash fonts have no tick symbol: take it from the LVGL default font.
+  lv_obj_set_style_text_font(cb, LV_FONT_DEFAULT, LV_PART_INDICATOR);
+  lv_obj_set_style_pad_all(cb, 6, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(cb, hex(colour::kUnlit), LV_PART_INDICATOR);
+  lv_obj_set_style_border_color(cb, hex(colour::kText), LV_PART_INDICATOR);
+  // Part and state are different enum types: combine them as a selector.
+  const lv_style_selector_t checked = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) |
+                                      static_cast<lv_style_selector_t>(LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(cb, hex(colour::kGreen), checked);
+  lv_obj_set_style_border_color(cb, hex(colour::kGreen), checked);
+  lv_obj_set_style_text_color(cb, hex(colour::kBg), checked);
+  lv_obj_set_ext_click_area(cb, 16);  // still an easy finger target
+  return cb;
+}
+
 lv_obj_t* actionButton(lv_obj_t* parent, const char* text, int32_t x, int32_t y, bool primary) {
   lv_obj_t* b = lv_button_create(parent);
   lv_obj_set_size(b, 116, 40);

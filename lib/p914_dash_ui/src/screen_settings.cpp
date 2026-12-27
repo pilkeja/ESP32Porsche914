@@ -39,24 +39,7 @@ void SettingsPage::create(lv_obj_t* parent, DashUi& ui) {
   lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_VALUE_CHANGED, this);
   lv_obj_add_event_cb(screen_slider_, &SettingsPage::onSlider, LV_EVENT_RELEASED, this);
 
-  // The label is part of the checkbox, so tapping the words works too.
-  checkbox_ = lv_checkbox_create(root);
-  lv_checkbox_set_text_static(checkbox_, "SHIFT LIGHT");
-  lv_obj_set_style_text_font(checkbox_, &dash_text_18, LV_PART_MAIN);
-  lv_obj_set_style_text_color(checkbox_, hex(colour::kAccent), LV_PART_MAIN);
-  lv_obj_set_style_pad_column(checkbox_, 12, LV_PART_MAIN);
-  // The dash fonts have no tick symbol: take it from the LVGL default font.
-  lv_obj_set_style_text_font(checkbox_, LV_FONT_DEFAULT, LV_PART_INDICATOR);
-  lv_obj_set_style_pad_all(checkbox_, 6, LV_PART_INDICATOR);
-  lv_obj_set_style_bg_color(checkbox_, hex(colour::kUnlit), LV_PART_INDICATOR);
-  lv_obj_set_style_border_color(checkbox_, hex(colour::kText), LV_PART_INDICATOR);
-  // Part and state are different enum types: combine them as a selector.
-  const lv_style_selector_t checked = static_cast<lv_style_selector_t>(LV_PART_INDICATOR) |
-                                      static_cast<lv_style_selector_t>(LV_STATE_CHECKED);
-  lv_obj_set_style_bg_color(checkbox_, hex(colour::kGreen), checked);
-  lv_obj_set_style_border_color(checkbox_, hex(colour::kGreen), checked);
-  lv_obj_set_style_text_color(checkbox_, hex(colour::kBg), checked);
-  lv_obj_set_ext_click_area(checkbox_, 16);  // still an easy finger target
+  checkbox_ = settingCheckbox(root, "SHIFT LIGHT");
   lv_obj_align(checkbox_, LV_ALIGN_CENTER, 0, -68);
   lv_obj_add_event_cb(checkbox_, &SettingsPage::onCheckbox, LV_EVENT_VALUE_CHANGED, this);
 

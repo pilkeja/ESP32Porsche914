@@ -264,14 +264,14 @@ void wifiTests(const dash::DashView& v) {
   g_ui->setWifi(dash::WifiView{});
   open(Screen::kWifi, v);
   tap(240, 148);
-  check("Wi-Fi switch on is reported", count(UiEvent::kWifiOn) == 1);
+  check("Wi-Fi checkbox on is reported", count(UiEvent::kWifiOn) == 1);
   g_ui->setWifi(dash::WifiView{});  // Node A says it is still off
-  check("showing Node A's answer is not a switch", count(UiEvent::kWifiOff) == 0);
+  check("showing Node A's answer is not a tap", count(UiEvent::kWifiOff) == 0);
   dash::WifiView on;
   on.on = true;
   g_ui->setWifi(on);
   tap(240, 148);
-  check("Wi-Fi switch off is reported", count(UiEvent::kWifiOff) == 1);
+  check("Wi-Fi checkbox off is reported", count(UiEvent::kWifiOff) == 1);
   tap(240, 410);
   check("Wi-Fi BACK returns to Settings", g_ui->current() == Screen::kSettings);
 }

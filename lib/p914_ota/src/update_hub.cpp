@@ -91,44 +91,44 @@ void UpdateHub::describe(char* out, size_t cap) const {
   const char* who = offer_.target == p914::kNodeDash ? "The dash" : "The knock node";
   switch (state_) {
     case State::kIdle: snprintf(out, cap, "%s", ""); return;
-    case State::kOffering: snprintf(out, cap, "%s has been told; waiting for its answer.", who); return;
+    case State::kOffering: snprintf(out, cap, "%s: waiting for it to answer.", who); return;
     case State::kRunning:
       if (last_.stage == p914::UpdateStage::kDownloading) {
-        snprintf(out, cap, "%s is downloading: %u%%.", who, static_cast<unsigned>(last_.percent));
+        snprintf(out, cap, "%s is copying the update: %u%%.", who, static_cast<unsigned>(last_.percent));
       } else {
-        snprintf(out, cap, "%s is joining the hotspot.", who);
+        snprintf(out, cap, "%s is joining the car's Wi-Fi.", who);
       }
       return;
     case State::kRestarting:
-      snprintf(out, cap, "%s installed it and is restarting. It is kept after 60 s of running.", who);
+      snprintf(out, cap, "%s has the update and is restarting. It is finished once it has run for a minute.", who);
       return;
-    case State::kDone: snprintf(out, cap, "%s runs the new firmware.", who); return;
+    case State::kDone: snprintf(out, cap, "Done. %s is running the new firmware.", who); return;
     case State::kFailed:
       if (last_.stage == p914::UpdateStage::kRolledBack) {
-        snprintf(out, cap, "%s went back to its old firmware: the new one did not run cleanly.", who);
+        snprintf(out, cap, "%s went back to its old firmware, because the new one did not run cleanly.", who);
       } else {
-        snprintf(out, cap, "%s did not install it: %s.", who, updateFailName(last_.fail));
+        snprintf(out, cap, "%s was not updated: %s.", who, updateFailName(last_.fail));
       }
       return;
-    case State::kNoAnswer: snprintf(out, cap, "%s did not answer. Is it powered and on CAN?", who); return;
-    case State::kWentQuiet: snprintf(out, cap, "%s went quiet during the update.", who); return;
-    case State::kStopped: snprintf(out, cap, "%s: stopped, the Wi-Fi session ended.", who); return;
+    case State::kNoAnswer: snprintf(out, cap, "%s did not answer, so it was not updated. Check that it has power and is connected to the CAN bus.", who); return;
+    case State::kWentQuiet: snprintf(out, cap, "%s stopped answering during the update. Check whether it started normally, then try again.", who); return;
+    case State::kStopped: snprintf(out, cap, "%s was not updated, because Wi-Fi turned off first.", who); return;
   }
   snprintf(out, cap, "%s", "?");
 }
 
 const char* updateFailName(p914::UpdateFail f) {
   switch (f) {
-    case p914::UpdateFail::kNone: return "no reason given";
-    case p914::UpdateFail::kBoardFailed: return "its board check failed";
+    case p914::UpdateFail::kNone: return "it gave no reason";
+    case p914::UpdateFail::kBoardFailed: return "its startup check failed";
     case p914::UpdateFail::kEngine: return "it sees the engine turning or the car moving";
-    case p914::UpdateFail::kNoPassword: return "the Wi-Fi password is not set on it (wifi pass set, over USB)";
-    case p914::UpdateFail::kNoKey: return "its firmware has no signing key built in";
-    case p914::UpdateFail::kJoin: return "it could not join the hotspot (same password on both boards?)";
-    case p914::UpdateFail::kDownload: return "the download stopped";
-    case p914::UpdateFail::kWrongFile: return "the file is not for this node";
-    case p914::UpdateFail::kNotNewer: return "it is not newer than what it runs";
-    case p914::UpdateFail::kBadSignature: return "bad signature";
+    case p914::UpdateFail::kNoPassword: return "it doesn't have the Wi-Fi password yet. Connect it by USB and type wifi pass set";
+    case p914::UpdateFail::kNoKey: return "its firmware doesn't know your signing key yet. Upload to it once with the USB cable";
+    case p914::UpdateFail::kJoin: return "it could not join the car's Wi-Fi. It needs the same Wi-Fi password as the engine node";
+    case p914::UpdateFail::kDownload: return "the copy stopped partway. Try again";
+    case p914::UpdateFail::kWrongFile: return "the file is for a different board";
+    case p914::UpdateFail::kNotNewer: return "it already runs this build or a newer one. Build again, then choose the new file";
+    case p914::UpdateFail::kBadSignature: return "the file is not signed with your key";
     case p914::UpdateFail::kFlash: return "it could not write the new firmware";
   }
   return "unknown reason";

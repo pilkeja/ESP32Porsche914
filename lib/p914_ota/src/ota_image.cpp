@@ -102,12 +102,12 @@ Verdict checkImage(const ImageScanner& scan, const ImageInfo& running, bool allo
 const char* verdictName(Verdict v) {
   switch (v) {
     case Verdict::kOk: return "ok";
-    case Verdict::kNoRecord: return "not a P914 node firmware (no image record)";
-    case Verdict::kSeveral: return "more than one image record";
-    case Verdict::kBadRecord: return "damaged image record";
-    case Verdict::kWrongNode: return "built for another node";
-    case Verdict::kWrongChip: return "built for another chip";
-    case Verdict::kNotNewer: return "not newer than the running firmware (ota allow-downgrade to allow)";
+    case Verdict::kNoRecord: return "that is not a board update file";
+    case Verdict::kSeveral: return "the file is damaged (more than one image record)";
+    case Verdict::kBadRecord: return "the file is damaged (bad image record)";
+    case Verdict::kWrongNode: return "the file is for a different board";
+    case Verdict::kWrongChip: return "the file is for a different chip";
+    case Verdict::kNotNewer: return "the board already runs this build or a newer one. Build again, then choose the new file";
   }
   return "?";
 }

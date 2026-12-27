@@ -76,7 +76,7 @@ void test_good_update() {
   TEST_ASSERT_FALSE(hub.poll(2000, f));  // answered: no more offers
   hub.onFrame(statusFrame(p914::kNodeDash, UpdateStage::kDownloading, UpdateFail::kNone, 42), 2000);
   hub.describe(text, sizeof(text));
-  TEST_ASSERT_EQUAL_STRING("The dash is downloading: 42%.", text);
+  TEST_ASSERT_EQUAL_STRING("The dash is copying the update: 42%.", text);
   TEST_ASSERT_TRUE(hub.active());
   hub.onFrame(statusFrame(p914::kNodeDash, UpdateStage::kRestarting), 3000);
   TEST_ASSERT_FALSE(hub.active());  // it left the hotspot
@@ -97,7 +97,7 @@ void test_failures() {
   hub.onFrame(statusFrame(p914::kNodeKnock, UpdateStage::kFailed, UpdateFail::kBadSignature), 10);
   TEST_ASSERT_EQUAL(State::kFailed, hub.state());
   hub.describe(text, sizeof(text));
-  TEST_ASSERT_NOT_NULL(strstr(text, "bad signature"));
+  TEST_ASSERT_NOT_NULL(strstr(text, "not signed with your key"));
 
   hub.offer(p914::kNodeKnock, 1000, 1, 100);
   hub.onFrame(statusFrame(p914::kNodeKnock, UpdateStage::kRestarting), 200);

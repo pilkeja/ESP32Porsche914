@@ -1,6 +1,6 @@
 # Wi-Fi and Updates (garage only)
 
-> **Plan approved on 15 Dec 2026, all recommendations taken.** All five steps are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, the switch on the dash, and updates for the dash and knock node. The last two have not been tried on the real boards yet, and Wokwi can't show them end to end. You can try the first three in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The car power supply is designed but not built yet. The detailed spec is `docs/wifi_service.md` in the repository.
+> **Plan approved on 15 Dec 2026, all recommendations taken.** All five steps are built: a garage session and log download on Node A, signed firmware updates for Node A, the key-off power handling, the checkbox on the dash, and updates for the dash and knock node. On 26 Dec 2026 the hotspot, the page and a wireless dash update worked on the real boards. Wireless updates of Node A and the knock node have not been tried yet. You can try the first three in Wokwi ([[Testing in Wokwi|Testing-in-Wokwi]], sections 14 to 16). The car power supply is designed but not built yet. The detailed spec is `docs/wifi_service.md` in the repository.
 
 Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs:
 
@@ -15,7 +15,7 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 
 ## How a garage session would work
 
-1. Ask for Wi-Fi: on the dash (Settings > Wi-Fi), or with the `wifi on` command over USB.
+1. Ask for Wi-Fi: tick **WI-FI** on the dash (Settings > Wi-Fi), or with the `wifi on` command over USB.
 2. Turn the key off if it isn't already (the dash tells you if that's what it's waiting for). Node A starts its own little Wi-Fi network called `P914-` plus four letters/digits.
    While Wi-Fi is on or waiting, every dash screen shows a small Wi-Fi symbol next to the security shield: **amber** = waiting for the key or engine, **white** = on, nobody connected, **green** = a phone or PC is connected. It can take about 4 seconds to follow. No symbol means Wi-Fi is off.
 3. Join it from your phone or PC with the Wi-Fi password you set on the board, then open `http://192.168.4.1/` and log in with the web password.
@@ -24,7 +24,7 @@ Every ESP32 in the car has Wi-Fi built in. This plan uses it for two garage jobs
 
 There are no default passwords: Wi-Fi won't start until you've set both passwords over USB (`wifi pass set` for the Wi-Fi, `wifi webpass set` for the page). They're never stored in the project files, and the board only keeps a scrambled (hashed) copy of the web password.
 
-On the page you'll see every log on the card (newest first, the one being recorded marked), and you can download a log or its little note file, or delete an old log after confirming. The log being recorded can be downloaded up to the last second but not deleted. Five wrong passwords lock the page for 15 minutes.
+Under **Drive logs** you'll see every log on the card (newest first, the one being recorded marked), and you can download a log or its little note file, or delete an old log after confirming. The log being recorded can be downloaded up to the last second but not deleted. Five wrong passwords lock the page for 15 minutes.
 
 ## Keeping updates safe
 
@@ -42,11 +42,11 @@ On the page you'll see every log on the card (newest first, the one being record
 
 **Every update:**
 
-1. Build with the check-mark button. Next to the normal `firmware.bin`, the build now also makes `firmware_signed.bin` in `.pio/build/node_a/`. That's the file to upload.
-2. Start a garage session and log in to the page as usual.
-3. Under **Firmware**, pick `firmware_signed.bin` and press **Upload**. A progress bar shows how far it is. Node A writes it into its spare firmware slot while the current firmware keeps running.
+1. Build the board: PlatformIO icon (the ant head) > **node_a > General > Build**. Use this rather than the ✓ at the bottom of VS Code: the ✓ may be set to a different board, and then the file you wanted doesn't change. You don't need Clean first.
+2. The build puts the finished file in the **updates** folder of your project, named after the board and the time you built it, for example `engine_2026-12-27_11-20-05.bin`. Only the newest file per board is kept there. (Uploading over USB builds too, so it also replaces the file with the one the board now runs. Build again before a wireless update.)
+3. Start a garage session and log in. Under **Update a board**, choose that file. The page tells you which board it's for and when it was built, and warns you if it's the wrong kind of file. Press **Install**. The page shows how far it is while Node A writes the file into its spare firmware slot; the current firmware keeps running.
 4. Before the new firmware is made bootable, Node A checks that the file is for Node A, is newer than what's running, and carries your signature. Anything else is refused and nothing changes.
-5. Press **Restart now**. Node A starts the new firmware, runs its board check, and keeps it only after a minute of running cleanly with CAN up. If the new firmware fails the check, crashes or loses power before that minute, Node A goes back to the old firmware by itself, and the page tells you an update was rolled back.
+5. Press **Restart the engine node**. Node A starts the new firmware, runs its board check, and keeps it only after a minute of running cleanly with CAN up. If the new firmware fails the check, crashes or loses power before that minute, Node A goes back to the old firmware by itself, and the page tells you an update was rolled back.
 
 To go back to an older version on purpose, type `ota allow-downgrade` over USB first; it counts for the next update only. `ota status` shows which build is running, from which slot, and whether it's still waiting to be confirmed.
 
@@ -62,9 +62,9 @@ You still only connect to Node A. You upload the file there, and Node A passes i
 
 **Every update:**
 
-1. Build the board's env. The file to upload is `firmware_signed.bin` in `.pio/build/node_b/` or `.pio/build/node_e/`.
+1. Build the board: **node_b > General > Build** for the dash, **node_e > General > Build** for the knock node. The file lands in the **updates** folder as `dash_...bin` or `knock_...bin`.
 2. Start a garage session and log in to the page. The board you're updating must be powered and on the CAN bus, with Node A in live mode.
-3. Under **Firmware update: the other boards**, pick the file for that board and press its upload button. Node A refuses a file made for a different board.
+3. Under **Update a board**, choose the file. The button changes to say which board it will update, such as **Install on the dash**. Press it.
 4. The page shows each stage: joining, downloading, restarting. It can be slow to answer while the board downloads.
 5. The board restarts and keeps the new firmware after a minute of running cleanly. Otherwise it goes back to the old one, and the page says so.
 
@@ -95,7 +95,7 @@ Nothing cuts that power on its own. The session's own time limits end Wi-Fi, but
 1. Garage session and log download on Node A (testable in Wokwi and on the bench). **Built.**
 2. Signed firmware updates for Node A. **Built.**
 3. Ignition sense and key-off handling. **Built in the firmware;** the car supply is designed but not built.
-4. The dash's Wi-Fi switch, which also shows the network name to join. **Built,** not yet tried on the boards.
-5. Updates for the dash and knock node through Node A. **Built,** not yet tried on the boards.
+4. The dash's Wi-Fi checkbox, which also shows the network name to join. **Built.**
+5. Updates for the dash and knock node through Node A. **Built;** the dash worked on the real boards, the knock node is still to try.
 
 In Wokwi, the simulator can't make a Wi-Fi hotspot, so the test version joins Wokwi's own simulated network instead and you open the page at `http://localhost:8180` in your PC's browser while the simulation runs.
