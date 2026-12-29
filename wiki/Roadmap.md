@@ -17,6 +17,7 @@ Work is grouped into GitHub [milestones](https://github.com/pilkeja/ESP32Porsche
 | **M12 Tuning data (air and fuel)** | Air pressure, temperature, humidity and the fuel blend in every log | Built (PR 58); the real sensor and its mounting spot are still to be tried |
 | **M13 More engine sensors** | Exhaust temperature for cylinders 3&4 and transmission temperature | Built (PR 66), with a transmission temperature alert on the dash (warning at 250 F, critical at 275 F); the parts and the gearbox port are still open |
 | **M14 Supply monitor** | Volts and amps feeding the telemetry boards, shown on the dash's Diagnostics screen ([[Sensors]]) | Built. The real module reads voltage on the bench (26 Dec 2026); its current reading still has to be checked |
+| **M15 G-forces and turn rate** | The dash board's own motion sensor recorded in every log, for tuning and handling ([[Sensors]]) | Built, not yet tried on the board. Matching its directions to the car waits until the dash is mounted |
 | **M10 Chassis node (Node D)** | Suspension travel | Future, much later |
 
 ## Future ideas

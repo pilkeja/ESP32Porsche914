@@ -60,6 +60,10 @@ Wokwi has a pretend 8 MB microSD card. When you stop the simulation, Wokwi copie
 
 The technical detail (queue sizes, timings, file rules) is in [`docs/architecture.md`](https://github.com/pilkeja/ESP32Porsche914/blob/main/docs/architecture.md#sd-card-logger).
 
+## G-forces and turn rate in the log
+
+The dash's motion sensor is recorded 50 times a second (messages 0x401 and 0x402). See [[Sensors]] for what the numbers mean.
+
 ## Fuel and air in the log
 
 For tuning, the log needs to know what the engine was breathing and burning. The note file says it in plain words and in simple `key=value` lines (`fuel1_pct`, `fuel1_octane`, `fuel2_octane`, `fuel_est_octane`, `baro_hpa`, `air_temp_c` and a few more). The log itself also carries the numbers: the fuel blend whenever it changes and every 30 seconds, and the air every 10 seconds. If you change the fuel setting while a log is running, the note is rewritten and says the blend changed during the log. You set the fuel on the dash (Settings > Fuel), see [[Sensors]].

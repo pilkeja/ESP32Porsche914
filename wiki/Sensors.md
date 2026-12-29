@@ -22,6 +22,7 @@ Sensors are built one type at a time, one pull request per type. Each sensor rep
 | Transmission temperature | A | GM-style temperature sender in the gearbox oil, read by the ADS1115 on I2C | 0x105 | M13 | Built, test in Wokwi |
 | GPS speed and position | F | Beitian BN-220 | 0x300, 0x301 | M8 | Firmware built, waiting for the board |
 | Knock, cylinders 1-2 and 3-4 | E | Two piezo knock sensors on a TPIC8101 chip ([[Knock Sensing\|Knock-Sensing]]) | 0x110, 0x111 | M9 | Built, test in Wokwi |
+| G-forces and turn rate | B | Motion sensor already on the dash board. Logged, not shown on the dash | 0x401, 0x402 | M15 | Built, to try on the board |
 | Suspension travel (x4) | D | Linear sensors | 0x200 | M10 | Future |
 
 ## How RPM works
@@ -151,6 +152,16 @@ A small INA226 module sits in the fused 12 V wire that feeds the engine, knock a
 - **No alerts.** It's there to look at. The battery voltage and its alerts still come from the battery sensor, as before.
 - **It can't measure charging.** The module stops at about 8 A and an alternator makes far more, so it must not go in the alternator or battery cable. Above about 8.2 A the number stops climbing and turns amber.
 - **0 V is normal** when Node A runs from USB with the car supply off.
+
+## G-forces and turn rate
+
+The dash board has a motion sensor built in, so this needs no extra parts. Fifty times a second the dash sends how hard the car is being pushed (**g-forces**) and how fast it is turning (**turn rate**), and Node A records both on the SD card. G-forces show how hard the car really pulls after a tuning change, and turn rate shows how it behaves in a corner.
+
+- **For the log only.** The dash doesn't show it and there are no warnings from it.
+- **Gravity counts.** Standing still, the sensor reads 1 g pointing at the ground. That is normal, and it's how a log reader can work out how the dash is tilted.
+- **The directions are the sensor's, not the car's yet.** Which one means "forward" depends on how the dash is mounted, so that gets matched up once it's in place. Logs made before then are still good.
+- **Engine shake is filtered out,** so the log shows the car moving and not the engine buzzing.
+- **Mount the dash firmly.** If it can wobble, the wobble ends up in the log.
 
 ## Air pressure and temperature, and the fuel blend (for tuning)
 

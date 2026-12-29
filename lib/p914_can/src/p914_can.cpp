@@ -208,6 +208,33 @@ bool decodeShiftLight(const CanFrame& in, ShiftLightState& out) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// 0x401, 0x402: same layout, different units
+// ---------------------------------------------------------------------------
+static void packMotion(uint16_t id, const MotionAxes& in, CanFrame& out) {
+  startFrame(id, out);
+  putI16(&out.data[0], in.x);
+  putI16(&out.data[2], in.y);
+  putI16(&out.data[4], in.z);
+  out.data[6] = statusByte(in.state);
+  out.data[7] = in.seq;
+}
+
+static bool decodeMotion(uint16_t id, const CanFrame& in, MotionAxes& out) {
+  if (!matches(in, id)) return false;
+  out.x = getI16(&in.data[0]);
+  out.y = getI16(&in.data[2]);
+  out.z = getI16(&in.data[4]);
+  out.state = statusAt(in.data[6], 0);
+  out.seq = in.data[7];
+  return true;
+}
+
+void packAccel(const MotionAxes& in, CanFrame& out) { packMotion(kIdAccel, in, out); }
+bool decodeAccel(const CanFrame& in, MotionAxes& out) { return decodeMotion(kIdAccel, in, out); }
+void packGyro(const MotionAxes& in, CanFrame& out) { packMotion(kIdGyro, in, out); }
+bool decodeGyro(const CanFrame& in, MotionAxes& out) { return decodeMotion(kIdGyro, in, out); }
+
 void packFuel(const Fuel& in, CanFrame& out) {
   startFrame(kIdFuel, out);
   out.data[0] = in.fuel1_pct;
