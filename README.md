@@ -21,14 +21,14 @@ A handful of small computers ("nodes") each read the sensors wired to them and s
 
 ## Where it stands
 
-*Last updated 27 December 2026.*
+*Last updated 28 December 2026.*
 
 - **Working on real boards, on the bench:** the engine node, the dash and the security board share one CAN bus.
   - The RPM dial and shift lights follow test pulses from a spare board.
   - The immobilizer, and the security board's sleep and wake, have been tried.
   - Garage Wi-Fi works from a computer: its web page opens, and the dash has been updated without a cable.
   - The supply monitor reads voltage. Its current reading still has to be checked.
-- **Built, tested only in the simulator or with PC tests:** the other engine sensors, SD card logging, knock detection and the GPS node.
+- **Built, tested only in the simulator or with PC tests:** the other engine sensors, SD card logging, knock detection, the g-force and turn rate log, and the GPS node.
 - **Next:** texting (needs a SIM card), building the knock and GPS boards, and the car's [power supply](docs/supply_board.md), which is designed but not built.
 - **Not in the car yet.** Everything so far runs on the bench.
 
@@ -53,7 +53,7 @@ The full plan, by milestone, is on the [Roadmap](https://github.com/pilkeja/ESP3
 | **Pressures** | Oil, fuel |
 | **Temperatures** | Oil, transmission, cylinder heads (1-2 and 3-4), exhaust (1-2 and 3-4) |
 | **Car** | Speed and position, fuel level, battery voltage, volts and amps feeding the nodes |
-| **For the logs** | Air pressure, temperature and humidity, and the fuel blend in the tank |
+| **For the logs** | Air pressure, temperature and humidity, the fuel blend in the tank, g-forces and turn rate |
 
 You don't need all of them. Each sensor can be switched off until it is fitted, and the dash then hides it. The [Sensors](https://github.com/pilkeja/ESP32Porsche914/wiki/Sensors) page has the details.
 

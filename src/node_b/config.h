@@ -160,6 +160,17 @@ constexpr uint32_t kHeartbeatTaskStack = 3072;
 constexpr uint32_t kHeartbeatTaskPrio = 1;
 constexpr uint16_t kUpdateMovingKphX10 = 30;  // 3 km/h: no firmware update while the car moves (GPS speed)
 
+// Motion sensor (src/node_b/motion_sensor.*): g-forces and turn rates on 0x401
+// and 0x402. The chip's own filter (about 24 Hz) sits just under half this rate.
+constexpr uint32_t kMotionPeriodMs = 20;      // 50 Hz
+constexpr uint32_t kMotionLockMs = 10;        // give up a reading rather than wait on the touch panel
+constexpr uint32_t kMotionResetWaitMs = 40;   // data sheet: 15 ms at most
+constexpr uint32_t kMotionSettleMs = 300;     // gyro start-up 150 ms, plus the filter
+constexpr uint32_t kMotionRetryMs = 1000;     // set a silent chip up again this often
+constexpr uint8_t kMotionBadToFault = 3;      // missed readings in a row
+constexpr uint32_t kMotionTaskStack = 4096;
+constexpr uint32_t kMotionTaskPrio = 4;
+
 // Wokwi cannot simulate this board: there is no Node B simulator build.
 constexpr bool kSimulator = false;
 

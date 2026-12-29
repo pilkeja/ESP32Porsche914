@@ -55,10 +55,19 @@ CAN: started (500000 bit/s, TX=GPIO19 RX=GPIO20, normal mode)
 Dash running. ...
 [DRAW] ... frames in 5 s, avg ... ms, max ... ms
 [MEM] internal free=...KiB lowest=...KiB ...
+[MOTION] g x=... y=... z=... (ok) | deg/s x=... y=... z=... (ok)
 [DASH] screen=Home engine node=not heard | CAN ...
 ```
 
 Alone on the bench, every value shows grey dashes and an amber **ENGINE NODE LOST** banner. That's normal: the values come alive when Node A is on the same CAN bus.
+
+**Try the motion sensor:** the `[MOTION]` line repeats every 5 seconds.
+
+1. Lay the board flat and still. One of the three g numbers reads close to 1.00 or -1.00, the other two close to 0, and the deg/s numbers stay near 0 (a few either way is normal).
+2. Stand it on an edge. The 1.00 moves to another number.
+3. Turn it steadily by hand as a line prints. A deg/s number jumps up.
+
+`no reading (fault)` means the sensor stopped answering. The dash itself keeps working.
 
 ## The shift-light LEDs
 

@@ -97,7 +97,7 @@ constexpr uint32_t kSignalMaxAgeSupplyMs = 250;     // 5 V sensor supply (intern
 // Console rate limiting for received frames
 // ---------------------------------------------------------------------------
 constexpr uint32_t kRxPrintIntervalMs = 1000;  // at most one line per ID per second
-constexpr uint32_t kRxPrintMaxIds = 16;        // IDs tracked; the rest share one line
+constexpr uint32_t kRxPrintMaxIds = 24;        // IDs tracked; the rest share one line
 constexpr size_t kConsoleLineMax = 192;        // longest console line, bytes
 
 // ---------------------------------------------------------------------------

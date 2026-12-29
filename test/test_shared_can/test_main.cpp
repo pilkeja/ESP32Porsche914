@@ -270,7 +270,7 @@ void test_board_check_defaults_and_bits() {
   TEST_ASSERT_EQUAL_HEX8(0xFF, static_cast<uint8_t>(d.verdict));
   TEST_ASSERT_EQUAL_HEX8(p914::kNaU8, d.reset_streak);
   TEST_ASSERT_EQUAL_HEX16(0x8000, p914::board_check::kBringUpRecord);
-  TEST_ASSERT_EQUAL_UINT8(14, p914::kProtocolVersion);
+  TEST_ASSERT_EQUAL_UINT8(15, p914::kProtocolVersion);
 }
 
 // ---------------------------------------------------------------------------
@@ -605,6 +605,8 @@ void test_ids_match_can_map() {
   TEST_ASSERT_EQUAL_HEX16(0x105, p914::kIdTemps2);
   TEST_ASSERT_EQUAL_HEX16(0x106, p914::kIdAir);
   TEST_ASSERT_EQUAL_HEX16(0x400, p914::kIdShiftLight);
+  TEST_ASSERT_EQUAL_HEX16(0x401, p914::kIdAccel);
+  TEST_ASSERT_EQUAL_HEX16(0x402, p914::kIdGyro);
   TEST_ASSERT_EQUAL_HEX16(0x107, p914::kIdFuel);
   TEST_ASSERT_EQUAL_HEX16(0x108, p914::kIdSupply);
   TEST_ASSERT_EQUAL_HEX16(0x110, p914::kIdKnock);
@@ -985,6 +987,43 @@ void test_shift_light_round_trip_and_layout() {
   TEST_ASSERT_FALSE(p914::decodeShiftLight(f, out));
 }
 
+void test_motion_round_trip_and_layout() {
+  p914::MotionAxes in;
+  in.x = -1000;  // 0xFC18
+  in.y = 250;    // 0x00FA
+  in.z = 8000;   // 0x1F40
+  in.state = SignalState::kOk;
+  in.seq = 77;
+  const uint8_t expected[8] = {0x18, 0xFC, 0xFA, 0x00, 0x40, 0x1F, 0xFC, 77};
+  CanFrame f;
+  p914::MotionAxes out;
+
+  p914::packAccel(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x401, f.id);
+  TEST_ASSERT_EQUAL_UINT8(8, f.dlc);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+  TEST_ASSERT_FALSE(p914::decodeGyro(f, out));
+  TEST_ASSERT_TRUE(p914::decodeAccel(f, out));
+  TEST_ASSERT_EQUAL_INT16(-1000, out.x);
+  TEST_ASSERT_EQUAL_INT16(250, out.y);
+  TEST_ASSERT_EQUAL_INT16(8000, out.z);
+  TEST_ASSERT_EQUAL(SignalState::kOk, out.state);
+  TEST_ASSERT_EQUAL_UINT8(77, out.seq);
+
+  p914::packGyro(in, f);
+  TEST_ASSERT_EQUAL_HEX32(0x402, f.id);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+  TEST_ASSERT_FALSE(p914::decodeAccel(f, out));
+  TEST_ASSERT_TRUE(p914::decodeGyro(f, out));
+}
+
+void test_motion_defaults_are_not_available() {
+  CanFrame f;
+  p914::packAccel(p914::MotionAxes{}, f);
+  const uint8_t expected[8] = {0xFF, 0x7F, 0xFF, 0x7F, 0xFF, 0x7F, 0xFF, 0};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, f.data, 8);
+}
+
 void test_air_round_trip_and_layout() {
   p914::Air a;
   a.baro_hpa_x10 = 10132;     // 1013.2 hPa
@@ -1217,6 +1256,8 @@ int main() {
   RUN_TEST(test_air_defaults_are_not_available);
   RUN_TEST(test_supply_round_trip_and_layout);
   RUN_TEST(test_supply_defaults_are_not_fitted);
+  RUN_TEST(test_motion_round_trip_and_layout);
+  RUN_TEST(test_motion_defaults_are_not_available);
   RUN_TEST(test_fuel_round_trip_and_layout);
   RUN_TEST(test_fuel_defaults_mean_never_set);
   RUN_TEST(test_set_fuel_command_and_reply_layout);

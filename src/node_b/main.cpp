@@ -24,6 +24,7 @@
 //   can_rx    - drains the TWAI RX queue into the dash store
 //   can_health- TWAI state changes and bus-off recovery, status line every 5 s
 //   heartbeat - 0x702 once a second
+//   motion    - g-forces and turn rates from the board's QMI8658, 0x401 / 0x402 at 50 Hz
 //   update    - firmware updates through Node A (src/node_update); radio off otherwise
 //   console   - USB commands for them (wifi pass set, ota status)
 #include <Arduino.h>
@@ -53,6 +54,7 @@
 #include "config.h"
 #include "dash_hw.h"
 #include "lvgl_port.h"
+#include "motion_sensor.h"
 #include "pins.h"
 #include "settings_store.h"
 
@@ -115,6 +117,10 @@ dash::FuelSetter::State g_fuel_shown = dash::FuelSetter::State::kIdle;
 dash_ui::Screen g_sensors_prev_screen = dash_ui::Screen::kHome;
 bool g_sensors_filled = false;  // the boxes show Node A's list
 dash::InstalledSetter::State g_sensors_shown = dash::InstalledSetter::State::kIdle;
+
+// The motion task's newest reading, for the 5 s status line.
+portMUX_TYPE g_motion_mux = portMUX_INITIALIZER_UNLOCKED;
+qmi8658::Tracker g_motion_shown(cfg::kMotionBadToFault);
 
 // Sequence number of 0x400, the shift light frame to Node C. UI task only.
 uint8_t g_shift_seq = 0;
@@ -526,6 +532,55 @@ void heartbeatTask(void*) {
   }
 }
 
+// G-forces and turn rates for Node A's log. Information only: the dash does not
+// show them, raises no alert from them and does not need the sensor to run.
+void motionTask(void*) {
+  subscribeWatchdog("motion");
+  MotionSensor sensor(g_i2c);
+  uint8_t seq = 0;
+  TickType_t last_wake = xTaskGetTickCount();
+  const TickType_t period = pdMS_TO_TICKS(cfg::kMotionPeriodMs);
+  for (;;) {
+    vTaskDelayUntil(&last_wake, period);
+    esp_task_wdt_reset();
+    sensor.poll();
+    const qmi8658::Tracker reading = sensor.tracker();
+    portENTER_CRITICAL(&g_motion_mux);
+    g_motion_shown = reading;
+    portEXIT_CRITICAL(&g_motion_mux);
+
+    // With nobody else on the bus nothing gets sent, and 100 frames a second
+    // would take the few send slots from the heartbeat and the shift light.
+    const can_bus::State bus = can_bus::counters().state;
+    if (bus != can_bus::State::kRunning && bus != can_bus::State::kErrorWarning) continue;
+    p914::MotionAxes accel = reading.accel();
+    p914::MotionAxes gyro = reading.gyro();
+    accel.seq = seq;
+    gyro.seq = seq;
+    ++seq;
+    p914::CanFrame frame;
+    p914::packAccel(accel, frame);
+    can_bus::transmit(frame);  // failures are counted by the driver
+    p914::packGyro(gyro, frame);
+    can_bus::transmit(frame);
+  }
+}
+
+void printMotion() {
+  portENTER_CRITICAL(&g_motion_mux);
+  const qmi8658::Tracker reading = g_motion_shown;
+  portEXIT_CRITICAL(&g_motion_mux);
+  const p914::MotionAxes a = reading.accel();
+  const p914::MotionAxes g = reading.gyro();
+  if (a.x == p914::kNaI16) {
+    Serial.printf("[MOTION] no reading (%s)\r\n", p914::stateName(a.state));
+    return;
+  }
+  Serial.printf("[MOTION] g x=%.2f y=%.2f z=%.2f (%s) | deg/s x=%.1f y=%.1f z=%.1f (%s)\r\n",
+                a.x / 1000.0, a.y / 1000.0, a.z / 1000.0, p914::stateName(a.state), g.x / 10.0,
+                g.y / 10.0, g.z / 10.0, p914::stateName(g.state));
+}
+
 // CAN recovery and the 5 s status line (serial output stays well under 1 Hz).
 void healthTask(void*) {
   subscribeWatchdog("can_health");
@@ -558,6 +613,7 @@ void healthTask(void*) {
                   static_cast<unsigned long>(cfg::kStatusPrintMs / 1000),
                   d.frames > 0 ? d.total_us / 1000.0 / d.frames : 0.0, d.max_us / 1000.0);
     mem_report::print();
+    printMotion();
     Serial.printf("[DASH] screen=%s engine node=%s | CAN %s rx=%lu tx=%lu tx_fail=%lu "
                   "bus_err=%lu TEC=%lu REC=%lu\r\n",
                   screenName(g_ui.current()), engine_heard ? "heard" : "not heard",
@@ -720,6 +776,9 @@ void setup() {
   if (g_can_ok) {
     startTask(canRxTask, "can_rx", cfg::kCanRxTaskStack, cfg::kCanRxTaskPrio);
     startTask(heartbeatTask, "heartbeat", cfg::kHeartbeatTaskStack, cfg::kHeartbeatTaskPrio);
+  }
+  if (g_can_ok && !g_blocked) {
+    startTask(motionTask, "motion", cfg::kMotionTaskStack, cfg::kMotionTaskPrio);
   }
   startTask(healthTask, "can_health", cfg::kCanHealthTaskStack, cfg::kCanHealthTaskPrio);
   startTask(node_update::task, "update", node_update::kTaskStack, node_update::kTaskPrio);

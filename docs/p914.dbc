@@ -1,4 +1,4 @@
-VERSION "P914 protocol 14"
+VERSION "P914 protocol 15"
 
 
 NS_ :
@@ -175,6 +175,20 @@ BO_ 1024 ShiftLight: 8 NodeB
  SG_ BrightnessPct : 8|8@1+ (1,0) [5|100] "%" NodeC
  SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeC
 
+BO_ 1025 Accel: 8 NodeB
+ SG_ AccelX : 0|16@1- (0.001,0) [-8|8] "g" NodeA
+ SG_ AccelY : 16|16@1- (0.001,0) [-8|8] "g" NodeA
+ SG_ AccelZ : 32|16@1- (0.001,0) [-8|8] "g" NodeA
+ SG_ AccelState : 48|2@1+ (1,0) [0|3] "" NodeA
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA
+
+BO_ 1026 Gyro: 8 NodeB
+ SG_ TurnX : 0|16@1- (0.1,0) [-512|512] "deg/s" NodeA
+ SG_ TurnY : 16|16@1- (0.1,0) [-512|512] "deg/s" NodeA
+ SG_ TurnZ : 32|16@1- (0.1,0) [-512|512] "deg/s" NodeA
+ SG_ GyroState : 48|2@1+ (1,0) [0|3] "" NodeA
+ SG_ Seq : 56|8@1+ (1,0) [0|255] "" NodeA
+
 BO_ 1538 DashCommand: 8 NodeB
  SG_ TargetNode : 0|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
  SG_ CmdId M : 8|8@1+ (1,0) [0|255] "" NodeA,NodeC,NodeD,NodeE
@@ -346,6 +360,8 @@ CM_ SG_ 1793 BootCount "Low byte of the boot counter kept in NVS.";
 
 CM_ BO_ 1024 "Shift light state from the dash, 20 Hz. Node C drives the strip and takes the RPM from 0x100.";
 CM_ SG_ 1024 AlertOverride "A critical alert takes over the strip; AlertRed is the flash phase.";
+CM_ BO_ 1025 "G-forces from the QMI8658 motion sensor on the dash board, 50 Hz, gravity included. Axes are the sensor's own, not the car's. 0x7FFF = not available. State 2 with a value: at the end of the +-8 g range.";
+CM_ BO_ 1026 "Turn rates from the same sensor and reading as 0x401 (same Seq), 50 Hz. 0x7FFF = not available. State 2 with a value: at the end of the +-512 deg/s range.";
 CM_ BO_ 1538 "Commands from Node B (dash), on demand. TargetNode = the node that acts on it; others ignore it. CmdId 1 = set installed, 3 = garage Wi-Fi (target Node A).";
 CM_ SG_ 1538 ChangeMask "Set installed: sensor channels to change, same bits as 0x1F0 InstalledMask.";
 CM_ SG_ 1538 InstalledBits "Set installed: new state of each channel in ChangeMask (1 installed, 0 not). No bit outside ChangeMask.";
@@ -377,6 +393,8 @@ BA_ "GenMsgCycleTime" BO_ 768 100;
 BA_ "GenMsgCycleTime" BO_ 769 200;
 BA_ "GenMsgCycleTime" BO_ 784 200;
 BA_ "GenMsgCycleTime" BO_ 1024 50;
+BA_ "GenMsgCycleTime" BO_ 1025 20;
+BA_ "GenMsgCycleTime" BO_ 1026 20;
 BA_ "GenMsgCycleTime" BO_ 1795 1000;
 BA_ "GenMsgCycleTime" BO_ 1793 1000;
 BA_ "GenMsgCycleTime" BO_ 272 50;
@@ -405,6 +423,8 @@ VAL_ 262 HumidityState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 263 FuelState 0 "Set" 3 "NeverSet" ;
 VAL_ 264 SupplyVoltsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 264 SupplyAmpsState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 1025 AccelState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
+VAL_ 1026 GyroState 0 "OK" 1 "Stale" 2 "Fault" 3 "NotFitted" ;
 VAL_ 496 Index 6 "ThermoCht1" 7 "ThermoCht2" 8 "ThermoEgt1" 253 "SensorSetup" 254 "BoardCheck" 255 "NodeHealth" ;
 VAL_ 496 BoardVerdict 0 "Pass" 1 "PassWithWarnings" 2 "Fail" 255 "NotRun" ;
 VAL_ 496 LoggerState 0 "Off" 1 "Logging" 2 "Error" 255 "NotFitted" ;

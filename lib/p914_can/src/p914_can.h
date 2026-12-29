@@ -34,7 +34,8 @@ namespace p914 {
 // 13: command 4 "update available" (0x601, Node A -> Node B or E) and its status
 //     replies (0x682, 0x685)
 // 14: 0x108 supply monitor (volts and amps of the telemetry 12 V feed, Node A)
-constexpr uint8_t kProtocolVersion = 14;
+// 15: 0x401 g-forces and 0x402 turn rates from the dash board's motion sensor (Node B)
+constexpr uint8_t kProtocolVersion = 15;
 
 // ---------------------------------------------------------------------------
 // Nodes
@@ -67,6 +68,8 @@ constexpr uint16_t kIdGpsPos = 0x300;       // F, 10 Hz: lat, lon
 constexpr uint16_t kIdGpsStatus = 0x301;    // F, 5 Hz: speed, heading, satellites, fix
 constexpr uint16_t kIdSecurity = 0x310;     // C, 5 Hz: immobilizer state
 constexpr uint16_t kIdShiftLight = 0x400;   // B, 20 Hz: shift light settings and alert flash
+constexpr uint16_t kIdAccel = 0x401;        // B, 50 Hz: g-forces, dash board axes
+constexpr uint16_t kIdGyro = 0x402;         // B, 50 Hz: turn rates, dash board axes
 constexpr uint16_t kIdCmdBase = 0x600;      // + sender node
 constexpr uint16_t kIdReplyBase = 0x680;    // + sender node
 constexpr uint16_t kIdHeartbeatBase = 0x700;  // + sender node
@@ -83,7 +86,8 @@ constexpr uint16_t heartbeatId(uint8_t node) {
 constexpr uint16_t kAllIds[] = {
     kIdTimeSync,         kIdEngineFast,       kIdRpmDetail,        kIdFluids,
     kIdTemps,            kIdSlow,             kIdTemps2,           kIdAir,
-    kIdFuel,             kIdSupply,           kIdShiftLight,
+    kIdFuel,             kIdSupply,           kIdShiftLight,       kIdAccel,
+    kIdGyro,
     kIdKnock,            kIdKnockDetail,
     kIdNodeADiag,        kIdGpsPos,           kIdGpsStatus,        kIdSecurity,
     cmdId(kNodeSecurity), replyId(kNodeSecurity), heartbeatId(kNodeSecurity), cmdId(kNodeDash),
@@ -734,6 +738,23 @@ struct ShiftLightState {
 };
 
 // ---------------------------------------------------------------------------
+// 0x401 g-forces and 0x402 turn rates (Node B), 50 Hz each, logged by Node A
+// 0x401: [i16 x_mg][i16 y_mg][i16 z_mg][u8 status: accel][u8 seq]
+// 0x402: [i16 x_dps_x10][i16 y_dps_x10][i16 z_dps_x10][u8 status: gyro][u8 seq]
+// Axes are the motion sensor's own (QMI8658 on the dash board), not the car's:
+// which way they point depends on how the dash is mounted. Gravity is
+// included, so a dash at rest reads 1000 mg in total. Both frames of one
+// reading carry the same seq. State 2 with a value: at the end of the range.
+// ---------------------------------------------------------------------------
+struct MotionAxes {
+  int16_t x = kNaI16;
+  int16_t y = kNaI16;
+  int16_t z = kNaI16;
+  SignalState state = SignalState::kNotFitted;
+  uint8_t seq = 0;
+};
+
+// ---------------------------------------------------------------------------
 // 0x1F0 node A diagnostics, 1 Hz rotating
 // [u8 index][u8 fault_flags][u16 raw][u32 detail]
 // Index 0xFD = sensor setup and 0xFE = board check (below); index 0xFF = node health: raw = free internal heap KiB,
@@ -944,6 +965,11 @@ bool decodeSupply(const CanFrame& in, Supply& out);
 
 void packShiftLight(const ShiftLightState& in, CanFrame& out);
 bool decodeShiftLight(const CanFrame& in, ShiftLightState& out);
+
+void packAccel(const MotionAxes& in, CanFrame& out);
+bool decodeAccel(const CanFrame& in, MotionAxes& out);
+void packGyro(const MotionAxes& in, CanFrame& out);
+bool decodeGyro(const CanFrame& in, MotionAxes& out);
 
 void packTimeSync(const TimeSync& in, CanFrame& out);
 bool decodeTimeSync(const CanFrame& in, TimeSync& out);
